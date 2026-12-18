@@ -61,6 +61,12 @@ func _ready() -> void:
 	_add_button("fire", "شلیک", Vector2(-150, -150), 120)
 	_add_button("action", "شناسایی", Vector2(-300, -110), 96)
 	_add_button("car", "سوار شو", Vector2(-150, -300), 96)
+	_add_button("steer_l", "چپ", Vector2(110, -120), 130, true)
+	_add_button("steer_r", "راست", Vector2(270, -120), 130, true)
+	_add_button("gas", "گاز", Vector2(-110, -150), 110, false, 190)
+	_add_button("brake", "ترمز", Vector2(-250, -110), 110, false, 120)
+	for id in DRIVE:
+		buttons[id].visible = false
 	set_button_visible("action", false)
 	_build_title()
 
@@ -77,7 +83,22 @@ func _label(f: Font, size: int, align: HorizontalAlignment) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
-func _add_button(id: String, text: String, from_bottom_right: Vector2, size: float) -> void:
+const DRIVE := ["steer_l", "steer_r", "gas", "brake"]
+var drive_mode := false
+
+## In a car: GTA-style steering arrows bottom-left, gas and brake pedals bottom-right.
+func set_drive_mode(v: bool) -> void:
+	if v == drive_mode:
+		return
+	drive_mode = v
+	for id in DRIVE:
+		buttons[id].visible = v
+	buttons["fire"].visible = not v
+
+func is_held(id: String) -> bool:
+	return held.values().has(id)
+
+func _add_button(id: String, text: String, from_bottom_right: Vector2, size: float, left := false, height := 0.0) -> void:
 	var p := Panel.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.08, 0.10, 0.12, 0.55)
@@ -85,11 +106,15 @@ func _add_button(id: String, text: String, from_bottom_right: Vector2, size: flo
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(int(size * 0.5))
 	p.add_theme_stylebox_override("panel", sb)
-	p.anchor_left = 1.0; p.anchor_right = 1.0; p.anchor_top = 1.0; p.anchor_bottom = 1.0
+	var ax := 0.0 if left else 1.0
+	var hh := height if height > 0.0 else size
+	if height > 0.0:
+		sb.set_corner_radius_all(int(size * 0.25))
+	p.anchor_left = ax; p.anchor_right = ax; p.anchor_top = 1.0; p.anchor_bottom = 1.0
 	p.offset_left = from_bottom_right.x - size * 0.5
 	p.offset_right = from_bottom_right.x + size * 0.5
-	p.offset_top = from_bottom_right.y - size * 0.5
-	p.offset_bottom = from_bottom_right.y + size * 0.5
+	p.offset_top = from_bottom_right.y - hh * 0.5
+	p.offset_bottom = from_bottom_right.y + hh * 0.5
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := _label(font_b, 22, HORIZONTAL_ALIGNMENT_CENTER)
 	l.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -132,7 +157,7 @@ func _build_title() -> void:
 func show_title(v: bool) -> void:
 	title_box.visible = v
 	for id in buttons:
-		buttons[id].visible = not v and id != "action"
+		buttons[id].visible = not v and id != "action" and not DRIVE.has(id)
 	objective.visible = not v
 	timer_lbl.visible = not v
 	crosshair.visible = not v

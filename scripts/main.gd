@@ -252,6 +252,7 @@ func say(text: String, seconds := 3.5) -> void:
 	msg_timer = seconds
 
 func _update_prompts() -> void:
+	ui.set_drive_mode(player.car != null)
 	# car button
 	near_car = null
 	if player.car:

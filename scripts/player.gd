@@ -56,7 +56,12 @@ func _physics_process(delta: float) -> void:
 	pitch = clampf(pitch - look.y * 0.004, -1.1, 0.35)
 	var mv := ui.read_move() if ui else Vector2.ZERO
 	if car:
-		car.drive(-mv.y, mv.x, delta)
+		var thr := -mv.y
+		var steer := mv.x
+		if ui:
+			thr += float(ui.is_held("gas")) - float(ui.is_held("brake"))
+			steer += float(ui.is_held("steer_r")) - float(ui.is_held("steer_l"))
+		car.drive(clampf(thr, -1.0, 1.0), clampf(steer, -1.0, 1.0), delta)
 		global_position = car.global_position
 		# camera eases behind the car unless the player is looking around
 		if look == Vector2.ZERO and absf(car.speed) > 2.0:

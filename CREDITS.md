@@ -33,6 +33,7 @@ Font: Vazirmatn (SIL OFL 1.1).
 ## Cars (Sketchfab, CC Attribution 4.0)
 
 Reduced to about 17k–65k triangles with 512 px textures. Pars uses the 405 model and Dena uses the Samand model until free models of those cars are found.
+Modified: real maker badges removed (Tara grille and boot lion and boot lettering, 405 grille lion, Pride SAIPA oval and engine-bay sticker, brake-caliper maker label, tyre maker text) so no real brand logo is shown.
 
 | Model | Author | Used for | Source |
 |---|---|---|---|

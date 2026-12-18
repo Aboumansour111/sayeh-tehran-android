@@ -42,7 +42,7 @@ func setup(p_ui: TouchUI) -> void:
 	arm = SpringArm3D.new()
 	arm.spring_length = 4.2
 	arm.margin = 0.3
-	arm.collision_mask = 1
+	arm.collision_mask = 1 | City.LAYER_CROWN
 	var sph := SphereShape3D.new()
 	sph.radius = 0.25
 	arm.shape = sph

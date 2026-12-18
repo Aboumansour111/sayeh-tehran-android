@@ -3,6 +3,10 @@ extends RefCounted
 ## Ground, Azadi park, the ring road, the avenues and the city around them.
 
 const SEG := 128
+## Physics layers: 1 world (walls, trunks, poles), 2 cars, 4 player,
+## 8 kerbs (stop cars only; people step over them), 16 tree crowns (camera only).
+const LAYER_KERB := 8
+const LAYER_CROWN := 16
 
 static func build(root: Node3D) -> void:
 	var st := SurfaceTool.new()   # far ground
@@ -82,9 +86,55 @@ static func build(root: Node3D) -> void:
 	floor_body.add_child(floor_shape)
 	root.add_child(floor_body)
 	_flowers(root)
+	_kerbs(root)
 	_buildings(root)
 	_trees(root)
 	_lamps(root)
+
+## Invisible kerb walls (0.5 m high, cars only): the park edge, the outer sidewalk of the ring
+## (open at the avenue mouths), both sidewalks of every avenue and its planted median.
+## Phone test: cars drove over kerbs, flower beds and through the median trees.
+static func _kerbs(root: Node3D) -> void:
+	var body := StaticBody3D.new()
+	body.name = "Kerbs"
+	body.collision_layer = LAYER_KERB
+	body.collision_mask = 0
+	root.add_child(body)
+	const N := 256
+	for ring in [[-0.2, false], [Geo.ROAD_W + 0.2, true]]:
+		var g: float = ring[0]
+		for k in N:
+			var a0 := TAU * k / N
+			var a1 := TAU * (k + 1) / N
+			var p0 := Geo.ring_point(a0, g)
+			var p1 := Geo.ring_point(a1, g)
+			if ring[1] and (Geo.near_avenue(a0, Geo.AVENUE_W * 0.5, p0.length()) or Geo.near_avenue(a1, Geo.AVENUE_W * 0.5, p1.length())):
+				continue
+			_wall(body, p0, p1, 0.4)
+	for deg in Geo.AVENUES:
+		var a := deg_to_rad(deg)
+		var dir := Vector3(cos(a), 0, -sin(a))
+		var side := Vector3(-dir.z, 0, dir.x)
+		var start := Geo.ring_point(a, Geo.ROAD_W - 2.0)
+		var end := start + dir * Geo.AVENUE_LEN
+		var hw := Geo.AVENUE_W * 0.5
+		for sg in [-1.0, 1.0]:
+			_wall(body, start + dir * 2.0 + side * sg * (hw + 0.2), end + side * sg * (hw + 0.2), 0.4)
+		_wall(body, start + dir * 12.0, end, 2.4)  # median with flowers and chenars
+
+## One box between a and b on the ground, `thick` metres wide and 0.5 m high.
+static func _wall(body: StaticBody3D, a: Vector3, b: Vector3, thick: float) -> void:
+	var d := b - a
+	d.y = 0.0
+	var len := d.length()
+	if len < 0.01:
+		return
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(thick, 0.5, len + 0.1)
+	cs.shape = box
+	cs.transform = Transform3D(Basis.looking_at(d / len, Vector3.UP), (a + b) * 0.5 + Vector3(0, 0.25, 0))
+	body.add_child(cs)
 
 ## Flower beds from the owner's Muse strip texture (top half low hedge, bottom half petunias):
 ## one bed along the park edge inside the stone ring, one down each avenue median.
@@ -391,6 +441,32 @@ static func _trees(root: Node3D) -> void:
 	tmi.name = "Trunks"
 	tmi.multimesh = tm
 	root.add_child(tmi)
+	# Solid trunks (cars and people stop) and a crown sphere only the camera arm sees,
+	# so the chase camera pulls in instead of passing through the leaf cards.
+	var trunks := StaticBody3D.new()
+	trunks.name = "TrunkBodies"
+	root.add_child(trunks)
+	var crowns := StaticBody3D.new()
+	crowns.name = "CrownBodies"
+	crowns.collision_layer = LAYER_CROWN
+	crowns.collision_mask = 0
+	root.add_child(crowns)
+	for k in pts.size():
+		var t := mm.get_instance_transform(k)
+		var sc := t.basis.get_scale().y
+		var cs := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = 0.42 * sc
+		cyl.height = 4.5 * sc
+		cs.shape = cyl
+		cs.position = t.origin + Vector3(0, cyl.height * 0.5, 0)
+		trunks.add_child(cs)
+		var cc := CollisionShape3D.new()
+		var sph := SphereShape3D.new()
+		sph.radius = 4.6 * sc
+		cc.shape = sph
+		cc.position = t.origin + Vector3(0, 9.8 * sc, 0)
+		crowns.add_child(cc)
 
 static func _lamps(root: Node3D) -> void:
 	# Poly Haven street_lamp_01 (CC0), one every ~10 degrees along the outer kerb.
@@ -423,6 +499,18 @@ static func _lamps(root: Node3D) -> void:
 		mmi.multimesh = mm
 		root.add_child(mmi)
 	proto.free()
+	# Solid poles (cars and people stop at them)
+	var poles := StaticBody3D.new()
+	poles.name = "LampPoles"
+	root.add_child(poles)
+	for x in xs:
+		var cs := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = 0.2
+		cyl.height = 4.8
+		cs.shape = cyl
+		cs.position = x.origin + Vector3(0, 2.4, 0)
+		poles.add_child(cs)
 
 static func _collect_meshes(n: Node, xf: Transform3D, out: Array) -> void:
 	var here := xf

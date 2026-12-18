@@ -75,7 +75,7 @@ func setup(p_model: String, paint: Color, taxi := false) -> void:
 	cs.position.y = 0.75
 	add_child(cs)
 	collision_layer = 2
-	collision_mask = 1 | 2
+	collision_mask = 1 | 2 | City.LAYER_KERB
 
 func drive(throttle: float, steer_in: float, delta: float) -> void:
 	# throttle: +1 forward, -1 brake/reverse

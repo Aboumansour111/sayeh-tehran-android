@@ -251,6 +251,7 @@ func _process(delta: float) -> void:
 		Phase.CHASE:
 			if suspect.global_position.distance_to(player.global_position) > 140.0:
 				phase = Phase.FAILED
+				Sfx.play(self, "mission-fail", -3.0)
 				say("مظنون فرار کرد. مأموریت ناموفق بود.", 99.0)
 				ui.objective.text = "برای شروع دوباره «از نو» را بزن."
 				ui.set_button_text("action", "از نو")
@@ -326,6 +327,8 @@ func _update_prompts() -> void:
 		ui.set_button_visible("action", false)
 
 func _on_button(id: String) -> void:
+	if id != "fire" and id != "horn":
+		Sfx.play(self, "ui-click", -10.0)
 	match id:
 		"start":
 			if phase == Phase.TITLE:
@@ -375,6 +378,7 @@ func _action() -> void:
 			say("اشتباه بود؛ این یک شهروند عادی است. (۱۰ ثانیه جریمه)", 3.0)
 	elif phase == Phase.CHASE and suspect.global_position.distance_to(player.global_position) < 2.4 and player.car == null:
 		phase = Phase.DONE
+		Sfx.play(self, "mission-success", -3.0)
 		suspect.arrest()
 		ui.set_button_visible("action", false)
 		ui.objective.text = "مأموریت انجام شد."
@@ -421,6 +425,7 @@ func _fire() -> void:
 		say("مظنون زمین‌گیر شد. زود دستگیرش کن!", 2.0)
 	elif hit != suspect:
 		phase = Phase.FAILED
+		Sfx.play(self, "mission-fail", -3.0)
 		hit.stun(999.0)
 		say("به یک شهروند شلیک کردی. مأموریت ناموفق بود.", 99.0)
 		ui.set_button_text("action", "از نو")

@@ -1,10 +1,33 @@
 class_name Sfx
 extends RefCounted
-## Placeholder sounds synthesised in code (no audio files yet): city ambience, engine loop, gunshot.
-## Meant to be replaced by recorded CC0 sounds later.
+## Sounds: the owner's sound pack v1 in assets/sfx (ambience, engine, horn, doors, steps, mission, UI);
+## only the gunshot is still synthesised in code.
 
 const RATE := 22050
 static var _cache := {}
+
+## Loads assets/sfx/<name>.wav; `loop` loops the whole file.
+static func file(name: String, loop := false) -> AudioStream:
+	var key := name + ("_loop" if loop else "")
+	if _cache.has(key):
+		return _cache[key]
+	var s: AudioStreamWAV = load("res://assets/sfx/%s.wav" % name)
+	if loop:
+		s = s.duplicate()
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		s.loop_begin = 0
+		s.loop_end = int(s.get_length() * s.mix_rate)
+	_cache[key] = s
+	return s
+
+## One-shot 2D sound on `parent`, freed when done.
+static func play(parent: Node, name: String, db := -6.0) -> void:
+	var p := AudioStreamPlayer.new()
+	p.stream = file(name)
+	p.volume_db = db
+	parent.add_child(p)
+	p.finished.connect(p.queue_free)
+	p.play()
 
 static func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	var data := PackedByteArray()
@@ -20,10 +43,8 @@ static func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 		w.loop_end = samples.size()
 	return w
 
-## Distant traffic rumble: smoothed (brown) noise, faded at the loop point so it loops cleanly.
-static func city() -> AudioStreamWAV:
-	if _cache.has("city"):
-		return _cache["city"]
+static func city() -> AudioStream:
+	return file("ambient-city-loop", true)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var n := RATE * 4
@@ -41,10 +62,8 @@ static func city() -> AudioStreamWAV:
 	_cache["city"] = _wav(s, true)
 	return _cache["city"]
 
-## Four-cylinder idle at ~30 Hz firing rate; pitch is raised with speed by the player.
-static func engine() -> AudioStreamWAV:
-	if _cache.has("engine"):
-		return _cache["engine"]
+static func engine() -> AudioStream:
+	return file("engine-idle-loop", true)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var f := 30.0

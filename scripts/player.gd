@@ -109,6 +109,15 @@ func _physics_process(delta: float) -> void:
 		if v > 0.1:
 			anim = clampf(v / CLIP_WALK, 0.5, 1.35) if amount < 0.75 else 2.0 * clampf(v / CLIP_RUN, 0.8, 1.3)
 		body.animate(delta, anim, aim_timer > 0.0)
+		# footsteps: one per stride, grass inside the park, asphalt elsewhere
+		if v > 0.1 and is_on_floor():
+			step_t -= delta * v
+			if step_t <= 0.0:
+				step_t = 0.75
+				var gp := global_position
+				var e := pow(gp.x / (Geo.PARK_RX - 3.0), 2) + pow(gp.z / (Geo.PARK_RZ - 3.0), 2)
+				var kind := "grass" if e < 1.0 and absf(gp.x) > 34.0 else "asphalt"
+				Sfx.play(self, "footstep-%s-%d" % [kind, randi() % 4 + 1], -12.0)
 		rig.global_position = global_position + Vector3(0, 1.65, 0) + Basis(Vector3.UP, yaw) * Vector3(0.45, 0, 0)
 		arm.spring_length = lerpf(arm.spring_length, 4.2, clampf(delta * 3.0, 0.0, 1.0))
 	rig.rotation = Vector3(pitch, yaw, 0)
@@ -117,6 +126,7 @@ func _physics_process(delta: float) -> void:
 ## (A driver's-seat eye was tried; the models' tinted glass is opaque in the Compatibility renderer.)
 const EYE_Y := 1.18
 var cam_inside := false
+var step_t := 0.0
 var look_off := 0.0
 
 func toggle_cam() -> void:
@@ -131,6 +141,8 @@ func aim() -> void:
 
 func enter(c: Car) -> void:
 	car = c
+	Sfx.play(self, "car-door-open", -4.0)
+	get_tree().create_timer(0.45).timeout.connect(func(): Sfx.play(self, "car-door-close", -4.0))
 	c.mode = Car.Mode.PLAYER
 	body.visible = false
 	col.disabled = true
@@ -142,6 +154,7 @@ func leave() -> void:
 		return
 	var c := car
 	car = null
+	Sfx.play(self, "car-door-open", -4.0)
 	if cam_inside:
 		toggle_cam()
 	c.mode = Car.Mode.PARKED

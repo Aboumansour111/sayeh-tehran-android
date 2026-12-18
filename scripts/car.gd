@@ -56,7 +56,7 @@ static func horn_stream() -> AudioStreamWAV:
 func honk() -> void:
 	if horn_player == null:
 		horn_player = AudioStreamPlayer3D.new()
-		horn_player.stream = horn_stream()
+		horn_player.stream = Sfx.file("horn")
 		horn_player.unit_size = 12.0
 		horn_player.position = Vector3(0, 0.6, -1.5)
 		add_child(horn_player)
@@ -131,7 +131,8 @@ func _engine_sound() -> void:
 			add_child(engine_sfx)
 		if not engine_sfx.playing:
 			engine_sfx.play()
-		engine_sfx.pitch_scale = 0.8 + absf(speed) / MAX_SPEED * 2.2
+		# recorded idle loop: gentle pitch rise with speed (the old synth sounded like a moped)
+		engine_sfx.pitch_scale = 0.9 + absf(speed) / MAX_SPEED * 1.1
 	elif engine_sfx and engine_sfx.playing:
 		engine_sfx.stop()
 

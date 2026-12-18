@@ -9,13 +9,13 @@ static func build(root: Node3D) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# City ground, reaching under the mountains
 	MeshKit.quad(st, Vector3(-40000, -0.05, -26000), Vector3(40000, -0.05, -26000), Vector3(40000, -0.05, 12000),
-		Vector3(-40000, -0.05, 12000), Vector3.UP, Color(0.50, 0.48, 0.44))
+		Vector3(-40000, -0.05, 12000), Vector3.UP, Color(0.42, 0.40, 0.37))
 	# Park (grass) with a lighter stone ring at its edge
-	_disc(st, -3.0, 0.03, Color(0.36, 0.50, 0.27))
+	_disc(st, -3.0, 0.03, Color(0.27, 0.40, 0.20))
 	_ring(st, -3.0, 0.0, 0.04, Color(0.78, 0.76, 0.70))
 	# Ring road and outer sidewalk
 	_ring(st, 0.0, Geo.ROAD_W, 0.02, Color(0.20, 0.20, 0.22))
-	_ring(st, Geo.ROAD_W, Geo.ROAD_W + Geo.WALK_W, 0.15, Color(0.70, 0.68, 0.63))
+	_ring(st, Geo.ROAD_W, Geo.ROAD_W + Geo.WALK_W, 0.15, Color(0.56, 0.54, 0.50))
 	_ring(st, Geo.ROAD_W - 0.3, Geo.ROAD_W, 0.16, Color(0.85, 0.85, 0.82))
 	# Lane dashes
 	for lane in [Geo.ROAD_W / 3.0, Geo.ROAD_W * 2.0 / 3.0]:
@@ -46,7 +46,7 @@ static func build(root: Node3D) -> void:
 			var w1 = end + side * s * hw
 			var w2 = end + side * s * (hw + 6.0)
 			var w3 = start + side * s * (hw + 6.0) + dir * 6.0
-			MeshKit.quad(st, w0 + y1 * 6, w1 + y1 * 6, w2 + y1 * 6, w3 + y1 * 6, Vector3.UP, Color(0.70, 0.68, 0.63))
+			MeshKit.quad(st, w0 + y1 * 6, w1 + y1 * 6, w2 + y1 * 6, w3 + y1 * 6, Vector3.UP, Color(0.56, 0.54, 0.50))
 		for k in range(4, int(Geo.AVENUE_LEN / 6.0), 2):
 			for s in [-1.0, 1.0]:
 				var c = start + dir * (k * 6.0) + side * s * (hw * 0.5)

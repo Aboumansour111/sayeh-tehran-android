@@ -71,14 +71,14 @@ func _environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = 0.45
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 0.85
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.74, 0.75, 0.76)
 	env.fog_density = 0.000075
 	env.fog_sky_affect = 0.0
-	env.glow_enabled = true
+	env.glow_enabled = false
 	env.glow_intensity = 0.35
 	env.glow_bloom = 0.05
 	var we := WorldEnvironment.new()
@@ -86,7 +86,7 @@ func _environment() -> void:
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-32, -42, 0)
-	sun.light_energy = 1.25
+	sun.light_energy = 1.0
 	sun.light_color = Color(1.0, 0.95, 0.86)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 160.0
@@ -415,8 +415,8 @@ func _shots(dir: String) -> void:
 	# Wide view from the south edge, looking north: tower, Milad, Alborz
 	title_cam.current = true
 	ui.root.visible = false
-	title_cam.global_position = Vector3(-40, 3.0, 190)
-	title_cam.look_at(Vector3(260, 60, -2000), Vector3.UP)
+	title_cam.global_position = Vector3(0, 3.0, 420)
+	title_cam.look_at(Vector3(500, 120, -3000), Vector3.UP)
 	title_cam.fov = 70
 	await _wait(20)
 	await _save(dir, "03_skyline")

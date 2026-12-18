@@ -66,6 +66,7 @@ jobs:
       - name: Debug keystore (made once, kept in ci/ so test APKs update in place)
         run: |
           if [ ! -f ci/debug.keystore ]; then
+            mkdir -p ci
             keytool -genkeypair -keystore ci/debug.keystore -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" -storetype JKS
             git config user.name "github-actions"

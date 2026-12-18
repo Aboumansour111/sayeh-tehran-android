@@ -2,7 +2,7 @@ class_name Landmarks
 extends RefCounted
 ## Azadi Tower, Milad Tower and the Alborz range, built in code.
 
-const MARBLE := Color(0.93, 0.90, 0.83)
+const MARBLE := Color(0.84, 0.80, 0.72)
 const TILE := Color(0.30, 0.62, 0.67)
 const DARK := Color(0.16, 0.20, 0.24)
 

@@ -501,6 +501,11 @@ func _shots(dir: String) -> void:
 	title_cam.look_at(sp + Vector3(0, 1.0, 0), Vector3.UP)
 	await _wait(6)
 	await _save(dir, "10_crowd")
+	# Credits screen (CC-BY attribution)
+	ui.root.visible = true
+	ui.show_credits(true)
+	await _wait(4)
+	await _save(dir, "11_credits")
 	get_tree().quit()
 
 func _smoke() -> void:

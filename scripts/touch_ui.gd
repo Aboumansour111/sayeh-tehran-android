@@ -23,6 +23,8 @@ var message: Label
 var timer_lbl: Label
 var crosshair: Control
 var title_box: Control
+var credits_box: Control
+var credits_btn: Control
 var font_b: FontFile
 var font_r: FontFile
 
@@ -69,6 +71,7 @@ func _ready() -> void:
 		buttons[id].visible = false
 	set_button_visible("action", false)
 	_build_title()
+	_build_credits()
 
 func _label(f: Font, size: int, align: HorizontalAlignment) -> Label:
 	var l := Label.new()
@@ -154,8 +157,87 @@ func _build_title() -> void:
 	title_box.add_child(hint)
 	root.add_child(title_box)
 
+const CREDITS_TEXT := """3D models used under Creative Commons Attribution 4.0
+(https://creativecommons.org/licenses/by/4.0/), reduced for mobile:
+
+IKCO Samand X7 (Samand, taxi, Dena) - Mpgs.studio3DModels (mpgs.studio)
+  sketchfab.com/3d-models/ab580f4bc3c9404d8634bed918d40831
+1994 Peugeot 405 GLX (405, Pars) - Mehrdad995GTa
+  sketchfab.com/3d-models/b9b69099434c45bdb3265417dd720752
+Vehicle_Pride - Los Angeles Crimes (Pride) - vj32621
+  sketchfab.com/3d-models/aac345a64be7487a8879f13a8ab78aae
+IKCO Tara (Tara) - Nieve5677 (niev)
+  sketchfab.com/3d-models/320e7042d6b44271a159bdb307588056
+Azadi Tower - Chenzoss
+  sketchfab.com/3d-models/0489a7c1820b45c2a6bafbd70b611915
+Milad Tower - MHKstudio (mhkstudio)
+  sketchfab.com/3d-models/54a1f6ff78214735afc77daffd919701
+
+CC0: people and cap from Grab3D (grab3d.com); textures, sky and street lamp from Poly Haven.
+Font: Vazirmatn (SIL OFL 1.1). Muse images and textures: the game's owner."""
+
+## Title-screen credits for the CC-BY models (the licence asks for visible attribution).
+func _build_credits() -> void:
+	credits_btn = Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.10, 0.12, 0.55)
+	sb.border_color = Color(1, 1, 1, 0.55)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(18)
+	credits_btn.add_theme_stylebox_override("panel", sb)
+	credits_btn.position = Vector2(24, 24)
+	credits_btn.size = Vector2(150, 52)
+	credits_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bl := _label(font_b, 22, HORIZONTAL_ALIGNMENT_CENTER)
+	bl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bl.text = "سازندگان"
+	credits_btn.add_child(bl)
+	title_box.add_child(credits_btn)
+	credits_box = ColorRect.new()
+	(credits_box as ColorRect).color = Color(0.03, 0.04, 0.06, 0.88)
+	credits_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	credits_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	credits_box.visible = false
+	var h := _label(font_b, 36, HORIZONTAL_ALIGNMENT_CENTER)
+	h.text = "سازندگان و مجوزها"
+	h.anchor_left = 0; h.anchor_right = 1; h.offset_top = 20; h.offset_bottom = 76
+	credits_box.add_child(h)
+	var body := Label.new()
+	body.add_theme_font_override("font", font_r)
+	body.add_theme_font_size_override("font_size", 17)
+	body.add_theme_color_override("font_color", Color(0.95, 0.95, 0.95))
+	body.text_direction = Control.TEXT_DIRECTION_LTR
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.anchor_left = 0.06; body.anchor_right = 0.94; body.anchor_bottom = 1.0
+	body.offset_top = 84; body.offset_bottom = -60
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.text = CREDITS_TEXT
+	credits_box.add_child(body)
+	var close := _label(font_b, 22, HORIZONTAL_ALIGNMENT_CENTER)
+	close.text = "برای بازگشت لمس کنید"
+	close.anchor_left = 0; close.anchor_right = 1; close.anchor_top = 1; close.anchor_bottom = 1
+	close.offset_top = -52; close.offset_bottom = -14
+	credits_box.add_child(close)
+	root.add_child(credits_box)
+
+func show_credits(v: bool) -> void:
+	credits_box.visible = v
+
+## Title taps: the credits button opens credits, a tap on open credits closes them, anything else starts.
+func _title_tap(pos: Vector2) -> void:
+	if credits_box.visible:
+		credits_box.visible = false
+	elif credits_btn.get_global_rect().grow(10).has_point(pos):
+		credits_box.visible = true
+	else:
+		button.emit("start")
+
 func show_title(v: bool) -> void:
 	title_box.visible = v
+	if not v:
+		credits_box.visible = false
 	for id in buttons:
 		buttons[id].visible = not v and id != "action" and not DRIVE.has(id)
 	objective.visible = not v
@@ -179,7 +261,7 @@ func _input(event: InputEvent) -> void:
 		var e := event as InputEventScreenTouch
 		if e.pressed:
 			if title_box.visible:
-				button.emit("start")
+				_title_tap(e.position)
 				return
 			var b := _hit_button(e.position)
 			if b != "":
@@ -217,7 +299,9 @@ func _input(event: InputEvent) -> void:
 			look_last = d.position
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
-		if title_box.visible:
+		if credits_box.visible:
+			credits_box.visible = false
+		elif title_box.visible:
 			button.emit("start")
 		elif k == KEY_SPACE:
 			button.emit("fire")

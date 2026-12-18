@@ -21,6 +21,9 @@ var near_car: Car = null
 var focus_npc: Npc = null
 
 const MARKER_ANGLE := deg_to_rad(62.0)
+## Milad is about 6 km north-east of Azadi; brought nearer so it clears the rooftops around the square.
+const MILAD_POS := Vector3(2000, 0, -3000)
+const START_POS := Vector3(-55, 0.1, 45)
 
 func _ready() -> void:
 	rng.seed = 20261218
@@ -29,7 +32,7 @@ func _ready() -> void:
 	var tower := Landmarks.azadi_tower()
 	add_child(tower)
 	var milad := Landmarks.milad_tower()
-	milad.position = Vector3(3360, 0, -5010)
+	milad.position = MILAD_POS
 	add_child(milad)
 	add_child(Landmarks.alborz())
 	ui = TouchUI.new()
@@ -38,8 +41,8 @@ func _ready() -> void:
 	player = Player.new()
 	add_child(player)
 	player.setup(ui)
-	player.global_position = Vector3(6, 0.1, 64)
-	player.yaw = 0.0
+	player.global_position = START_POS
+	player.yaw = _yaw_to(START_POS, MILAD_POS)
 	_spawn_cars()
 	_spawn_people()
 	_make_marker()
@@ -63,7 +66,7 @@ func _environment() -> void:
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
 	sm.sky_top_color = Color(0.30, 0.50, 0.78)
-	sm.sky_horizon_color = Color(0.76, 0.78, 0.80)
+	sm.sky_horizon_color = Color(0.68, 0.74, 0.82)
 	sm.ground_horizon_color = Color(0.70, 0.70, 0.70)
 	sm.ground_bottom_color = Color(0.45, 0.43, 0.40)
 	sm.sun_angle_max = 20.0
@@ -71,12 +74,12 @@ func _environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.45
+	env.ambient_light_energy = 0.6
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.85
+	env.tonemap_exposure = 1.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.74, 0.75, 0.76)
-	env.fog_density = 0.000075
+	env.fog_light_color = Color(0.70, 0.73, 0.78)
+	env.fog_density = 0.00004
 	env.fog_sky_affect = 0.0
 	env.glow_enabled = false
 	env.glow_intensity = 0.35
@@ -86,7 +89,7 @@ func _environment() -> void:
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-32, -42, 0)
-	sun.light_energy = 1.0
+	sun.light_energy = 1.2
 	sun.light_color = Color(1.0, 0.95, 0.86)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 160.0
@@ -221,6 +224,9 @@ func _process(delta: float) -> void:
 				ui.objective.text = "برای شروع دوباره «از نو» را بزن."
 				ui.set_button_text("action", "از نو")
 				ui.set_button_visible("action", true)
+
+func _yaw_to(from: Vector3, to: Vector3) -> float:
+	return atan2(-(to.x - from.x), -(to.z - from.z))
 
 func _clock(t: float) -> String:
 	var s := int(t)
@@ -408,15 +414,15 @@ func _shots(dir: String) -> void:
 	await _save(dir, "01_title")
 	_start()
 	ui.message.text = ""
-	player.yaw = 0.0
-	player.pitch = -0.12
+	player.yaw = _yaw_to(START_POS, MILAD_POS)
+	player.pitch = 0.02
 	await _wait(40)
 	await _save(dir, "02_start")
 	# Wide view from the south edge, looking north: tower, Milad, Alborz
 	title_cam.current = true
 	ui.root.visible = false
-	title_cam.global_position = Vector3(0, 3.0, 420)
-	title_cam.look_at(Vector3(500, 120, -3000), Vector3.UP)
+	title_cam.global_position = Vector3(-80, 2.0, 62)
+	title_cam.look_at(Vector3(700, 260, -3000), Vector3.UP)
 	title_cam.fov = 70
 	await _wait(20)
 	await _save(dir, "03_skyline")

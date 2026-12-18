@@ -13,7 +13,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 col = COLOR.rgb;
+	vec3 col = pow(COLOR.rgb, vec3(2.2));
 	float from_ground = lpos.y + bld_h * 0.5;
 	float along = abs(lnorm.x) > 0.5 ? lpos.z : lpos.x;
 	float fy = fract(from_ground / 3.2);
@@ -23,9 +23,9 @@ void fragment() {
 	if (abs(lnorm.y) > 0.5) { win = 0.0; shop = 0.0; col *= 0.78; }
 	if (from_ground < 3.4) { win = 0.0; }
 	if (from_ground > bld_h - 1.2) { win = 0.0; }
-	vec3 glass = vec3(0.20, 0.25, 0.30) + 0.10 * vec3(fract(sin(floor(along / 3.4) * 12.9898 + floor(from_ground / 3.2) * 78.233) * 43758.5453));
+	vec3 glass = vec3(0.035, 0.05, 0.07) + 0.03 * vec3(fract(sin(floor(along / 3.4) * 12.9898 + floor(from_ground / 3.2) * 78.233) * 43758.5453));
 	vec3 c = mix(col, glass, win * 0.9);
-	c = mix(c, vec3(0.30, 0.33, 0.35), shop * 0.8);
+	c = mix(c, vec3(0.07, 0.08, 0.09), shop * 0.8);
 	ALBEDO = c;
 	ROUGHNESS = mix(0.9, 0.25, max(win, shop));
 	METALLIC = 0.0;

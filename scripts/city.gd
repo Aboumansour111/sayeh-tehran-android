@@ -107,13 +107,13 @@ static func _buildings(root: Node3D) -> void:
 	# Front row facing the square
 	var a := 0.0
 	while a < TAU:
-		var grow := Geo.ROAD_W + Geo.WALK_W + 4.0
+		var grow := Geo.ROAD_W + Geo.WALK_W + 26.0
 		var p := Geo.ring_point(a, grow)
 		var radius := p.length()
 		var w := rng.randf_range(18.0, 34.0)
 		if not Geo.near_avenue(a, Geo.AVENUE_W * 0.5 + 10.0 + w * 0.5, radius):
 			var d := rng.randf_range(14.0, 22.0)
-			var h := rng.randf_range(14.0, 36.0)
+			var h := rng.randf_range(8.0, 18.0)
 			var out := Vector3(p.x / pow(Geo.PARK_RX + grow, 2), 0, p.z / pow(Geo.PARK_RZ + grow, 2)).normalized()
 			var centre := p + out * (d * 0.5)
 			var basis := Basis.looking_at(-out, Vector3.UP)
@@ -158,7 +158,7 @@ static func _buildings(root: Node3D) -> void:
 			var z := j * 55.0 + rng.randf_range(-12, 12)
 			var ex := x / (Geo.PARK_RX + 120.0)
 			var ez := z / (Geo.PARK_RZ + 120.0)
-			if ex * ex + ez * ez < 1.6:
+			if ex * ex + ez * ez < 2.2:
 				continue
 			if (absf(z) < 60.0 and absf(x) < Geo.AVENUE_LEN + 260.0) or (absf(x) < 60.0 and absf(z) < Geo.AVENUE_LEN + 240.0):
 				continue
@@ -169,8 +169,8 @@ static func _buildings(root: Node3D) -> void:
 				continue
 			var w := rng.randf_range(20.0, 40.0)
 			var d := rng.randf_range(18.0, 36.0)
-			var h := rng.randf_range(8.0, 28.0)
-			if rng.randf() < 0.04:
+			var h := rng.randf_range(8.0, 28.0) * clampf(dist / 900.0, 0.45, 1.0)
+			if rng.randf() < 0.04 and dist > 900.0:
 				h = rng.randf_range(45.0, 110.0)
 				w = minf(w, 30.0)
 				d = minf(d, 30.0)

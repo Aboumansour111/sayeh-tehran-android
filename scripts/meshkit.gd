@@ -94,6 +94,7 @@ static func extrude_profile(st: SurfaceTool, pts: PackedVector2Array, half_w0: f
 static func material(rough := 0.8, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
 	m.roughness = rough
 	m.metallic = metal
 	return m

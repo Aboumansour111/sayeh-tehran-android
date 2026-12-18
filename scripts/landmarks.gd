@@ -153,19 +153,19 @@ static func alborz() -> MeshInstance3D:
 	var nx := 161
 	var nz := 34
 	var x0 := -40000.0; var x1 := 40000.0
-	var z0 := -10500.0; var z1 := -25000.0
+	var z0 := -8000.0; var z1 := -22000.0
 	for j in nz:
 		for i in nx:
 			var x := lerpf(x0, x1, float(i) / (nx - 1))
 			var z := lerpf(z0, z1, float(j) / (nz - 1))
-			var t := clampf((-z - 10500.0) / 9500.0, 0.0, 1.0)
+			var t := clampf((-z - 8000.0) / 8000.0, 0.0, 1.0)
 			var ridge := 1.0 - absf(noise.get_noise_2d(x, z))
-			var h := 2500.0 * smoothstep(0.0, 1.0, t) * (0.55 + 0.6 * ridge) + 220.0 * noise.get_noise_2d(x * 4.0, z * 4.0)
+			var h := 2800.0 * smoothstep(0.0, 1.0, t) * (0.55 + 0.6 * ridge) + 220.0 * noise.get_noise_2d(x * 4.0, z * 4.0)
 			if j == 0:
 				h = -5.0
 			var col: Color
 			var snow := smoothstep(1700.0, 2300.0, h + 250.0 * noise.get_noise_2d(x * 6.0, z * 6.0))
-			var earth := Color(0.56, 0.48, 0.40).lerp(Color(0.46, 0.43, 0.42), clampf(h / 1500.0, 0.0, 1.0))
+			var earth := Color(0.42, 0.34, 0.27).lerp(Color(0.34, 0.31, 0.30), clampf(h / 1500.0, 0.0, 1.0))
 			col = earth.lerp(Color(0.95, 0.96, 0.99), snow)
 			st.set_color(col)
 			st.set_uv(Vector2(i, j))

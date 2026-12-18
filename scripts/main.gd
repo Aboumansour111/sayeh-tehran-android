@@ -66,7 +66,7 @@ func _environment() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	# Golden hour over Tehran: deep blue overhead fading to peach and pink at the horizon.
-	# Owner's Muse golden-hour panorama; its sun sits east in the image, so turn it to the west.
+	# Owner's Muse golden-hour panorama. Unrotated, its sun lands in the west (with PI it was east).
 	var sm := PanoramaSkyMaterial.new()
 	sm.panorama = load("res://assets/sky/muse_sky.jpg")
 	sm.energy_multiplier = 1.0
@@ -74,7 +74,7 @@ func _environment() -> void:
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.sky_rotation = Vector3(0, PI, 0)
+	env.sky_rotation = Vector3.ZERO
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.9
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -448,8 +448,8 @@ func _shots(dir: String) -> void:
 	title_cam.current = true
 	ui.root.visible = false
 	title_cam.fov = 65
-	title_cam.global_position = Geo.ring_point(PI * 0.5, Geo.ROAD_W + Geo.WALK_W + 4.0) + Vector3(0, 1.7, 0)
-	title_cam.look_at(title_cam.global_position + Vector3(0, 0.05, -1), Vector3.UP)
+	title_cam.global_position = Geo.ring_point(PI * 0.5, Geo.ROAD_W + 30.0) + Vector3(-8.0, 2.2, 0)
+	title_cam.look_at(title_cam.global_position + Vector3(0, 0.12, -1), Vector3.UP)
 	await _wait(20)
 	await _save(dir, "13_alborz_north")
 	var wdir := Vector3(-1, 0, 0)

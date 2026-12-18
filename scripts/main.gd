@@ -542,7 +542,7 @@ func _shots(dir: String) -> void:
 	player.toggle_cam()
 	player.leave()
 	# Kerb: drive the 405 at the outer kerb at 35 degrees; it must stop on the road edge
-	var ka := deg_to_rad(-100.0)
+	var ka := deg_to_rad(-125.0)
 	var kp := Geo.ring_point(ka, Geo.ROAD_W - 7.0)
 	var kn := Vector3(kp.x / pow(Geo.PARK_RX + Geo.ROAD_W - 7.0, 2), 0, kp.z / pow(Geo.PARK_RZ + Geo.ROAD_W - 7.0, 2)).normalized()
 	var kt := Geo.ring_tangent(ka, Geo.ROAD_W - 7.0)

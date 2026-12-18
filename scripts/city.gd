@@ -27,8 +27,9 @@ static func build(root: Node3D) -> void:
 	_ring(walk, -3.0, 0.0, 0.04, Color(1.0, 0.97, 0.90))
 	# Ring road and outer sidewalk
 	_ring(road, 0.0, Geo.ROAD_W, 0.02, Color(0.85, 0.85, 0.85))
-	_ring(walk, Geo.ROAD_W, Geo.ROAD_W + Geo.WALK_W, 0.15, Color(0.95, 0.92, 0.88))
-	_ring(paint, Geo.ROAD_W - 0.3, Geo.ROAD_W, 0.16, Color(0.85, 0.85, 0.82))
+	# open at the avenue mouths (the sidewalk used to run across them, so the road looked like pavement)
+	_ring(walk, Geo.ROAD_W, Geo.ROAD_W + Geo.WALK_W, 0.15, Color(0.95, 0.92, 0.88), true)
+	_ring(paint, Geo.ROAD_W - 0.3, Geo.ROAD_W, 0.16, Color(0.85, 0.85, 0.82), true)
 	# Lane dashes
 	for lane in [Geo.ROAD_W / 3.0, Geo.ROAD_W * 2.0 / 3.0]:
 		var n := 220
@@ -197,11 +198,17 @@ static func _disc(st: SurfaceTool, grow: float, y: float, col: Color) -> void:
 		var a1 := TAU * (k + 1) / SEG
 		MeshKit.tri(st, c, Geo.ring_point(a0, grow) + c, Geo.ring_point(a1, grow) + c, Vector3.UP, col)
 
-static func _ring(st: SurfaceTool, g0: float, g1: float, y: float, col: Color) -> void:
+static func _ring(st: SurfaceTool, g0: float, g1: float, y: float, col: Color, gap_avenues := false) -> void:
 	var up := Vector3(0, y, 0)
-	for k in SEG:
-		var a0 := TAU * k / SEG
-		var a1 := TAU * (k + 1) / SEG
+	var n := SEG * 2 if gap_avenues else SEG
+	for k in n:
+		var a0 := TAU * k / n
+		var a1 := TAU * (k + 1) / n
+		if gap_avenues:
+			var r0 := Geo.ring_point(a0, g0).length()
+			var r1 := Geo.ring_point(a1, g0).length()
+			if Geo.near_avenue(a0, Geo.AVENUE_W * 0.5, r0) or Geo.near_avenue(a1, Geo.AVENUE_W * 0.5, r1):
+				continue
 		MeshKit.quad(st, Geo.ring_point(a0, g0) + up, Geo.ring_point(a1, g0) + up, Geo.ring_point(a1, g1) + up,
 			Geo.ring_point(a0, g1) + up, Vector3.UP, col)
 

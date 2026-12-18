@@ -89,6 +89,133 @@ func _update_collision() -> void:
 	if _shape.disabled != off:
 		_shape.set_deferred("disabled", off)
 
+# ---- damage (v8 stage 2): 0 fine, 1 scratches + light smoke, 2 heavy smoke + weak engine, 3 engine dead
+var health := 100.0
+var damage_level := 0
+signal damaged(level: int)
+var _smoke: GPUParticles3D
+var _own_paint := false
+static var _scratch: Texture2D
+
+## A hit with `closing` m/s into something. Hard hits (~12 m/s and more) take a third of the car each.
+func take_hit(closing: float) -> void:
+	if closing < 4.0:
+		return
+	health = maxf(health - (closing - 4.0) * 4.5, 0.0)
+	var lvl := 3 if health <= 0.0 else (2 if health < 35.0 else (1 if health < 70.0 else 0))
+	if lvl > damage_level:
+		damage_level = lvl
+		_show_damage()
+		damaged.emit(lvl)
+
+func repair() -> void:
+	health = 100.0
+	damage_level = 0
+	if _smoke:
+		_smoke.queue_free()
+		_smoke = null
+	_show_damage()
+
+## Scratched, darker paint (this car's own copy of the shared paint) and engine smoke by level.
+func _show_damage() -> void:
+	for nm in ["Body", "BodyFar"]:
+		var mi := visual.get_node_or_null(nm) as MeshInstance3D
+		if mi == null:
+			continue
+		for i in mi.get_surface_override_material_count():
+			var m := mi.get_surface_override_material(i) as StandardMaterial3D
+			if m == null or not (m.has_meta("paint") or nm == "BodyFar"):
+				continue
+			if not m.has_meta("own"):
+				m = m.duplicate()
+				m.set_meta("own", true)
+				m.set_meta("base", m.albedo_color)
+				mi.set_surface_override_material(i, m)
+			var base: Color = m.get_meta("base")
+			m.albedo_color = base.darkened(0.12 * damage_level).lerp(Color(0.35, 0.34, 0.33), 0.08 * damage_level)
+			m.roughness = 0.28 + 0.22 * damage_level if nm == "Body" else m.roughness
+			if damage_level > 0 and nm == "Body":
+				m.albedo_texture = _scratches()
+				m.uv1_triplanar = true
+				m.uv1_scale = Vector3.ONE * 0.6
+			elif nm == "Body":
+				m.albedo_texture = null
+	if damage_level == 0:
+		return
+	if _smoke == null:
+		_smoke = _make_smoke()
+		_smoke.position = Vector3(0, 0.95, -half_l * 0.72)
+		add_child(_smoke)
+	var pm := _smoke.process_material as ParticleProcessMaterial
+	_smoke.amount = [0, 10, 26, 34][damage_level]
+	pm.color = [Color.WHITE, Color(0.85, 0.85, 0.85, 0.35), Color(0.45, 0.45, 0.45, 0.55), Color(0.12, 0.12, 0.12, 0.7)][damage_level]
+	pm.initial_velocity_max = 1.2 + damage_level * 0.6
+
+static func _scratches() -> Texture2D:
+	if _scratch:
+		return _scratch
+	var img := Image.create(256, 256, false, Image.FORMAT_RGB8)
+	img.fill(Color.WHITE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	for k in 70:
+		var p := Vector2(rng.randf() * 256, rng.randf() * 256)
+		var d := Vector2.from_angle(rng.randf_range(-0.4, 0.4) + (PI if rng.randf() < 0.5 else 0.0))
+		var g := rng.randf_range(0.55, 0.85)
+		for i in rng.randi_range(12, 60):
+			var q := p + d * i
+			img.set_pixel(int(q.x) & 255, int(q.y) & 255, Color(g, g, g))
+	_scratch = ImageTexture.create_from_image(img)
+	return _scratch
+
+static func _make_smoke() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.lifetime = 1.6
+	p.local_coords = false
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 20.0
+	pm.gravity = Vector3(0, 0.8, 0)
+	pm.initial_velocity_min = 0.6
+	pm.scale_min = 0.8
+	pm.scale_max = 1.6
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 1))
+	fade.set_color(1, Color(1, 1, 1, 0))
+	var ft := GradientTexture1D.new()
+	ft.gradient = fade
+	pm.color_ramp = ft
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.7, 0.7)
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	var soft := GradientTexture2D.new()
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(1.0, 0.5)
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 0.8))
+	g.set_color(1, Color(1, 1, 1, 0))
+	soft.gradient = g
+	m.albedo_texture = soft
+	q.material = m
+	p.draw_pass_1 = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+## Puts the car back on the nearest lane, upright, stopped (the «برگرداندن ماشین» button).
+func reset_to_road() -> void:
+	var t: Transform3D = world.road_reset(global_transform) if world else global_transform
+	global_transform = t
+	speed = 0.0
+	knock = Vector3.ZERO
+	knock_spin = 0.0
+	visual.position.y = 0.0
+
 func setup(p_model: String, paint: Color, taxi := false) -> void:
 	model = p_model
 	model_fa = CarModels.MODELS[model]["fa"]
@@ -137,13 +264,14 @@ func _impact_sound(strength: float) -> void:
 		return
 	crash_cool = 0.35
 	var p := AudioStreamPlayer3D.new()
-	p.stream = Sfx.crash()
+	p.stream = Sfx.v2("crash-light" if strength < 8.0 else "crash-medium")
 	p.unit_size = 10.0
-	p.volume_db = linear_to_db(clampf(strength / 12.0, 0.25, 1.0))
+	p.pitch_scale = randf_range(0.92, 1.08)
+	p.volume_db = linear_to_db(clampf(strength / 14.0, 0.3, 1.0)) - 2.0
 	add_child(p)
 	p.finished.connect(p.queue_free)
 	p.play()
-	if strength > 7.0:
+	if strength > 9.0:
 		var sk := AudioStreamPlayer3D.new()
 		sk.stream = Sfx.file("tire-skid")
 		sk.volume_db = -8.0
@@ -172,21 +300,33 @@ func _handle_hits(vel: Vector3) -> void:
 				continue
 			hit_any = true
 			# equal masses, restitution 0.3: the other car takes most of our momentum along n
-			var j := closing * 0.65
-			oc.shove(-n * j + vel.normalized() * closing * 0.15, col.get_position())
-			knock += n * j * 0.35
-			speed *= 0.35
-			if absf(-global_transform.basis.z.dot(n)) > 0.7 and closing > 6.0:
-				speed = -signf(speed) * minf(absf(speed), 3.0)   # head-on: bounce back
+			# v8: softer (owner: crashes too violent). A glancing hit keeps most of the speed.
+			var j := closing * 0.5
+			oc.shove(-n * j + vel.normalized() * closing * 0.1, col.get_position())
+			knock += n * j * 0.2
+			var head := absf(-global_transform.basis.z.dot(n))
+			speed *= lerpf(0.85, 0.4, head)
+			if head > 0.8 and closing > 9.0:
+				speed = -signf(speed) * minf(absf(speed), 1.5)   # hard head-on: small bounce back
+			take_hit(closing)
+			oc.take_hit(closing * 0.8)
 			_impact_sound(closing)
-			oc._impact_sound(closing)
 			crashed.emit(closing)
 		elif closing > 1.0 and not hit_any:
 			hit_any = true
+			# v8: slide along walls, never lock: speed drops with how square-on the hit is, and a
+			# glancing hit turns the car a little along the wall.
 			var fwd := -global_transform.basis.z * signf(speed)
-			if fwd.dot(n) < -0.5:
-				speed = -speed * 0.2 if closing > 8.0 else speed * 0.3
-			if closing > 5.0:
+			var head := clampf(-fwd.dot(n), 0.0, 1.0)
+			speed *= lerpf(0.94, 0.2, head * head)
+			if head > 0.9 and closing > 10.0:
+				speed = -speed * 0.12
+			elif head < 0.75:
+				var along := fwd - n * fwd.dot(n)
+				var turn := atan2(fwd.cross(along).y, fwd.dot(along))
+				rotate_y(clampf(turn, -0.05, 0.05))
+			if closing > 4.0:
+				take_hit(closing)
 				_impact_sound(closing)
 				crashed.emit(closing)
 
@@ -222,12 +362,16 @@ func _knocked(delta: float) -> bool:
 func drive(throttle: float, steer_in: float, delta: float) -> void:
 	if collision_mask == 0:
 		collision_mask = 1 | 2 | City.LAYER_KERB   # driven (also by the smoke test while PARKED)
+	if damage_level >= 3:
+		throttle = minf(throttle, 0.0) if speed > 0.0 else 0.0   # engine dead: brake only
+	var acc_k := 0.55 if damage_level == 2 else 1.0
+	var top := MAX_SPEED * (0.7 if damage_level == 2 else 1.0)
 	# throttle: +1 forward, -1 brake/reverse
 	if throttle > 0.05:
 		if speed < 0.0:
 			speed = minf(speed + BRAKE * delta, 0.0)
 		else:
-			speed = minf(speed + ACCEL * throttle * delta, MAX_SPEED)
+			speed = minf(speed + ACCEL * acc_k * throttle * delta, maxf(top, speed - DRAG * delta))
 	elif throttle < -0.05:
 		if speed > 0.0:
 			speed = maxf(speed - BRAKE * -throttle * delta, 0.0)
@@ -240,6 +384,7 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 	rotate_y(-turn * delta * signf(speed if absf(speed) > 0.01 else 1.0))
 	crash_cool = maxf(crash_cool - delta, 0.0)
 	rotate_y(knock_spin * delta)
+	_surface(delta)
 	velocity = -global_transform.basis.z * speed + knock
 	velocity.y = 0.0
 	var before := velocity
@@ -249,6 +394,29 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 	knock_spin = move_toward(knock_spin, 0.0, SPIN_FRICTION * delta)
 	global_position.y = 0.0
 	_spin(delta)
+
+## Soft ground (v8): kerbs are bumps, flower beds slow the car to ~5 m/s and get flattened,
+## lawn slows it a little. Main.surface_at: 0 road, 1 raised walk, 2 grass, 3 flowers.
+var surf := 0
+signal bumped
+func _surface(delta: float) -> void:
+	if world == null:
+		return
+	var s: int = world.surface_at(global_position)
+	if s != surf:
+		if (s == 1 or surf == 1) and absf(speed) > 2.0:
+			speed *= 0.92
+			bumped.emit()
+		surf = s
+	var cap := 99.0
+	if s == 3:
+		cap = 5.0
+		world.crush_flowers(global_transform)
+	elif s == 2:
+		cap = 12.0
+	if absf(speed) > cap:
+		speed = move_toward(speed, signf(speed) * cap, 14.0 * delta)
+	visual.position.y = move_toward(visual.position.y, 0.15 if s == 1 else 0.0, delta * 2.0)
 
 func _spin(delta: float) -> void:
 	var r: float = CarModels.MODELS[model]["wheel_r"]

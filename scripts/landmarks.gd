@@ -299,6 +299,19 @@ static func azadi_tower() -> Node3D:
 			cs.position = Vector3(sx * 14.0, 15.0, sz * 22.0)
 			body.add_child(cs)
 	root.add_child(body)
+	# The 0.8 m podium stops cars (cars can now cross the soft flower beds into the park). Cars only:
+	# people walk up it (Player lifts itself onto the top).
+	var pod_body := StaticBody3D.new()
+	pod_body.name = "PodiumWall"
+	pod_body.collision_layer = City.LAYER_KERB
+	pod_body.collision_mask = 0
+	var pcs := CollisionShape3D.new()
+	var pbox := BoxShape3D.new()
+	pbox.size = Vector3(72.0, 1.0, 92.0)
+	pcs.shape = pbox
+	pcs.position.y = 0.5
+	pod_body.add_child(pcs)
+	root.add_child(pod_body)
 	return root
 
 static func milad_tower() -> Node3D:

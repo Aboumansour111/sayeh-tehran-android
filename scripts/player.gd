@@ -142,7 +142,7 @@ var shake := 0.0
 var bot := false   # benchmark auto-driver (main.bench)
 
 func _on_crash(strength: float) -> void:
-	shake = maxf(shake, clampf(strength / 14.0, 0.15, 0.8))
+	shake = maxf(shake, clampf(strength / 26.0, 0.08, 0.4))   # v8: gentler (owner: too violent)
 
 ## In-car camera, like San Andreas' close view: chase view or a hood camera just above the bonnet.
 ## (A driver's-seat eye was tried; the models' tinted glass is opaque in the Compatibility renderer.)

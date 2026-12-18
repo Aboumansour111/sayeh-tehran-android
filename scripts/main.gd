@@ -205,6 +205,8 @@ func _spawn_cars() -> void:
 		var a := deg_to_rad(-70.0 - i * 3.4)
 		var p := Geo.ring_point(a, Geo.ROAD_W - 2.2)
 		c.global_transform = Transform3D(Basis.looking_at(Geo.ring_tangent(a, Geo.ROAD_W - 2.2), Vector3.UP), p)
+		c.world = self
+		c.damaged.connect(_on_damaged.bind(c))
 		cars.append(c)
 		_set_range(c, 160.0)
 	# Traffic in three lanes
@@ -220,6 +222,7 @@ func _spawn_cars() -> void:
 			c.setup(mdl, CarModels.TAXI_YELLOW if taxi else CarModels.PAINTS[rng.randi() % CarModels.PAINTS.size()], taxi)
 			c.mode = Car.Mode.TRAFFIC
 			c.world = self
+			c.damaged.connect(_on_damaged.bind(c))
 			c.lane_grow = grow
 			c.lane_angle = TAU * k / count + lane * 0.4
 			c.cruise = rng.randf_range(9.0, 13.0) - lane * 1.0
@@ -443,6 +446,9 @@ func _on_button(id: String) -> void:
 		"cam":
 			if player.car:
 				player.toggle_cam()
+		"reset":
+			if player.car:
+				player.car.reset_to_road()
 		"action":
 			_action()
 
@@ -527,6 +533,113 @@ func _fire() -> void:
 		ui.set_button_visible("action", true)
 	else:
 		say("هنوز مطمئن نیستی او مظنون است. اول شناسایی کن.", 2.5)
+
+func _on_damaged(level: int, c: Car) -> void:
+	if c != player.car:
+		return
+	match level:
+		1: say("ماشین خط و خش برداشت.", 2.0)
+		2: say("موتور آسیب دید؛ ماشین کند شده.", 2.5)
+		3: say("موتور خاموش شد. پیاده شو و ماشین دیگری بگیر.", 3.5)
+
+## Ground under a car (v8 soft obstacles): 0 road (or open city), 1 raised walk/kerb, 2 lawn,
+## 3 flower bed (park edge band and avenue medians).
+func surface_at(p: Vector3) -> int:
+	for deg in Geo.AVENUES:
+		var a := deg_to_rad(deg)
+		var dir := Vector3(cos(a), 0, -sin(a))
+		var start := Geo.ring_point(a, Geo.ROAD_W - 2.0)
+		var rel := p - start
+		var along := rel.x * dir.x + rel.z * dir.z
+		if along < 2.0 or along > Geo.AVENUE_LEN:
+			continue
+		var lat := absf(rel.x * -dir.z + rel.z * dir.x)
+		if lat < Geo.AVENUE_W * 0.5:
+			if along > 14.0 and lat < 0.8:
+				return 3
+			return 1 if along > 12.0 and lat < 1.2 else 0
+		if lat < Geo.AVENUE_W * 0.5 + 6.0:
+			return 1
+	var g := _grow_of(p)
+	if g < -4.6:
+		return 2
+	if g < -3.0:
+		return 3
+	if g < 0.0:
+		return 1
+	if g < Geo.ROAD_W:
+		return 0
+	if g < Geo.ROAD_W + Geo.WALK_W:
+		return 1
+	return 0
+
+var _crush: MultiMeshInstance3D
+var _crush_n := 0
+var _crush_last := Vector3(1e9, 0, 0)
+
+## Flattened flowers where a car drove over a bed: up to 96 dark patches, one draw call.
+func crush_flowers(xf: Transform3D) -> void:
+	if xf.origin.distance_squared_to(_crush_last) < 1.0:
+		return
+	_crush_last = xf.origin
+	if _crush == null:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.instance_count = 96
+		mm.visible_instance_count = 0
+		var q := PlaneMesh.new()
+		q.size = Vector2(1.9, 1.5)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.30, 0.31, 0.17, 0.85)
+		m.roughness = 1.0
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var soft := GradientTexture2D.new()
+		soft.fill = GradientTexture2D.FILL_RADIAL
+		soft.fill_from = Vector2(0.5, 0.5)
+		soft.fill_to = Vector2(1.0, 0.5)
+		var gr := Gradient.new()
+		gr.set_color(0, Color(1, 1, 1, 1))
+		gr.set_color(1, Color(1, 1, 1, 0))
+		soft.gradient = gr
+		m.albedo_texture = soft
+		q.material = m
+		mm.mesh = q
+		_crush = MultiMeshInstance3D.new()
+		_crush.name = "FlowerCrush"
+		_crush.multimesh = mm
+		_crush.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_crush)
+	var mm2 := _crush.multimesh
+	var y := 0.145 if _grow_of(xf.origin) > 0.0 else 0.075
+	var t := Transform3D(Basis(Vector3.UP, xf.basis.get_euler().y), Vector3(xf.origin.x, y, xf.origin.z))
+	mm2.set_instance_transform(_crush_n % 96, t)
+	_crush_n += 1
+	mm2.visible_instance_count = mini(_crush_n, 96)
+
+## Nearest lane transform for the reset button: an avenue lane if the car is on an avenue,
+## otherwise the ring road (middle lane), facing the way the car was roughly heading.
+func road_reset(xf: Transform3D) -> Transform3D:
+	var p := xf.origin
+	var fwd := -xf.basis.z
+	for deg in Geo.AVENUES:
+		var a := deg_to_rad(deg)
+		var dir := Vector3(cos(a), 0, -sin(a))
+		var side := Vector3(-dir.z, 0, dir.x)
+		var start := Geo.ring_point(a, Geo.ROAD_W - 2.0)
+		var along := (p - start).dot(dir)
+		var lat := (p - start).dot(side)
+		if along > 20.0 and along < Geo.AVENUE_LEN - 5.0 and absf(lat) < Geo.AVENUE_W * 0.5 + 8.0:
+			var s := signf(lat) if lat != 0.0 else 1.0
+			var q := start + dir * along + side * s * clampf(absf(lat), 4.0, Geo.AVENUE_W * 0.5 - 2.5)
+			var f := dir if fwd.dot(dir) >= 0.0 else -dir
+			return Transform3D(Basis.looking_at(f, Vector3.UP), q)
+	var g := clampf(_grow_of(p), 0.0, Geo.ROAD_W)
+	var ang := atan2(-p.z / (Geo.PARK_RZ + g), p.x / (Geo.PARK_RX + g))
+	var lane := clampf(g, 4.0, Geo.ROAD_W - 4.0)
+	var t := Geo.ring_tangent(ang, lane)
+	if fwd.dot(t) < 0.0:
+		t = -t
+	return Transform3D(Basis.looking_at(t, Vector3.UP), Geo.ring_point(ang, lane))
 
 ## Traffic asks whether something is right in front of it.
 ## No allocation: this runs for every traffic car on every update (phone: CPU bound).
@@ -719,6 +832,14 @@ func _shots(dir: String) -> void:
 	title_cam.fov = 60
 	await _wait(10)
 	await _save(dir, "06c_kerb")
+	# v8 damage: the same 405 after two hard hits (scratched paint, heavy smoke)
+	cars[3].take_hit(13.0)
+	cars[3].take_hit(13.0)
+	title_cam.global_position = kc - kt * 6.0 + kn * 3.0 + Vector3(0, 2.2, 0)
+	title_cam.look_at(kc + Vector3(0, 0.8, 0), Vector3.UP)
+	await _wait(60)
+	await _save(dir, "16_damaged")
+	cars[3].repair()
 	player.cam.current = true
 	title_cam.current = false
 	ui.root.visible = true
@@ -766,7 +887,7 @@ func _shots(dir: String) -> void:
 func _grow_of(p: Vector3) -> float:
 	var lo := -Geo.PARK_RZ + 0.1
 	var hi := 3000.0
-	for i in 40:
+	for i in 26:
 		var g := (lo + hi) * 0.5
 		var e := pow(p.x / (Geo.PARK_RX + g), 2) + pow(p.z / (Geo.PARK_RZ + g), 2)
 		if e > 1.0:
@@ -830,12 +951,12 @@ func _drive_test() -> String:
 		if t < 150.0:
 			var g := _grow_of(p)
 			var ang := atan2(-p.z / (Geo.PARK_RZ + g), p.x / (Geo.PARK_RX + g))
-			var target := Geo.ROAD_W * 0.5 + sin(t * 0.45) * (Geo.ROAD_W * 0.5 + 2.0)
+			var target := Geo.ROAD_W * 0.5 + sin(t * 0.45) * (Geo.ROAD_W * 0.5 - 2.0)   # v8: no kerb walls, so swerve lane to lane
 			var n := Vector3(p.x / pow(Geo.PARK_RX + g, 2), 0, p.z / pow(Geo.PARK_RZ + g, 2)).normalized()
 			want = (Geo.ring_tangent(ang, g) + n * clampf((target - g) * 0.08, -0.8, 0.8)).normalized()
 		else:
 			var lat := (p - av_start).dot(av_side)
-			var tl := sin(t * 0.6) * (Geo.AVENUE_W * 0.5 + 3.0)
+			var tl := 3.0 + (sin(t * 0.6) * 0.5 + 0.5) * (Geo.AVENUE_W * 0.5 - 5.0)
 			want = (av_dir + av_side * clampf((tl - lat) * 0.1, -0.8, 0.8)).normalized()
 		var f := -c.global_transform.basis.z
 		var st := clampf(-atan2(f.cross(want).y, f.dot(want)) * 2.5, -1.0, 1.0)
@@ -851,13 +972,11 @@ func _drive_test() -> String:
 			worst = "%s at %s t=%.1f" % [z, str(c.global_position), t]
 		if absf(c.global_rotation.x) > 0.01 or absf(c.global_rotation.z) > 0.01 or absf(c.global_position.y) > 0.01:
 			return "car tipped at t=%.1f" % t
-	print("DRIVE 180s: %.0f m driven, frames touching a kerb/obstacle=%d, frames off-road=%d" % [path, hits, bad])
-	if bad > 0:
-		return "car left the road: " + worst
-	if hits == 0:
-		return "drive test never touched a kerb (test too gentle)"
+	print("DRIVE 180s: %.0f m driven, frames touching an obstacle=%d, frames off the road (kerb/flowers/lawn, now allowed)=%d" % [path, hits, bad])
 	if path < 400.0:
 		return "drive test car got stuck (%.0f m)" % path
+	print("DRIVE damage after 180 s: level %d, health %.0f" % [c.damage_level, c.health])
+	c.repair()
 	# trunk and pole: aim at them from 8 m inside the park / on the sidewalk
 	var targets := {}
 	for n in ["TrunkBodies", "LampPoles"]:
@@ -874,6 +993,7 @@ func _drive_test() -> String:
 		var from := tp + Geo.ring_tangent(ang, 0.0) * 8.0  # along the row, away from walls
 		c.global_transform = Transform3D(Basis.looking_at(tp - from, Vector3.UP), from)
 		c.speed = 0.0
+		c.repair()
 		for i in 240:
 			c.drive(1.0, 0.0, dt)
 		var d := Vector2(c.global_position.x - tp.x, c.global_position.z - tp.z).length()
@@ -882,7 +1002,50 @@ func _drive_test() -> String:
 		if d < need or d > need + 1.0:
 			return "%s: stopped at %.2f m, expected just in front of it" % [n, d]
 	c.collision_mask = 1 | 2 | City.LAYER_KERB
+	# v8 acceptance 1: a medium-speed hit on the park-edge flower bed slows the car, never stops it.
+	c.repair()
+	var fa := deg_to_rad(-100.0)
+	var fp := Geo.ring_point(fa, 3.0)
+	var inward := -Vector3(fp.x / pow(Geo.PARK_RX + 3.0, 2), 0, fp.z / pow(Geo.PARK_RZ + 3.0, 2)).normalized()
+	var fdir := (Geo.ring_tangent(fa, 3.0) * 0.8 + inward * 0.6).normalized()
+	c.global_transform = Transform3D(Basis.looking_at(fdir, Vector3.UP), fp)
+	c.speed = 12.0
+	var on_flowers := 0
+	var min_sp := 99.0
+	var f0 := c.global_position
+	for i in 90:
+		c.drive(0.4, 0.0, dt)
+		if c.surf == 3:
+			on_flowers += 1
+			min_sp = minf(min_sp, c.speed)
+	var fmoved := c.global_position.distance_to(f0)
+	print("FLOWERBED: 12 m/s at 37 deg: %d frames on flowers, slowest %.1f m/s there, moved %.1f m in 1.5 s, end %.1f m/s" % [on_flowers, min_sp, fmoved, c.speed])
+	if on_flowers == 0:
+		return "flowerbed test never reached the bed"
+	if min_sp < 3.0 or fmoved < 8.0:
+		return "flowerbed stopped the car"
+	# v8 acceptance 2: three hard hits in a row kill the engine (lamp pole, 13 m/s, head-on).
+	c.repair()
+	var pole := find_child("LampPoles", true, false) as StaticBody3D
+	var pp := (pole.get_child(pole.get_child_count() / 3) as CollisionShape3D).global_position
+	pp.y = 0.0
+	var pang := atan2(-pp.z / Geo.PARK_RZ, pp.x / Geo.PARK_RX)
+	var levels := []
+	for k in 3:
+		var from := pp + Geo.ring_tangent(pang, 0.0) * 6.0
+		c.global_transform = Transform3D(Basis.looking_at(pp - from, Vector3.UP), from)
+		c.speed = 13.0
+		for i in 60:
+			c.drive(0.0, 0.0, dt)
+		levels.append(c.damage_level)
 	c.global_transform = Transform3D(Basis.looking_at(Geo.ring_tangent(a0, 13.0), Vector3.UP), Geo.ring_point(a0, 13.0))
+	c.speed = 0.0
+	for i in 60:
+		c.drive(1.0, 0.0, dt)
+	print("DAMAGE: levels after hits %s, health %.0f, speed after 1 s full throttle %.2f m/s" % [str(levels), c.health, c.speed])
+	if levels[1] >= 3 or levels[2] < 3 or absf(c.speed) > 0.01:
+		return "three hard hits did not kill the engine as expected"
+	c.repair()
 	c.speed = 0.0
 	return ""
 

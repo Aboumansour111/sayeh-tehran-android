@@ -20,6 +20,17 @@ static func file(name: String, loop := false) -> AudioStream:
 	_cache[key] = s
 	return s
 
+## Owner's sound pack v2 (assets/sfx/v2/<name>.ogg); `loop` loops it.
+static func v2(name: String, loop := false) -> AudioStream:
+	var key := "v2:" + name + ("_loop" if loop else "")
+	if not _cache.has(key):
+		var s: AudioStreamOggVorbis = load("res://assets/sfx/v2/%s.ogg" % name)
+		if loop:
+			s = s.duplicate()
+			s.loop = true
+		_cache[key] = s
+	return _cache[key]
+
 ## One-shot 2D sound on `parent`, freed when done.
 static func play(parent: Node, name: String, db := -6.0) -> void:
 	var p := AudioStreamPlayer.new()

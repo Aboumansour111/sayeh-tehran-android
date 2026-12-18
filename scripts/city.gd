@@ -4,7 +4,7 @@ extends RefCounted
 
 const SEG := 128
 ## Physics layers: 1 world (walls, trunks, poles), 2 cars, 4 player,
-## 8 kerbs (stop cars only; people step over them), 16 tree crowns (camera only).
+## 8 car-only walls (the tower podium; kerbs are no longer walls), 16 tree crowns (camera only).
 const LAYER_KERB := 8
 const LAYER_CROWN := 16
 
@@ -87,7 +87,8 @@ static func build(root: Node3D) -> void:
 	floor_body.add_child(floor_shape)
 	root.add_child(floor_body)
 	_flowers(root)
-	_kerbs(root)
+	# v8: no invisible kerb walls any more. Kerbs are mountable bumps and the flower beds slow a car
+	# down (Main.surface_at, Car.drive); only the tower podium stops cars (Landmarks).
 	_buildings(root)
 	_trees(root)
 	_lamps(root)

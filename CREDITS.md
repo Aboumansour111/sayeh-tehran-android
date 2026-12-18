@@ -64,3 +64,6 @@ assets/props/chenar_front.png, chenar_side.png: cut out of the owner's Muse chen
 
 assets/sfx/*.wav: the owner's sound pack v1 (ambience, engine idle/rev, horn, doors, footsteps on asphalt and grass, tyre skid, mission success/fail, UI click), used with the owner's permission.
 assets/tex/muse_sidewalk_diff, muse_asphalt_diff, muse_grass_diff, muse_dirt_diff: replaced by the owner's naturalised textures (05a worn sidewalk, 05b worn asphalt, 12 natural grass, 13 natural dirt), 1024 px.
+
+## Sound pack v2 (2026-12-19)
+assets/sfx/v2/*.ogg (crash-light, crash-medium, engine-idle-loop, engine-low-loop, engine-high-loop, footstep-asphalt-1..4, footstep-grass-1..4, ped-gasp): provided by project owner (sound pack v2). Converted from the owner's WAV files to OGG Vorbis (ffmpeg, libvorbis q5).

@@ -5,6 +5,8 @@ extends RefCounted
 ## time, and how many draw calls each group of the scene costs (found by hiding that group for a
 ## few frames). The lines start with "PROFILE" so CI logs can be grepped.
 ## In CI the renderer is software (llvmpipe), so times there are only relative; draw calls are exact.
+## The Compatibility renderer counts shadow-pass draws in the colour pass (shadow= stays 0); the
+## sun_shadow figure (sun shadows switched off for two frames) is the shadow pass's real cost.
 
 const GROUPS := ["cars", "people", "player", "trees", "blocks", "ground", "lamps", "flowers", "landmarks", "sky_far"]
 

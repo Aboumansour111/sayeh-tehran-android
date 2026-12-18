@@ -29,7 +29,117 @@ const TAXI_YELLOW := Color(0.96, 0.77, 0.12)
 static var _scenes := {}
 static var _paints := {}     # "source material id|colour" -> painted copy, shared by every car
 static var _flats := {}      # "metallic|roughness|cull" -> vertex-coloured material, shared
-static var _bodies := {}     # model -> {"mesh": ArrayMesh, "shadow": ArrayMesh, "paint": [surface ids]}
+static var _bodies := {}
+static var _blob: QuadMesh
+static var _far_paints := {}
+static var _far_rest: StandardMaterial3D
+static var _tex_avg := {}
+const FAR_FROM := 45.0
+
+static func _far_paint(col: Color) -> StandardMaterial3D:
+	var k := col.to_html()
+	if not _far_paints.has(k):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.metallic = 0.35
+		m.roughness = 0.35
+		_far_paints[k] = m
+	return _far_paints[k]
+
+## Average colour of a texture (for the far LOD), mid grey if it cannot be read.
+static func _avg(tex: Texture2D) -> Color:
+	if tex == null:
+		return Color(0.5, 0.5, 0.5)
+	var id := tex.get_instance_id()
+	if not _tex_avg.has(id):
+		var c := Color(0.5, 0.5, 0.5)
+		var img := tex.get_image()
+		if img != null:
+			if img.is_compressed():
+				img.decompress()
+			if not img.is_compressed():
+				img.resize(1, 1, Image.INTERPOLATE_BILINEAR)
+				c = img.get_pixel(0, 0)
+				c.a = 1.0
+		_tex_avg[id] = c
+	return _tex_avg[id]
+
+## Far LOD: every body surface and the wheels at rest in two surfaces (paint, the rest by vertex colour).
+static func _far_mesh(root: Node3D, body: Array, spin: Array) -> ArrayMesh:
+	var paint := SurfaceTool.new()
+	paint.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rest := SurfaceTool.new()
+	rest.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var parts: Array = body.duplicate()
+	for w: Dictionary in spin:
+		_meshes(w["node"], parts)
+	for mi: MeshInstance3D in parts:
+		if mi.mesh == null:
+			continue
+		var xf := _rel_xform(mi, root)
+		for s in mi.mesh.get_surface_count():
+			if mi.mesh.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+				continue
+			var mat := mi.get_active_material(s)
+			if mat != null and DROP.any(func(d): return mat.resource_name.contains(d)):
+				continue
+			if mat != null and mat.resource_name.contains("Shadow"):
+				continue   # the 405's baked ground shadow (a transparent quad)
+			if mat != null and mat.has_meta("paint"):
+				paint.append_from(_coloured(mi.mesh, s, Color.WHITE), 0, xf)
+				continue
+			var col := Color(0.5, 0.5, 0.5)
+			if mat is BaseMaterial3D:
+				var b := mat as BaseMaterial3D
+				if b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+					col = Color(0.08, 0.09, 0.10)   # glass reads dark from afar
+				elif mat is StandardMaterial3D and _is_flat(mat):
+					col = _flat_colour(mat as StandardMaterial3D)
+				else:
+					col = b.albedo_color * _avg(b.albedo_texture)
+			rest.append_from(_coloured(mi.mesh, s, col), 0, xf)
+	if _far_rest == null:
+		_far_rest = StandardMaterial3D.new()
+		_far_rest.vertex_color_use_as_albedo = true
+		_far_rest.vertex_color_is_srgb = true
+		_far_rest.roughness = 0.6
+	var out := ArrayMesh.new()
+	var paint_arr := paint.commit_to_arrays()
+	if paint_arr.is_empty() or (paint_arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
+		# no paint surface in this model: keep surface 0 as a tiny empty-looking triangle so indices hold
+		paint.clear()
+		paint.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 3:
+			paint.add_vertex(Vector3.ZERO)
+	out = paint.commit(out)
+	out = rest.commit(out)
+	out.surface_set_material(1, _far_rest)
+	return out
+
+## A 1x1 m ground quad with a soft dark ellipse, shared by every car.
+static func _blob_mesh() -> QuadMesh:
+	if _blob == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(0, 0, 0, 0.62))
+		g.set_color(1, Color(0, 0, 0, 0.0))
+		g.add_point(0.55, Color(0, 0, 0, 0.45))
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(0.5, 0.0)
+		gt.width = 64
+		gt.height = 64
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_texture = gt
+		mat.render_priority = -1
+		_blob = QuadMesh.new()
+		_blob.size = Vector2(1, 1)
+		_blob.orientation = PlaneMesh.FACE_Y
+		_blob.material = mat
+	return _blob     # model -> {"mesh": ArrayMesh, "shadow": ArrayMesh, "paint": [surface ids]}
 
 static func _paint_mat(src: BaseMaterial3D, col: Color, two_sided: bool) -> BaseMaterial3D:
 	var key := "%d|%s|%s" % [src.get_instance_id(), col.to_html(), two_sided]
@@ -207,6 +317,16 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 		_borrow_wheels(root, m, spin)
 	root.set_meta("spin", spin)
 	_merge_body(root, pivot, spin, model, body_col, m.get("two_sided", false))
+	# Soft contact shadow on the ground (light addendum): the 405's model brings its own baked one.
+	if m["file"] != "p405":
+		var blob := MeshInstance3D.new()
+		blob.name = "ContactShadow"
+		blob.mesh = _blob_mesh()
+		blob.scale = Vector3(float(m["wid"]) * 1.18, 1.0, float(m["len"]) * 1.08)
+		blob.position.y = 0.03
+		blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		blob.visibility_range_end = 60.0
+		root.add_child(blob)
 	# Performance (owner's phone: 650 draw calls near the parked row): each wheel is several
 	# meshes and surfaces, drawn again in the shadow pass. Wheels cast no shadow (the body's
 	# shadow covers them) and are not drawn beyond 45 m, where they are a few pixels.
@@ -317,7 +437,8 @@ static func _merge_body(root: Node3D, pivot: Node3D, spin: Array, model: String,
 			merged.surface_set_material(merged.get_surface_count() - 1, mats[k])
 			if paint_keys.has(k):
 				paint_ids.append([merged.get_surface_count() - 1, (mats[k] as Material).get_meta("src")])
-		_bodies[model] = {"mesh": merged, "shadow": shadow.commit(), "paint": paint_ids}
+		_bodies[model] = {"mesh": merged, "shadow": shadow.commit(), "paint": paint_ids,
+			"far": _far_mesh(root, done, spin)}
 	var entry: Dictionary = _bodies[model]
 	var body := MeshInstance3D.new()
 	body.name = "Body"
@@ -326,6 +447,17 @@ static func _merge_body(root: Node3D, pivot: Node3D, spin: Array, model: String,
 	for p: Array in entry["paint"]:
 		body.set_surface_override_material(p[0], _paint_mat(p[1], col, two_sided))
 	root.add_child(body)
+	# Beyond FAR_FROM metres the car is one painted surface and one vertex-coloured surface, wheels included.
+	body.visibility_range_end = FAR_FROM
+	body.visibility_range_end_margin = 10.0
+	var far := MeshInstance3D.new()
+	far.name = "BodyFar"
+	far.mesh = entry["far"]
+	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	far.visibility_range_begin = FAR_FROM
+	far.visibility_range_begin_margin = 10.0
+	far.set_surface_override_material(0, _far_paint(col))
+	root.add_child(far)
 	var caster := MeshInstance3D.new()
 	caster.name = "BodyShadow"
 	caster.mesh = entry["shadow"]

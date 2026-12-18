@@ -260,16 +260,17 @@ func _process(_d: float) -> void:
 		_fps_t -= _d
 		if _fps_t <= 0.0:
 			# On-device profiler (debug builds): draw calls of the colour and shadow passes, frame time,
-			# script and physics time, render-thread CPU time. Read twice a second.
+			# script and physics time, render-thread CPU time. Read twice a second. (The Compatibility renderer
+			# counts shadow-pass draws with the colour pass.)
 			_fps_t = 0.5
 			var vp := get_viewport().get_viewport_rid()
 			if not _measuring:
 				RenderingServer.viewport_set_measure_render_time(vp, true)
 				_measuring = true
 			var d := Profiler.draws(get_viewport())
-			fps_lbl.text = "FPS %d  %.1f ms  draw %d (shadow %d)\ncpu: script %.1f  physics %.1f  render %.1f ms" % [
+			fps_lbl.text = "FPS %d  %.1f ms  draw %d (3D+shadow %d, HUD %d)\ncpu: script %.1f  physics %.1f  render %.1f ms" % [
 				Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0),
-				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), d[1],
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), d[0] + d[1], d[2],
 				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 				RenderingServer.viewport_get_measured_render_time_cpu(vp)]

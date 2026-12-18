@@ -114,7 +114,8 @@ func _render_scale() -> void:
 ## one of each car model and person, 6 m in front of the camera, colour and shadow pass, 3 frames.
 func _warm_up() -> void:
 	var cam := get_viewport().get_camera_3d()
-	if cam == null:
+	# Headless (CI smoke test) has no renderer: nothing to compile, and frame_post_draw never fires.
+	if cam == null or DisplayServer.get_name() == "headless":
 		return
 	var hold := Node3D.new()
 	add_child(hold)
@@ -131,9 +132,8 @@ func _warm_up() -> void:
 		p.position = Vector3(x, 0, 0)
 		x += 1.0
 	hold.global_transform = cam.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -1.0, -12.0))
-	for i in 3:
+	for i in 4:
 		await get_tree().process_frame
-	await RenderingServer.frame_post_draw
 	hold.queue_free()
 
 func _environment() -> void:

@@ -28,6 +28,13 @@ var gun_sfx: AudioStreamPlayer
 
 func _ready() -> void:
 	rng.seed = 20261218
+	# Loading screen first: building the city takes a few seconds on a phone, then shaders are warmed up
+	# behind it so the first car or walker that comes into view does not stall a frame.
+	set_process(false)
+	var loading := _loading_screen()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_render_scale()
 	_environment()
 	var amb := AudioStreamPlayer.new()
 	amb.stream = Sfx.city()
@@ -64,6 +71,9 @@ func _ready() -> void:
 	add_child(title_cam)
 	title_cam.current = true
 	ui.show_title(true)
+	await _warm_up()
+	loading.queue_free()
+	set_process(true)
 	var args := OS.get_cmdline_user_args()
 	for a in args:
 		if a.begins_with("--shot="):
@@ -72,6 +82,59 @@ func _ready() -> void:
 			_smoke()
 
 # ---------------------------------------------------------------- world setup
+
+func _loading_screen() -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	var bg := ColorRect.new()
+	bg.color = Color(0.06, 0.06, 0.07)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(bg)
+	var l := Label.new()
+	l.text = "سایه‌های تهران\nدر حال بارگذاری…"
+	l.add_theme_font_override("font", load("res://fonts/Vazirmatn-Bold.ttf"))
+	l.add_theme_font_size_override("font_size", 40)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(l)
+	add_child(layer)
+	return layer
+
+## Phones: draw the 3D world at about 720 lines and upscale it; the HUD stays at full resolution.
+## The owner's phone (2652x1220 screen) shaded 2.9x more pixels than that per frame.
+func _render_scale() -> void:
+	if not OS.has_feature("mobile"):
+		return
+	var h := float(DisplayServer.window_get_size().y)
+	if h > 0.0:
+		get_viewport().scaling_3d_scale = clampf(720.0 / h, 0.5, 1.0)
+
+## Compile every car, walker and finish shader once while the loading screen covers the view:
+## one of each car model and person, 6 m in front of the camera, colour and shadow pass, 3 frames.
+func _warm_up() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var hold := Node3D.new()
+	add_child(hold)
+	var x := -6.0
+	for m in CarModels.model_names():
+		var c := CarModels.build(m, CarModels.PAINTS[1], m == "samand")
+		hold.add_child(c)
+		c.position = Vector3(x, 0, 0)
+		x += 2.5
+	for pm in Person.MODELS + ["arash"]:
+		var p := Person.new()
+		hold.add_child(p)
+		p.build({"model": pm})
+		p.position = Vector3(x, 0, 0)
+		x += 1.0
+	hold.global_transform = cam.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -1.0, -12.0))
+	for i in 3:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	hold.queue_free()
 
 func _environment() -> void:
 	var env := Environment.new()

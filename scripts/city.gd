@@ -294,6 +294,36 @@ static func _tree_mesh() -> ArrayMesh:
 	mesh.surface_set_material(0, m)
 	return mesh
 
+## Tapered 10-sided trunk, 4.5 m (in the 15 m card's scale), bark texture wrapped twice around.
+static func _trunk_mesh() -> ArrayMesh:
+	const SIDES := 10
+	var h := 4.5
+	var r0 := 0.42
+	var r1 := 0.26
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in SIDES:
+		var a0 := TAU * i / SIDES
+		var a1 := TAU * (i + 1) / SIDES
+		var u0 := 2.0 * i / SIDES
+		var u1 := 2.0 * (i + 1) / SIDES
+		var d0 := Vector3(cos(a0), 0, sin(a0)); var d1 := Vector3(cos(a1), 0, sin(a1))
+		var b0 := d0 * r0; var b1 := d1 * r0
+		var t0 := d0 * r1 + Vector3(0, h, 0); var t1 := d1 * r1 + Vector3(0, h, 0)
+		for v in [[b0, d0, Vector2(u0, 1.5)], [t1, d1, Vector2(u1, 0)], [b1, d1, Vector2(u1, 1.5)],
+				[b0, d0, Vector2(u0, 1.5)], [t0, d0, Vector2(u0, 0)], [t1, d1, Vector2(u1, 0)]]:
+			st.set_normal(v[1])
+			st.set_uv(v[2])
+			st.add_vertex(v[0])
+	var mesh := st.commit()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/tex/muse_bark_diff.jpg")
+	m.roughness = 0.95
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mesh.surface_set_material(0, m)
+	return mesh
+
 static func _trees(root: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2468
@@ -328,6 +358,18 @@ static func _trees(root: Node3D) -> void:
 	mmi.name = "Trees"
 	mmi.multimesh = mm
 	root.add_child(mmi)
+	# Real trunks with the owner's Muse bark (file 16) inside each card, so the base reads as 3D
+	# from oblique angles; same transforms as the crowns.
+	var tm := MultiMesh.new()
+	tm.transform_format = MultiMesh.TRANSFORM_3D
+	tm.mesh = _trunk_mesh()
+	tm.instance_count = pts.size()
+	for k in pts.size():
+		tm.set_instance_transform(k, mm.get_instance_transform(k))
+	var tmi := MultiMeshInstance3D.new()
+	tmi.name = "Trunks"
+	tmi.multimesh = tm
+	root.add_child(tmi)
 
 static func _lamps(root: Node3D) -> void:
 	# Poly Haven street_lamp_01 (CC0), one every ~10 degrees along the outer kerb

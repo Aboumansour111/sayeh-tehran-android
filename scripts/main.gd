@@ -32,6 +32,7 @@ func _ready() -> void:
 	add_child(tower)
 	var milad := Landmarks.milad_tower()
 	milad.position = MILAD_POS
+	milad.scale = Vector3.ONE * 1.5  # exaggerated so it reads on a phone screen
 	add_child(milad)
 	add_child(Landmarks.alborz())
 	ui = TouchUI.new()
@@ -78,8 +79,8 @@ func _environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.70, 0.73, 0.78)
-	env.fog_density = 0.00004
+	env.fog_light_color = Color(0.62, 0.67, 0.75)
+	env.fog_density = 0.000022
 	env.fog_sky_affect = 0.0
 	env.glow_enabled = false
 	env.glow_intensity = 0.35

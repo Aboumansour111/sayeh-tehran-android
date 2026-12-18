@@ -1,0 +1,110 @@
+class_name Player
+extends CharacterBody3D
+## Arash, the undercover officer. Walks, runs, aims, and drives.
+
+var body: Humanoid
+var ui: TouchUI
+var car: Car = null
+var yaw := 0.0
+var pitch := -0.25
+var aim_timer := 0.0
+var rig: Node3D
+var arm: SpringArm3D
+var cam: Camera3D
+var col: CollisionShape3D
+
+const WALK := 2.6
+const RUN := 6.8
+const GRAVITY := 20.0
+
+func setup(p_ui: TouchUI) -> void:
+	ui = p_ui
+	body = Humanoid.new()
+	add_child(body)
+	body.build({"top": Color(0.20, 0.22, 0.20), "pants": Color(0.14, 0.17, 0.26), "hair": Color(0.07, 0.05, 0.04), "skin": Color(0.80, 0.63, 0.50)})
+	body.add_gun()
+	var cs := CollisionShape3D.new()
+	col = cs
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.8
+	cs.shape = cap
+	cs.position.y = 0.9
+	add_child(cs)
+	collision_layer = 4
+	collision_mask = 1 | 2
+	rig = Node3D.new()
+	rig.top_level = true
+	add_child(rig)
+	arm = SpringArm3D.new()
+	arm.spring_length = 4.2
+	arm.margin = 0.3
+	arm.collision_mask = 1
+	var sph := SphereShape3D.new()
+	sph.radius = 0.25
+	arm.shape = sph
+	rig.add_child(arm)
+	cam = Camera3D.new()
+	cam.fov = 68.0
+	cam.near = 0.2
+	cam.far = 30000.0
+	arm.add_child(cam)
+
+func _physics_process(delta: float) -> void:
+	var look := ui.take_look() if ui else Vector2.ZERO
+	yaw -= look.x * 0.0055
+	pitch = clampf(pitch - look.y * 0.004, -1.1, 0.35)
+	var mv := ui.read_move() if ui else Vector2.ZERO
+	if car:
+		car.drive(-mv.y, mv.x, delta)
+		global_position = car.global_position
+		# camera eases behind the car unless the player is looking around
+		if look == Vector2.ZERO and absf(car.speed) > 2.0:
+			var car_yaw := car.global_rotation.y
+			yaw = lerp_angle(yaw, car_yaw, clampf(delta * 1.5, 0.0, 1.0))
+		rig.global_position = car.global_position + Vector3(0, 1.8, 0)
+		arm.spring_length = lerpf(arm.spring_length, 7.5, clampf(delta * 3.0, 0.0, 1.0))
+	else:
+		var basis := Basis(Vector3.UP, yaw)
+		var wish := basis * Vector3(mv.x, 0, mv.y)
+		var amount := clampf(mv.length(), 0.0, 1.0)
+		var spd := WALK if amount < 0.75 else RUN
+		var horiz := wish.normalized() * spd * amount if amount > 0.08 else Vector3.ZERO
+		velocity.x = horiz.x
+		velocity.z = horiz.z
+		velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
+		move_and_slide()
+		aim_timer = maxf(0.0, aim_timer - delta)
+		if aim_timer > 0.0:
+			body.rotation.y = lerp_angle(body.rotation.y, yaw, clampf(delta * 18.0, 0.0, 1.0))
+		elif horiz.length() > 0.1:
+			body.rotation.y = lerp_angle(body.rotation.y, atan2(-horiz.x, -horiz.z), clampf(delta * 10.0, 0.0, 1.0))
+		var anim := 0.0 if horiz.length() < 0.1 else (1.0 if spd == WALK else 2.0)
+		body.animate(delta, anim, aim_timer > 0.0)
+		rig.global_position = global_position + Vector3(0, 1.65, 0) + Basis(Vector3.UP, yaw) * Vector3(0.45, 0, 0)
+		arm.spring_length = lerpf(arm.spring_length, 4.2, clampf(delta * 3.0, 0.0, 1.0))
+	rig.rotation = Vector3(pitch, yaw, 0)
+
+func aim() -> void:
+	aim_timer = 0.8
+
+func enter(c: Car) -> void:
+	car = c
+	c.mode = Car.Mode.PLAYER
+	body.visible = false
+	col.disabled = true
+	arm.add_excluded_object(c.get_rid())
+	yaw = c.global_rotation.y
+
+func leave() -> void:
+	if car == null:
+		return
+	var c := car
+	car = null
+	c.mode = Car.Mode.PARKED
+	c.speed = 0.0
+	var side := c.global_transform.basis.x * -1.6
+	global_position = c.global_position + side
+	body.visible = true
+	col.disabled = false
+	arm.clear_excluded_objects()

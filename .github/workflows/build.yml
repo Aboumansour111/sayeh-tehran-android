@@ -1,0 +1,106 @@
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    env:
+      GODOT: /home/runner/godot/godot
+      TPL: /home/runner/.local/share/godot/export_templates/4.3.stable
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot 4.3
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          curl -sSL -o g.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q g.zip && mv Godot_v4.3-stable_linux.x86_64 godot && chmod +x godot
+
+      - name: Cache export templates
+        id: tplcache
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.local/share/godot/export_templates
+          key: godot-4.3-android-templates
+
+      - name: Export templates (Android only)
+        if: steps.tplcache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$TPL"
+          curl -sSL -o /tmp/t.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          unzip -j /tmp/t.tpz templates/android_debug.apk templates/android_release.apk templates/version.txt -d "$TPL"
+          rm /tmp/t.tpz
+          ls -la "$TPL"
+
+      - name: Import and script check
+        run: |
+          $GODOT --headless --path . --import 2>&1 | tee import.log || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" import.log; then exit 1; fi
+
+      - name: Smoke test (mission, car)
+        run: |
+          timeout 180 $GODOT --headless --path . -- --smoke 2>&1 | tee smoke.log || true
+          grep -q "SMOKE OK" smoke.log
+          if grep -E "SCRIPT ERROR" smoke.log; then exit 1; fi
+
+      - name: Screenshots
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-utils > /dev/null
+          mkdir -p shots
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" $GODOT --path . --rendering-driver opengl3 --resolution 1280x720 -- --shot=$PWD/shots 2>&1 | tee shots.log || true
+          ls -la shots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/*.png
+
+      - name: Debug keystore (made once, kept in ci/ so test APKs update in place)
+        run: |
+          if [ ! -f ci/debug.keystore ]; then
+            keytool -genkeypair -keystore ci/debug.keystore -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" -storetype JKS
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add ci/debug.keystore
+            git commit -m "ci: add debug keystore for test builds [skip ci]"
+            git push
+          fi
+
+      - name: Export debug APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/ci/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p ~/.config/godot build
+          for f in editor_settings-4.3.tres editor_settings-4.tres; do
+          cat > ~/.config/godot/$f <<EOS
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
+          export/android/java_sdk_path = "$JAVA_HOME_17_X64"
+          export/android/debug_keystore = "$GITHUB_WORKSPACE/ci/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOS
+          sed -i 's/^          //' ~/.config/godot/$f
+          done
+          $GODOT --headless --path . --export-debug "Android" $PWD/build/sayeh-debug.apk 2>&1 | tee export.log
+          ls -la build
+          test -s build/sayeh-debug.apk
+          sha256sum build/sayeh-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sayeh-debug-apk
+          path: build/sayeh-debug.apk

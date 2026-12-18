@@ -1,0 +1,190 @@
+class_name Landmarks
+extends RefCounted
+## Azadi Tower, Milad Tower and the Alborz range, built in code.
+
+const MARBLE := Color(0.93, 0.90, 0.83)
+const TILE := Color(0.30, 0.62, 0.67)
+const DARK := Color(0.16, 0.20, 0.24)
+
+# --- Azadi Tower -------------------------------------------------------------
+# Wide facades (63 m) face east and west; the great arch runs east-west, the small arches north-south.
+# hz = half extent along z (wide), hx = half extent along x, az = half-width of the great arch, bx = small arch.
+
+static func _hz(y: float) -> float:
+	return 14.0 + 17.5 * pow(maxf(0.0, 1.0 - y / 30.0), 1.7)
+
+static func _hx(y: float) -> float:
+	return 10.5 + 10.5 * pow(maxf(0.0, 1.0 - y / 30.0), 1.7)
+
+static func _az(y: float) -> float:
+	return 11.5 * pow(maxf(0.0, 1.0 - y / 23.0), 0.55)
+
+static func _bx(y: float) -> float:
+	return 7.0 * pow(maxf(0.0, 1.0 - y / 15.0), 0.55)
+
+static func azadi_tower() -> Node3D:
+	var root := Node3D.new()
+	root.name = "AzadiTower"
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var base := 0.8
+	# Plaza podium
+	MeshKit.box(st, Vector3(-34, 0, -44), Vector3(34, base, 44), Color(0.82, 0.80, 0.74))
+	MeshKit.box(st, Vector3(-36, 0, -46), Vector3(36, base * 0.5, 46), Color(0.74, 0.72, 0.66))
+	var levels: Array[float] = []
+	var y := 0.0
+	while y < 30.0:
+		levels.append(y)
+		y += 1.0
+	levels.append(30.0)
+	for extra in [15.0, 23.0]:
+		if not levels.has(extra):
+			levels.append(extra)
+	levels.sort()
+	for i in levels.size() - 1:
+		var y0: float = levels[i]
+		var y1: float = levels[i + 1]
+		var rects0 := _sections(y0, y1, y0)
+		var rects1 := _sections(y0, y1, y1)
+		for k in rects0.size():
+			MeshKit.loft(st, rects0[k], y0 + base, rects1[k], y1 + base, MARBLE, TILE)
+	# Upper block and crown
+	var tiers := [
+		[30.0, 36.0, 14.0, 13.2, 10.5, 10.0],
+		[36.0, 39.5, 13.2, 11.5, 10.0, 8.8],
+		[39.5, 44.0, 11.5, 4.5, 8.8, 3.6],
+	]
+	for t in tiers:
+		var r0 := Vector4(-t[4], t[4], -t[2], t[2])
+		var r1 := Vector4(-t[5], t[5], -t[3], t[3])
+		MeshKit.loft(st, r0, t[0] + base, r1, t[1] + base, MARBLE, MARBLE)
+	MeshKit.cap(st, Vector4(-3.6, 3.6, -4.5, 4.5), 44.0 + base, true, MARBLE)
+	# A band of turquoise tiles and a row of small arched windows on the upper block
+	for sx in [-1.0, 1.0]:
+		var x = sx * 10.45
+		MeshKit.quad(st, Vector3(x + sx * 0.08, 30.2 + base, -13.8), Vector3(x + sx * 0.08, 30.2 + base, 13.8),
+			Vector3(x + sx * 0.08, 31.0 + base, 13.8), Vector3(x + sx * 0.08, 31.0 + base, -13.8), Vector3(sx, 0, 0), TILE)
+		for w in 7:
+			var zc := -10.5 + w * 3.5
+			MeshKit.quad(st, Vector3(x + sx * 0.1, 32.0 + base, zc - 0.8), Vector3(x + sx * 0.1, 32.0 + base, zc + 0.8),
+				Vector3(x + sx * 0.1, 34.8 + base, zc + 0.8), Vector3(x + sx * 0.1, 34.8 + base, zc - 0.8), Vector3(sx, 0, 0), DARK)
+	for sz in [-1.0, 1.0]:
+		var z = sz * 13.95
+		for w in 5:
+			var xc := -7.0 + w * 3.5
+			MeshKit.quad(st, Vector3(xc - 0.8, 32.0 + base, z + sz * 0.1), Vector3(xc + 0.8, 32.0 + base, z + sz * 0.1),
+				Vector3(xc + 0.8, 34.8 + base, z + sz * 0.1), Vector3(xc - 0.8, 34.8 + base, z + sz * 0.1), Vector3(0, 0, sz), DARK)
+	var mi := MeshKit.mesh_instance(st, MeshKit.material(0.55))
+	mi.name = "TowerMesh"
+	root.add_child(mi)
+	# Collision: four legs and the podium
+	var body := StaticBody3D.new()
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var cs := CollisionShape3D.new()
+			var shape := BoxShape3D.new()
+			shape.size = Vector3(12.0, 30.0, 16.0)
+			cs.shape = shape
+			cs.position = Vector3(sx * 14.0, 15.0, sz * 22.0)
+			body.add_child(cs)
+	root.add_child(body)
+	return root
+
+## Cross-sections of the tower between y0 and y1, evaluated at height h. Same count for both ends.
+static func _sections(y0: float, y1: float, h: float) -> Array[Vector4]:
+	var hz := _hz(h); var hx := _hx(h); var az := _az(h); var bx := _bx(h)
+	var out: Array[Vector4] = []
+	if y1 <= 15.0:
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				var xa = bx * sx; var xb = hx * sx
+				var za = az * sz; var zb = hz * sz
+				out.append(Vector4(minf(xa, xb), maxf(xa, xb), minf(za, zb), maxf(za, zb)))
+	elif y1 <= 23.0:
+		for sz in [-1.0, 1.0]:
+			var za = az * sz; var zb = hz * sz
+			out.append(Vector4(-hx, hx, minf(za, zb), maxf(za, zb)))
+	else:
+		out.append(Vector4(-hx, hx, -hz, hz))
+	return out
+
+# --- Milad Tower -------------------------------------------------------------
+
+static func milad_tower() -> Node3D:
+	var root := Node3D.new()
+	root.name = "MiladTower"
+	var concrete := MeshKit.plain(Color(0.80, 0.80, 0.80), 0.7)
+	var glass := MeshKit.plain(Color(0.42, 0.55, 0.66), 0.25, 0.3)
+	var parts := [
+		# [y_centre, height, top_r, bottom_r, material]
+		[14.0, 28.0, 30.0, 44.0, concrete],
+		[150.0, 270.0, 7.0, 11.0, concrete],
+		[262.0, 10.0, 26.0, 16.0, concrete],
+		[276.0, 18.0, 28.0, 28.0, glass],
+		[289.0, 8.0, 20.0, 28.0, concrete],
+		[298.0, 10.0, 12.0, 18.0, glass],
+		[310.0, 14.0, 5.0, 9.0, concrete],
+		[372.0, 110.0, 0.6, 3.0, concrete],
+	]
+	for p in parts:
+		var cm := CylinderMesh.new()
+		cm.height = p[1]
+		cm.top_radius = p[2]
+		cm.bottom_radius = p[3]
+		cm.radial_segments = 16
+		cm.rings = 1
+		var mi := MeshInstance3D.new()
+		mi.mesh = cm
+		mi.material_override = p[4]
+		mi.position.y = p[0]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	return root
+
+# --- Alborz ------------------------------------------------------------------
+
+static func alborz() -> MeshInstance3D:
+	var noise := FastNoiseLite.new()
+	noise.seed = 1404
+	noise.frequency = 0.00022
+	noise.fractal_octaves = 5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nx := 161
+	var nz := 34
+	var x0 := -40000.0; var x1 := 40000.0
+	var z0 := -10500.0; var z1 := -25000.0
+	for j in nz:
+		for i in nx:
+			var x := lerpf(x0, x1, float(i) / (nx - 1))
+			var z := lerpf(z0, z1, float(j) / (nz - 1))
+			var t := clampf((-z - 10500.0) / 9500.0, 0.0, 1.0)
+			var ridge := 1.0 - absf(noise.get_noise_2d(x, z))
+			var h := 2500.0 * smoothstep(0.0, 1.0, t) * (0.55 + 0.6 * ridge) + 220.0 * noise.get_noise_2d(x * 4.0, z * 4.0)
+			if j == 0:
+				h = -5.0
+			var col: Color
+			var snow := smoothstep(1700.0, 2300.0, h + 250.0 * noise.get_noise_2d(x * 6.0, z * 6.0))
+			var earth := Color(0.56, 0.48, 0.40).lerp(Color(0.46, 0.43, 0.42), clampf(h / 1500.0, 0.0, 1.0))
+			col = earth.lerp(Color(0.95, 0.96, 0.99), snow)
+			st.set_color(col)
+			st.set_uv(Vector2(i, j))
+			st.add_vertex(Vector3(x, h, z))
+	for j in nz - 1:
+		for i in nx - 1:
+			var a := j * nx + i
+			var b := a + 1
+			var c := a + nx
+			var d := c + 1
+			# rows go north (more negative z) as j grows; clockwise from above = front face up
+			st.add_index(a); st.add_index(c); st.add_index(b)
+			st.add_index(b); st.add_index(c); st.add_index(d)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = "Alborz"
+	mi.mesh = st.commit()
+	var m := MeshKit.material(0.95)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi

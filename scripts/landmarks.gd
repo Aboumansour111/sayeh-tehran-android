@@ -2,7 +2,7 @@ class_name Landmarks
 extends RefCounted
 ## Azadi Tower, Milad Tower and the Alborz range, built in code.
 
-const MARBLE := Color(0.84, 0.80, 0.72)
+const MARBLE := Color(0.78, 0.74, 0.66)
 const TILE := Color(0.30, 0.62, 0.67)
 const DARK := Color(0.16, 0.20, 0.24)
 
@@ -164,7 +164,7 @@ static func alborz() -> MeshInstance3D:
 			if j == 0:
 				h = -5.0
 			var col: Color
-			var snow := smoothstep(1700.0, 2300.0, h + 250.0 * noise.get_noise_2d(x * 6.0, z * 6.0))
+			var snow := smoothstep(2250.0, 2700.0, h + 250.0 * noise.get_noise_2d(x * 6.0, z * 6.0))
 			var earth := Color(0.42, 0.34, 0.27).lerp(Color(0.34, 0.31, 0.30), clampf(h / 1500.0, 0.0, 1.0))
 			col = earth.lerp(Color(0.95, 0.96, 0.99), snow)
 			st.set_color(col)

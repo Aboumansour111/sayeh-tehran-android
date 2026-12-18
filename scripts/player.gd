@@ -46,7 +46,7 @@ func setup(p_ui: TouchUI) -> void:
 	rig.add_child(arm)
 	cam = Camera3D.new()
 	cam.fov = 68.0
-	cam.near = 0.2
+	cam.near = 0.25
 	cam.far = 30000.0
 	arm.add_child(cam)
 

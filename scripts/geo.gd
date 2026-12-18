@@ -11,6 +11,18 @@ const AVENUE_W := 30.0
 const AVENUE_LEN := 700.0
 ## Avenues leave the ring at these angles (degrees, 0 = east, 90 = north).
 const AVENUES := [0.0, 90.0, 180.0, 270.0]
+## Milad is about 6 km north-east of Azadi; brought nearer in the game so it clears the rooftops.
+const MILAD := Vector3(1500, 0, -2300)
+const START := Vector3(-55, 0.1, 45)
+
+## Distance from p to the sight line from START toward Milad (used to keep that view clear).
+static func off_sightline(p: Vector3) -> float:
+	var d := Vector3(MILAD.x - START.x, 0, MILAD.z - START.z).normalized()
+	var v := Vector3(p.x - START.x, 0, p.z - START.z)
+	var t := v.dot(d)
+	if t < 0.0:
+		return v.length()
+	return (v - d * t).length()
 
 ## Point on an ellipse grown by `grow` metres beyond the park edge, angle in radians (0 = east, counter-clockwise seen from above).
 static func ring_point(angle: float, grow: float) -> Vector3:

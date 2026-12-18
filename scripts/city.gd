@@ -8,8 +8,8 @@ static func build(root: Node3D) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# City ground, reaching under the mountains
-	MeshKit.quad(st, Vector3(-40000, -0.05, -26000), Vector3(40000, -0.05, -26000), Vector3(40000, -0.05, 12000),
-		Vector3(-40000, -0.05, 12000), Vector3.UP, Color(0.42, 0.40, 0.37))
+	MeshKit.quad(st, Vector3(-40000, -0.3, -26000), Vector3(40000, -0.3, -26000), Vector3(40000, -0.3, 12000),
+		Vector3(-40000, -0.3, 12000), Vector3.UP, Color(0.42, 0.40, 0.37))
 	# Park (grass) with a lighter stone ring at its edge
 	_disc(st, -3.0, 0.03, Color(0.27, 0.40, 0.20))
 	_ring(st, -3.0, 0.0, 0.04, Color(0.78, 0.76, 0.70))
@@ -223,6 +223,8 @@ static func _trees(root: Node3D) -> void:
 		if p.length() < 52.0:
 			continue
 		if absf(p.x) < 6.0 or absf(p.z) < 6.0:
+			continue
+		if Geo.off_sightline(p) < 16.0:
 			continue
 		pts.append(p)
 	for deg in Geo.AVENUES:

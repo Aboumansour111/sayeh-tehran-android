@@ -21,9 +21,8 @@ var near_car: Car = null
 var focus_npc: Npc = null
 
 const MARKER_ANGLE := deg_to_rad(62.0)
-## Milad is about 6 km north-east of Azadi; brought nearer so it clears the rooftops around the square.
-const MILAD_POS := Vector3(2000, 0, -3000)
-const START_POS := Vector3(-55, 0.1, 45)
+const MILAD_POS := Geo.MILAD
+const START_POS := Geo.START
 
 func _ready() -> void:
 	rng.seed = 20261218
@@ -48,6 +47,7 @@ func _ready() -> void:
 	_make_marker()
 	title_cam = Camera3D.new()
 	title_cam.fov = 62.0
+	title_cam.near = 1.0
 	title_cam.far = 30000.0
 	add_child(title_cam)
 	title_cam.current = true
@@ -74,7 +74,7 @@ func _environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.6
+	env.ambient_light_energy = 0.4
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
 	env.fog_enabled = true
@@ -89,7 +89,7 @@ func _environment() -> void:
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-32, -42, 0)
-	sun.light_energy = 1.2
+	sun.light_energy = 1.0
 	sun.light_color = Color(1.0, 0.95, 0.86)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 160.0

@@ -206,13 +206,10 @@ static func _buildings(root: Node3D) -> void:
 	mmi.name = "CityBlocks"
 	mmi.multimesh = mm
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/facade.gdshader")
-	mat.set_shader_parameter("tex_stone", load("res://assets/tex/beige_wall_001_diff.jpg"))
-	mat.set_shader_parameter("tex_brick", load("res://assets/tex/red_brick_03_diff.jpg"))
-	mat.set_shader_parameter("tex_plaster", load("res://assets/tex/grey_plaster_diff.jpg"))
-	mat.set_shader_parameter("nor_stone", load("res://assets/tex/beige_wall_001_nor.jpg"))
-	mat.set_shader_parameter("nor_brick", load("res://assets/tex/red_brick_03_nor.jpg"))
-	mat.set_shader_parameter("nor_plaster", load("res://assets/tex/grey_plaster_nor.jpg"))
+	mat.shader = load("res://shaders/facade_atlas.gdshader")
+	for i in 4:
+		mat.set_shader_parameter("fac%d" % i, load("res://assets/tex/facade_%d.jpg" % i))
+	mat.set_shader_parameter("tex_roof", load("res://assets/tex/grey_plaster_diff.jpg"))
 	mmi.material_override = mat
 	root.add_child(mmi)
 

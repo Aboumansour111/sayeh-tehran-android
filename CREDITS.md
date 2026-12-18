@@ -56,3 +56,4 @@ assets/tex/muse_sidewalk, muse_asphalt, muse_travertine, muse_brick: resized (10
 
 License: https://creativecommons.org/licenses/by/4.0/ (Azadi reduced to about 48k triangles)
 assets/sky/muse_sky.jpg (sky panorama), assets/sky/muse_alborz.png (Alborz backdrop), assets/tex/muse_grass, muse_dirt, muse_flowers, muse_bark: from the owner's Muse pack v3 (files 10–16), used with the owner's permission.
+assets/tex/facade_0..3.jpg: cropped from the owner's Muse facade atlas (file 17).

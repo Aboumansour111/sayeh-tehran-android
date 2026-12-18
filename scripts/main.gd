@@ -32,7 +32,7 @@ func _ready() -> void:
 	add_child(tower)
 	var milad := Landmarks.milad_tower()
 	milad.position = MILAD_POS
-	milad.scale = Vector3.ONE * 1.5  # exaggerated so it reads on a phone screen
+	milad.scale = Vector3.ONE * 1.7  # exaggerated so it reads on a phone screen
 	add_child(milad)
 	add_child(Landmarks.alborz())
 	ui = TouchUI.new()
@@ -65,35 +65,43 @@ func _ready() -> void:
 func _environment() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.30, 0.50, 0.78)
-	sm.sky_horizon_color = Color(0.68, 0.74, 0.82)
-	sm.ground_horizon_color = Color(0.70, 0.70, 0.70)
-	sm.ground_bottom_color = Color(0.45, 0.43, 0.40)
-	sm.sun_angle_max = 20.0
+	# Poly Haven "kloofendal_48d_partly_cloudy_puresky" (CC0)
+	var sm := PanoramaSkyMaterial.new()
+	sm.panorama = load("res://assets/sky/sky_1k.hdr")
+	sm.energy_multiplier = 1.1
 	sky.sky_material = sm
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
+	env.sky_rotation = Vector3(0, deg_to_rad(40.0), 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.4
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.0
+	env.ambient_light_energy = 0.75
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.95
+	env.tonemap_white = 6.0
+	# Tehran haze: warm grey, thickening toward the Alborz
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.62, 0.67, 0.75)
-	env.fog_density = 0.000022
-	env.fog_sky_affect = 0.0
-	env.glow_enabled = false
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.05
+	env.fog_light_color = Color(0.74, 0.74, 0.72)
+	env.fog_light_energy = 1.0
+	env.fog_sun_scatter = 0.15
+	env.fog_density = 0.00007
+	env.fog_sky_affect = 0.25
+	env.fog_height = 250.0
+	env.fog_height_density = 0.0
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.08
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-32, -42, 0)
-	sun.light_energy = 1.0
-	sun.light_color = Color(1.0, 0.95, 0.86)
+	sun.rotation_degrees = Vector3(-38, -42, 0)
+	sun.light_energy = 1.35
+	sun.light_color = Color(1.0, 0.94, 0.84)
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 160.0
+	sun.shadow_blur = 1.5
+	sun.directional_shadow_max_distance = 140.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 

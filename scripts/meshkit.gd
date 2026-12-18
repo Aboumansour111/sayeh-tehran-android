@@ -115,3 +115,21 @@ static func mesh_instance(st: SurfaceTool, mat: Material) -> MeshInstance3D:
 	mi.mesh = st.commit()
 	mi.material_override = mat
 	return mi
+
+## Textured PBR material from assets/tex, mapped in world space (triplanar) so code-built meshes need no UVs.
+## Vertex colour still tints the texture. `metres` is how many metres one texture tile covers.
+static func tex_mat(name: String, metres: float, rough := 0.85, normal := true) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/tex/%s_diff.jpg" % name)
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE / metres
+	m.roughness = rough
+	if normal and ResourceLoader.exists("res://assets/tex/%s_nor.jpg" % name):
+		m.normal_enabled = true
+		m.normal_texture = load("res://assets/tex/%s_nor.jpg" % name)
+		m.normal_scale = 0.8
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m

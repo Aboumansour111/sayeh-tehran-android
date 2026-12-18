@@ -2,7 +2,7 @@ class_name Landmarks
 extends RefCounted
 ## Azadi Tower, Milad Tower and the Alborz range, built in code.
 
-const MARBLE := Color(0.70, 0.66, 0.58)
+const MARBLE := Color(1.0, 0.93, 0.80)  # tints the travertine-like sandstone texture
 const TILE := Color(0.20, 0.47, 0.52)
 const DARK := Color(0.16, 0.20, 0.24)
 
@@ -74,7 +74,7 @@ static func azadi_tower() -> Node3D:
 			var xc := -7.0 + w * 3.5
 			MeshKit.quad(st, Vector3(xc - 0.8, 32.0 + base, z + sz * 0.1), Vector3(xc + 0.8, 32.0 + base, z + sz * 0.1),
 				Vector3(xc + 0.8, 34.8 + base, z + sz * 0.1), Vector3(xc - 0.8, 34.8 + base, z + sz * 0.1), Vector3(0, 0, sz), DARK)
-	var mi := MeshKit.mesh_instance(st, MeshKit.material(0.55))
+	var mi := MeshKit.mesh_instance(st, MeshKit.tex_mat("sandstone_blocks_08", 3.0, 0.7))
 	mi.name = "TowerMesh"
 	root.add_child(mi)
 	# Collision: four legs and the podium
@@ -113,25 +113,33 @@ static func _sections(y0: float, y1: float, h: float) -> Array[Vector4]:
 static func milad_tower() -> Node3D:
 	var root := Node3D.new()
 	root.name = "MiladTower"
-	var concrete := MeshKit.plain(Color(0.80, 0.80, 0.80), 0.7)
-	var glass := MeshKit.plain(Color(0.42, 0.55, 0.66), 0.25, 0.3)
+	var concrete := MeshKit.plain(Color(0.88, 0.87, 0.84), 0.6)
+	concrete.rim_enabled = true
+	concrete.rim = 0.3
+	var glass := MeshKit.plain(Color(0.30, 0.45, 0.58), 0.12, 0.6)
+	var dark := MeshKit.plain(Color(0.25, 0.27, 0.30), 0.5, 0.2)
 	var parts := [
 		# [y_centre, height, top_r, bottom_r, material]
-		[14.0, 28.0, 30.0, 44.0, concrete],
-		[150.0, 270.0, 7.0, 11.0, concrete],
-		[262.0, 10.0, 26.0, 16.0, concrete],
-		[276.0, 18.0, 28.0, 28.0, glass],
-		[289.0, 8.0, 20.0, 28.0, concrete],
-		[298.0, 10.0, 12.0, 18.0, glass],
-		[310.0, 14.0, 5.0, 9.0, concrete],
-		[372.0, 110.0, 0.6, 3.0, concrete],
+		[10.0, 20.0, 34.0, 52.0, concrete],
+		[24.0, 8.0, 22.0, 34.0, glass],
+		[150.0, 248.0, 9.0, 15.0, concrete],
+		[256.0, 10.0, 24.0, 12.0, concrete],
+		[266.0, 10.0, 34.0, 24.0, concrete],
+		[278.0, 14.0, 36.0, 34.0, glass],
+		[287.5, 5.0, 36.0, 36.0, dark],
+		[294.0, 8.0, 30.0, 36.0, glass],
+		[300.5, 5.0, 22.0, 30.0, concrete],
+		[307.0, 8.0, 16.0, 20.0, glass],
+		[314.0, 6.0, 8.0, 16.0, concrete],
+		[365.0, 96.0, 1.0, 4.0, concrete],
+		[414.0, 2.0, 0.3, 1.0, MeshKit.plain(Color(0.9, 0.2, 0.15), 0.5, 0.0, Color(1.0, 0.2, 0.1))],
 	]
 	for p in parts:
 		var cm := CylinderMesh.new()
 		cm.height = p[1]
 		cm.top_radius = p[2]
 		cm.bottom_radius = p[3]
-		cm.radial_segments = 16
+		cm.radial_segments = 40
 		cm.rings = 1
 		var mi := MeshInstance3D.new()
 		mi.mesh = cm
@@ -139,6 +147,18 @@ static func milad_tower() -> Node3D:
 		mi.position.y = p[0]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
+	# four buttress fins at the base of the shaft
+	for k in 4:
+		var bm := BoxMesh.new()
+		bm.size = Vector3(4.0, 60.0, 30.0)
+		var fin := MeshInstance3D.new()
+		fin.mesh = bm
+		fin.material_override = concrete
+		fin.position = Vector3(0, 40.0, 0)
+		fin.rotation.y = k * PI * 0.5 + PI * 0.25
+		fin.translate_object_local(Vector3(0, 0, 18.0))
+		fin.scale = Vector3(1, 1, 1)
+		root.add_child(fin)
 	return root
 
 # --- Alborz ------------------------------------------------------------------
@@ -165,7 +185,7 @@ static func alborz() -> MeshInstance3D:
 				h = -5.0
 			var col: Color
 			var snow := smoothstep(2250.0, 2700.0, h + 250.0 * noise.get_noise_2d(x * 6.0, z * 6.0))
-			var earth := Color(0.42, 0.34, 0.27).lerp(Color(0.34, 0.31, 0.30), clampf(h / 1500.0, 0.0, 1.0))
+			var earth := Color(0.95, 0.72, 0.52).lerp(Color(0.80, 0.66, 0.55), clampf(h / 1800.0, 0.0, 1.0))
 			col = earth.lerp(Color(0.95, 0.96, 0.99), snow)
 			st.set_color(col)
 			st.set_uv(Vector2(i, j))
@@ -183,8 +203,9 @@ static func alborz() -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = "Alborz"
 	mi.mesh = st.commit()
-	var m := MeshKit.material(0.95)
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/mountain.gdshader")
+	m.set_shader_parameter("rock", load("res://assets/tex/aerial_rocks_02_diff.jpg"))
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi

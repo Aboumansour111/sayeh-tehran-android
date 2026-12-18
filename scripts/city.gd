@@ -5,18 +5,26 @@ extends RefCounted
 const SEG := 128
 
 static func build(root: Node3D) -> void:
-	var st := SurfaceTool.new()
+	var st := SurfaceTool.new()   # far ground
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var road := SurfaceTool.new()
+	road.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var walk := SurfaceTool.new()
+	walk.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var grass := SurfaceTool.new()
+	grass.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var paint := SurfaceTool.new()
+	paint.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# City ground, reaching under the mountains
 	MeshKit.quad(st, Vector3(-40000, -0.3, -26000), Vector3(40000, -0.3, -26000), Vector3(40000, -0.3, 12000),
-		Vector3(-40000, -0.3, 12000), Vector3.UP, Color(0.42, 0.40, 0.37))
+		Vector3(-40000, -0.3, 12000), Vector3.UP, Color(0.62, 0.58, 0.52))
 	# Park (grass) with a lighter stone ring at its edge
-	_disc(st, -3.0, 0.03, Color(0.27, 0.40, 0.20))
-	_ring(st, -3.0, 0.0, 0.04, Color(0.78, 0.76, 0.70))
+	_disc(grass, -3.0, 0.03, Color(0.62, 0.72, 0.52))
+	_ring(walk, -3.0, 0.0, 0.04, Color(1.0, 0.97, 0.90))
 	# Ring road and outer sidewalk
-	_ring(st, 0.0, Geo.ROAD_W, 0.02, Color(0.20, 0.20, 0.22))
-	_ring(st, Geo.ROAD_W, Geo.ROAD_W + Geo.WALK_W, 0.15, Color(0.56, 0.54, 0.50))
-	_ring(st, Geo.ROAD_W - 0.3, Geo.ROAD_W, 0.16, Color(0.85, 0.85, 0.82))
+	_ring(road, 0.0, Geo.ROAD_W, 0.02, Color(0.85, 0.85, 0.85))
+	_ring(walk, Geo.ROAD_W, Geo.ROAD_W + Geo.WALK_W, 0.15, Color(0.95, 0.92, 0.88))
+	_ring(paint, Geo.ROAD_W - 0.3, Geo.ROAD_W, 0.16, Color(0.85, 0.85, 0.82))
 	# Lane dashes
 	for lane in [Geo.ROAD_W / 3.0, Geo.ROAD_W * 2.0 / 3.0]:
 		var n := 220
@@ -28,7 +36,7 @@ static func build(root: Node3D) -> void:
 			var p0 := Geo.ring_point(a0, lane - 0.12); var p1 := Geo.ring_point(a1, lane - 0.12)
 			var q0 := Geo.ring_point(a0, lane + 0.12); var q1 := Geo.ring_point(a1, lane + 0.12)
 			var y := Vector3(0, 0.045, 0)
-			MeshKit.quad(st, p0 + y, p1 + y, q1 + y, q0 + y, Vector3.UP, Color(0.9, 0.9, 0.88))
+			MeshKit.quad(paint, p0 + y, p1 + y, q1 + y, q0 + y, Vector3.UP, Color(0.9, 0.9, 0.88))
 	# Avenues (asphalt beyond the ring)
 	for deg in Geo.AVENUES:
 		var a := deg_to_rad(deg)
@@ -38,34 +46,35 @@ static func build(root: Node3D) -> void:
 		var end := start + dir * Geo.AVENUE_LEN
 		var hw := Geo.AVENUE_W * 0.5
 		var y1 := Vector3(0, 0.025, 0)
-		MeshKit.quad(st, start - side * hw + y1, end - side * hw + y1, end + side * hw + y1, start + side * hw + y1, Vector3.UP, Color(0.21, 0.21, 0.23))
+		MeshKit.quad(road, start - side * hw + y1, end - side * hw + y1, end + side * hw + y1, start + side * hw + y1, Vector3.UP, Color(0.85, 0.85, 0.85))
 		# median strip with a row of small trees later
-		MeshKit.quad(st, start - side * 1.2 + y1 * 4 + dir * 12, end - side * 1.2 + y1 * 4, end + side * 1.2 + y1 * 4, start + side * 1.2 + y1 * 4 + dir * 12, Vector3.UP, Color(0.62, 0.60, 0.55))
+		MeshKit.quad(walk, start - side * 1.2 + y1 * 4 + dir * 12, end - side * 1.2 + y1 * 4, end + side * 1.2 + y1 * 4, start + side * 1.2 + y1 * 4 + dir * 12, Vector3.UP, Color(1.0, 0.97, 0.92))
 		for s in [-1.0, 1.0]:
 			var w0 = start + side * s * hw + dir * 6.0
 			var w1 = end + side * s * hw
 			var w2 = end + side * s * (hw + 6.0)
 			var w3 = start + side * s * (hw + 6.0) + dir * 6.0
-			MeshKit.quad(st, w0 + y1 * 6, w1 + y1 * 6, w2 + y1 * 6, w3 + y1 * 6, Vector3.UP, Color(0.56, 0.54, 0.50))
+			MeshKit.quad(walk, w0 + y1 * 6, w1 + y1 * 6, w2 + y1 * 6, w3 + y1 * 6, Vector3.UP, Color(0.95, 0.92, 0.88))
 		for k in range(4, int(Geo.AVENUE_LEN / 6.0), 2):
 			for s in [-1.0, 1.0]:
 				var c = start + dir * (k * 6.0) + side * s * (hw * 0.5)
 				var e := dir * 1.6
 				var w := side * 0.12
-				MeshKit.quad(st, c - e - w + y1 * 2, c + e - w + y1 * 2, c + e + w + y1 * 2, c - e + w + y1 * 2, Vector3.UP, Color(0.9, 0.9, 0.88))
+				MeshKit.quad(paint, c - e - w + y1 * 2, c + e - w + y1 * 2, c + e + w + y1 * 2, c - e + w + y1 * 2, Vector3.UP, Color(0.9, 0.9, 0.88))
 	# Park footpaths: a cross and an inner oval
-	_ring(st, -40.0, -36.0, 0.05, Color(0.80, 0.77, 0.70))
+	_ring(walk, -40.0, -36.0, 0.05, Color(1.0, 0.97, 0.90))
 	for deg in [0.0, 90.0]:
 		var a := deg_to_rad(deg)
 		var d := Vector3(cos(a), 0, -sin(a))
 		var sd := Vector3(-d.z, 0, d.x)
 		var len := Geo.PARK_RX if deg == 0.0 else Geo.PARK_RZ
 		var y2 := Vector3(0, 0.05, 0)
-		MeshKit.quad(st, -d * len - sd * 3 + y2, d * len - sd * 3 + y2, d * len + sd * 3 + y2, -d * len + sd * 3 + y2, Vector3.UP, Color(0.80, 0.77, 0.70))
-	var ground := MeshKit.mesh_instance(st, MeshKit.material(0.95))
-	ground.name = "Ground"
-	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(ground)
+		MeshKit.quad(walk, -d * len - sd * 3 + y2, d * len - sd * 3 + y2, d * len + sd * 3 + y2, -d * len + sd * 3 + y2, Vector3.UP, Color(1.0, 0.97, 0.90))
+	_ground_part(root, st, MeshKit.tex_mat("aerial_rocks_02", 60.0, 0.95, false), "Ground")
+	_ground_part(root, road, MeshKit.tex_mat("asphalt_02", 6.0, 0.9), "Road")
+	_ground_part(root, walk, MeshKit.tex_mat("concrete_pavers", 2.5, 0.85), "Walk")
+	_ground_part(root, grass, MeshKit.tex_mat("leafy_grass", 3.0, 0.95, false), "Grass")
+	_ground_part(root, paint, MeshKit.material(0.7), "Paint")
 	var floor_body := StaticBody3D.new()
 	var floor_shape := CollisionShape3D.new()
 	var wb := WorldBoundaryShape3D.new()
@@ -75,6 +84,12 @@ static func build(root: Node3D) -> void:
 	_buildings(root)
 	_trees(root)
 	_lamps(root)
+
+static func _ground_part(root: Node3D, st: SurfaceTool, mat: Material, nm: String) -> void:
+	var mi := MeshKit.mesh_instance(st, mat)
+	mi.name = nm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
 
 static func _disc(st: SurfaceTool, grow: float, y: float, col: Color) -> void:
 	var c := Vector3(0, y, 0)
@@ -91,9 +106,10 @@ static func _ring(st: SurfaceTool, g0: float, g1: float, y: float, col: Color) -
 		MeshKit.quad(st, Geo.ring_point(a0, g0) + up, Geo.ring_point(a1, g0) + up, Geo.ring_point(a1, g1) + up,
 			Geo.ring_point(a0, g1) + up, Vector3.UP, col)
 
+## Tint (rgb) and facade texture (a: 0 = beige stone/plaster, 0.5 = brick, 1 = grey plaster).
 const FACADES := [
-	Color(0.86, 0.80, 0.68), Color(0.78, 0.70, 0.58), Color(0.70, 0.50, 0.40), Color(0.82, 0.82, 0.80),
-	Color(0.66, 0.64, 0.60), Color(0.90, 0.86, 0.78), Color(0.60, 0.44, 0.36), Color(0.74, 0.76, 0.78),
+	Color(1.00, 0.96, 0.88, 0.0), Color(0.92, 0.86, 0.76, 0.0), Color(1.0, 0.95, 0.90, 0.5), Color(0.95, 0.95, 0.95, 1.0),
+	Color(0.85, 0.80, 0.74, 0.5), Color(1.00, 0.98, 0.92, 0.0), Color(0.80, 0.72, 0.66, 0.5), Color(0.88, 0.90, 0.92, 1.0),
 ]
 
 static func _buildings(root: Node3D) -> void:
@@ -191,26 +207,56 @@ static func _buildings(root: Node3D) -> void:
 	mmi.multimesh = mm
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/facade.gdshader")
+	mat.set_shader_parameter("tex_stone", load("res://assets/tex/beige_wall_001_diff.jpg"))
+	mat.set_shader_parameter("tex_brick", load("res://assets/tex/red_brick_03_diff.jpg"))
+	mat.set_shader_parameter("tex_plaster", load("res://assets/tex/grey_plaster_diff.jpg"))
+	mat.set_shader_parameter("nor_stone", load("res://assets/tex/beige_wall_001_nor.jpg"))
+	mat.set_shader_parameter("nor_brick", load("res://assets/tex/red_brick_03_nor.jpg"))
+	mat.set_shader_parameter("nor_plaster", load("res://assets/tex/grey_plaster_nor.jpg"))
 	mmi.material_override = mat
 	root.add_child(mmi)
 
 static func _tree_mesh() -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var trunk := CylinderMesh.new()
+	trunk.top_radius = 0.12
+	trunk.bottom_radius = 0.2
+	trunk.height = 3.0
+	trunk.radial_segments = 6
+	trunk.rings = 1
+	var ta := trunk.get_mesh_arrays()
+	var tv: PackedVector3Array = ta[Mesh.ARRAY_VERTEX]
+	for k in tv.size():
+		tv[k] += Vector3(0, 1.5, 0)
+	ta[Mesh.ARRAY_VERTEX] = tv
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ta)
+	# Crown: three lumpy spheres merged into one surface
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	MeshKit.box(st, Vector3(-0.18, 0, -0.18), Vector3(0.18, 2.4, 0.18), Color(0.36, 0.27, 0.20))
-	# Low-poly crown: an octahedron-ish cluster
-	var c := Vector3(0, 4.2, 0)
-	var r := 2.2
-	var pts := [Vector3(r, 0, 0), Vector3(0, 0, r), Vector3(-r, 0, 0), Vector3(0, 0, -r)]
-	var top := c + Vector3(0, 2.6, 0)
-	var bot := c + Vector3(0, -2.0, 0)
-	for k in 4:
-		var p0: Vector3 = c + pts[k]
-		var p1: Vector3 = c + pts[(k + 1) % 4]
-		var mid := (p0 + p1) * 0.5 - c
-		MeshKit.tri(st, p0, p1, top, (mid + Vector3(0, 1.2, 0)), Color(0.27, 0.44, 0.22))
-		MeshKit.tri(st, p0, p1, bot, (mid + Vector3(0, -1.2, 0)), Color(0.22, 0.36, 0.19))
-	return st.commit()
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.9
+	for blob in [[Vector3(0, 4.4, 0), 2.1], [Vector3(0.9, 3.8, 0.5), 1.5], [Vector3(-0.8, 3.9, -0.6), 1.6]]:
+		var sm := SphereMesh.new()
+		sm.radius = blob[1]
+		sm.height = blob[1] * 1.8
+		sm.radial_segments = 10
+		sm.rings = 6
+		var a := sm.get_mesh_arrays()
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		for k in v.size():
+			v[k] = v[k] * (1.0 + 0.22 * noise.get_noise_3dv(v[k] * 1.3)) + blob[0]
+		a[Mesh.ARRAY_VERTEX] = v
+		var tmp := ArrayMesh.new()
+		tmp.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		st.append_from(tmp, 0, Transform3D.IDENTITY)
+	st.generate_normals()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
+	mesh.surface_set_material(0, MeshKit.plain(Color(0.30, 0.22, 0.16), 0.9))
+	var leaves := MeshKit.tex_mat("leafy_grass", 1.6, 0.9, false)
+	leaves.vertex_color_use_as_albedo = false
+	leaves.albedo_color = Color(0.55, 0.75, 0.45)
+	mesh.surface_set_material(1, leaves)
+	return mesh
 
 static func _trees(root: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -245,33 +291,18 @@ static func _trees(root: Node3D) -> void:
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Trees"
 	mmi.multimesh = mm
-	mmi.material_override = MeshKit.material(0.9)
 	root.add_child(mmi)
 
 static func _lamps(root: Node3D) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	MeshKit.box(st, Vector3(-0.08, 0, -0.08), Vector3(0.08, 8.0, 0.08), Color(0.25, 0.27, 0.29))
-	MeshKit.box(st, Vector3(-0.08, 7.8, -0.08), Vector3(1.6, 7.95, 0.08), Color(0.25, 0.27, 0.29))
-	MeshKit.box(st, Vector3(1.2, 7.6, -0.2), Vector3(1.8, 7.8, 0.2), Color(0.9, 0.9, 0.85))
-	var mesh := st.commit()
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	var xf: Array[Transform3D] = []
-	var n := 64
+	# Poly Haven street_lamp_01 (CC0), one every ~10 degrees along the outer kerb
+	var scene: PackedScene = load("res://assets/models/street_lamp_01/street_lamp_01.gltf")
+	var n := 40
 	for k in n:
 		var a := TAU * k / n
 		var p := Geo.ring_point(a, Geo.ROAD_W + 1.2)
 		if Geo.near_avenue(a, Geo.AVENUE_W * 0.5 + 2.0, p.length()):
 			continue
+		var lamp := scene.instantiate() as Node3D
+		root.add_child(lamp)
 		var inward := -Vector3(p.x, 0, p.z).normalized()
-		var basis := Basis.looking_at(Vector3(inward.z, 0, -inward.x), Vector3.UP)
-		xf.append(Transform3D(basis, p))
-	mm.instance_count = xf.size()
-	for k in xf.size():
-		mm.set_instance_transform(k, xf[k])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.material_override = MeshKit.material(0.6, 0.3)
-	root.add_child(mmi)
+		lamp.global_transform = Transform3D(Basis.looking_at(inward, Vector3.UP).scaled(Vector3.ONE * 1.8), p + Vector3(0, 0.15, 0))

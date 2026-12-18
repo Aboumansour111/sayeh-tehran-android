@@ -2,3 +2,4 @@
 build/
 shots/
 *.import
+!assets/**/*.import

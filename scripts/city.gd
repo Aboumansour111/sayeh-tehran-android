@@ -81,9 +81,58 @@ static func build(root: Node3D) -> void:
 	floor_shape.shape = wb
 	floor_body.add_child(floor_shape)
 	root.add_child(floor_body)
+	_flowers(root)
 	_buildings(root)
 	_trees(root)
 	_lamps(root)
+
+## Flower beds from the owner's Muse strip texture (top half low hedge, bottom half petunias):
+## one bed along the park edge inside the stone ring, one down each avenue median.
+static func _flowers(root: Node3D) -> void:
+	const TILE := 6.0  # metres of bed per texture repeat (texture is 4:1)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var y := Vector3(0, 0.06, 0)
+	var g0 := -4.6
+	var g1 := -3.0
+	var u := 0.0
+	for k in SEG:
+		var a0 := TAU * k / SEG
+		var a1 := TAU * (k + 1) / SEG
+		var p0 := Geo.ring_point(a0, g0) + y; var p1 := Geo.ring_point(a1, g0) + y
+		var q0 := Geo.ring_point(a0, g1) + y; var q1 := Geo.ring_point(a1, g1) + y
+		var du := p0.distance_to(p1) / TILE
+		_uv_quad(st, p0, p1, q1, q0, Vector2(u, 0.0), Vector2(u + du, 0.0), Vector2(u + du, 1.0), Vector2(u, 1.0))
+		u += du
+	for deg in Geo.AVENUES:
+		var a := deg_to_rad(deg)
+		var dir := Vector3(cos(a), 0, -sin(a))
+		var side := Vector3(-dir.z, 0, dir.x)
+		var start := Geo.ring_point(a, Geo.ROAD_W - 2.0) + dir * 14.0
+		var end := Geo.ring_point(a, Geo.ROAD_W - 2.0) + dir * (Geo.AVENUE_LEN - 2.0)
+		var ym := Vector3(0, 0.13, 0)
+		var len := start.distance_to(end) / TILE
+		# flowers only (lower half of the strip) on the narrow median
+		_uv_quad(st, start - side * 0.8 + ym, end - side * 0.8 + ym, end + side * 0.8 + ym, start + side * 0.8 + ym,
+			Vector2(0, 0.5), Vector2(len, 0.5), Vector2(len, 1.0), Vector2(0, 1.0))
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/tex/muse_flowers_diff.jpg")
+	m.roughness = 0.95
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mi := MeshInstance3D.new()
+	mi.name = "Flowers"
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+
+static func _uv_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3,
+		ua: Vector2, ub: Vector2, uc: Vector2, ud: Vector2) -> void:
+	for v in [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]]:
+		st.set_normal(Vector3.UP)
+		st.set_uv(v[1])
+		st.add_vertex(v[0])
 
 static func _ground_part(root: Node3D, st: SurfaceTool, mat: Material, nm: String) -> void:
 	var mi := MeshKit.mesh_instance(st, mat)

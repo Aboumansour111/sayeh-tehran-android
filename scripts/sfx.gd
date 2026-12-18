@@ -73,22 +73,6 @@ static func city() -> AudioStream:
 	_cache["city"] = _wav(s, true)
 	return _cache["city"]
 
-static func engine() -> AudioStream:
-	return file("engine-idle-loop", true)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
-	var f := 30.0
-	var n := int(RATE / f) * 30  # whole cycles so the loop is seamless
-	var s := PackedFloat32Array()
-	s.resize(n)
-	for i in n:
-		var t := float(i) / RATE
-		var ph := fmod(t * f, 1.0)
-		var pulse := exp(-ph * 9.0)
-		s[i] = (pulse * 0.6 + sin(TAU * f * 2.0 * t) * 0.15 + rng.randf_range(-1, 1) * 0.05) * 0.8
-	_cache["engine"] = _wav(s, true)
-	return _cache["engine"]
-
 static func gunshot() -> AudioStreamWAV:
 	if _cache.has("gun"):
 		return _cache["gun"]

@@ -117,15 +117,22 @@ func _physics_process(delta: float) -> void:
 		if v > 0.1:
 			anim = clampf(v / CLIP_WALK, 0.5, 1.35) if amount < 0.75 else 2.0 * clampf(v / CLIP_RUN, 0.8, 1.3)
 		body.animate(delta, anim, aim_timer > 0.0)
-		# footsteps: one per stride, grass inside the park, asphalt elsewhere
+		# Footsteps (v8, owner's pack v2): quiet, one per stride (longer strides when running), asphalt
+		# or grass under the feet, a random variant and a slight pitch jitter. One pooled player.
 		if v > 0.1 and is_on_floor():
 			step_t -= delta * v
 			if step_t <= 0.0:
-				step_t = 0.75
+				step_t = 0.55 + 0.25 * v
 				var gp := global_position
 				var e := pow(gp.x / (Geo.PARK_RX - 3.0), 2) + pow(gp.z / (Geo.PARK_RZ - 3.0), 2)
-				var kind := "grass" if e < 1.0 and absf(gp.x) > 34.0 else "asphalt"
-				Sfx.play(self, "footstep-%s-%d" % [kind, randi() % 4 + 1], -12.0)
+				var kind := "grass" if e < 1.0 and (absf(gp.x) > 36.0 or absf(gp.z) > 46.0) else "asphalt"
+				if step_sfx == null:
+					step_sfx = AudioStreamPlayer.new()
+					add_child(step_sfx)
+				step_sfx.stream = Sfx.v2("footstep-%s-%d" % [kind, randi() % 4 + 1])
+				step_sfx.pitch_scale = randf_range(0.93, 1.07)
+				step_sfx.volume_db = (-20.0 if v < 3.0 else -16.0) + randf_range(-1.5, 1.5)
+				step_sfx.play()
 		rig.global_position = global_position + Vector3(0, 1.65, 0) + Basis(Vector3.UP, yaw) * Vector3(0.45, 0, 0)
 		arm.spring_length = lerpf(arm.spring_length, 4.2, clampf(delta * 3.0, 0.0, 1.0))
 	rig.rotation = Vector3(pitch, yaw, 0)
@@ -149,6 +156,7 @@ func _on_crash(strength: float) -> void:
 const EYE_Y := 1.18
 var cam_inside := false
 var step_t := 0.0
+var step_sfx: AudioStreamPlayer
 var look_off := 0.0
 
 func toggle_cam() -> void:

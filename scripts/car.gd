@@ -364,6 +364,7 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 		collision_mask = 1 | 2 | City.LAYER_KERB   # driven (also by the smoke test while PARKED)
 	if damage_level >= 3:
 		throttle = minf(throttle, 0.0) if speed > 0.0 else 0.0   # engine dead: brake only
+	_thr = throttle
 	var acc_k := 0.55 if damage_level == 2 else 1.0
 	var top := MAX_SPEED * (0.7 if damage_level == 2 else 1.0)
 	# throttle: +1 forward, -1 brake/reverse
@@ -425,30 +426,60 @@ func _spin(delta: float) -> void:
 	# fought it and twisted Tara's borrowed wheels)
 	CarModels.roll_wheels(visual, roll, -steer * 0.45)
 
-var engine_sfx: AudioStreamPlayer3D
+## Engine sound (v8 stage 4, owner's pack v2): three loops (idle, low, high) crossfaded by a virtual
+## rev counter that climbs through five gears with speed and throttle, each with a gentle pitch.
+## Only the player's car plays it; a dead engine is silent. (The old single idle loop is gone.)
+var _eng: Array[AudioStreamPlayer3D] = []
+var _thr := 0.0
+var rpm := 0.0
+const GEARS := [0.0, 6.0, 11.0, 16.0, 21.0, 26.0]
+const LAYER_RPM := [0.12, 0.5, 0.88]
 
-## Engine loop only for the player's car; pitch follows speed.
 func _engine_sound() -> void:
-	if mode == Mode.PLAYER:
-		if engine_sfx == null:
-			engine_sfx = AudioStreamPlayer3D.new()
-			engine_sfx.stream = Sfx.engine()
-			engine_sfx.unit_size = 8.0
-			engine_sfx.volume_db = -6.0
-			add_child(engine_sfx)
-		if not engine_sfx.playing:
-			engine_sfx.play()
-		# recorded idle loop: gentle pitch rise with speed (the old synth sounded like a moped)
-		engine_sfx.pitch_scale = 0.9 + absf(speed) / MAX_SPEED * 1.1
-	elif engine_sfx and engine_sfx.playing:
-		engine_sfx.stop()
+	if mode != Mode.PLAYER or damage_level >= 3:
+		_engine_stop()
+		return
+	if _eng.is_empty():
+		for n in ["engine-idle-loop", "engine-low-loop", "engine-high-loop"]:
+			var p := AudioStreamPlayer3D.new()
+			p.stream = Sfx.v2(n, true)
+			p.unit_size = 8.0
+			p.volume_db = -60.0
+			p.position = Vector3(0, 0.6, -half_l * 0.6)
+			add_child(p)
+			_eng.append(p)
+	var v := absf(speed)
+	var gear_rpm := 0.0
+	if v > 0.3:
+		for g in range(1, GEARS.size()):
+			if v <= GEARS[g] or g == GEARS.size() - 1:
+				var lo: float = GEARS[g - 1]
+				var hi: float = GEARS[g]
+				gear_rpm = 0.3 + 0.65 * clampf((v - lo) / maxf(hi - lo, 0.1), 0.0, 1.0)
+				break
+	var target := clampf(gear_rpm + maxf(_thr, 0.0) * 0.12, 0.0, 1.0)
+	if v < 0.3:
+		target = 0.05 + maxf(_thr, 0.0) * 0.35   # revving at a standstill
+	rpm = lerpf(rpm, target, 0.12)
+	for i in 3:
+		var p := _eng[i]
+		var w := clampf(1.0 - absf(rpm - LAYER_RPM[i]) / 0.42, 0.0, 1.0)
+		if not p.playing:
+			p.play()
+		p.volume_db = linear_to_db(maxf(w, 0.0001)) - 7.0
+		p.pitch_scale = clampf(1.0 + (rpm - LAYER_RPM[i]) * 0.55, 0.75, 1.35)
+
+func _engine_stop() -> void:
+	for p in _eng:
+		if p.playing:
+			p.stop()
 
 func _physics_process(delta: float) -> void:
 	if mode == Mode.PLAYER:
 		_engine_sound()
 		return
-	if engine_sfx and engine_sfx.playing:
-		engine_sfx.stop()
+	if not _eng.is_empty() and _eng[0].playing:
+		_engine_stop()
 	if _knocked(delta):
 		return
 	if mode != Mode.TRAFFIC:

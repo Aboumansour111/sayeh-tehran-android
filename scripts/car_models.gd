@@ -17,6 +17,8 @@ const MODELS := {
 }
 ## Helper meshes some models ship with that must not be drawn.
 const HIDDEN := ["Collision", "ShadowCaster"]
+## Interior parts never seen (opaque windows, the in-car view is a bonnet camera): not drawn.
+const DROP := ["Dash"]
 
 const PAINTS := [
 	Color(0.94, 0.94, 0.93), Color(0.94, 0.94, 0.93), Color(0.94, 0.94, 0.93), Color(0.70, 0.72, 0.74),
@@ -25,6 +27,88 @@ const PAINTS := [
 const TAXI_YELLOW := Color(0.96, 0.77, 0.12)
 
 static var _scenes := {}
+static var _paints := {}     # "source material id|colour" -> painted copy, shared by every car
+static var _flats := {}      # "metallic|roughness|cull" -> vertex-coloured material, shared
+static var _bodies := {}     # model -> {"mesh": ArrayMesh, "shadow": ArrayMesh, "paint": [surface ids]}
+
+static func _paint_mat(src: BaseMaterial3D, col: Color, two_sided: bool) -> BaseMaterial3D:
+	var key := "%d|%s|%s" % [src.get_instance_id(), col.to_html(), two_sided]
+	if not _paints.has(key):
+		var nm: BaseMaterial3D = src.duplicate()
+		if two_sided:
+			nm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		nm.albedo_color = col
+		nm.metallic = 0.35
+		nm.roughness = 0.28
+		nm.set_meta("paint", true)
+		nm.set_meta("src", src)
+		_paints[key] = nm
+	return _paints[key]
+
+## A plain untextured opaque material (most of the Samand's 40 and the Pride's trims) can be drawn
+## by one shared material if its colour moves into the vertices.
+static func _is_flat(mat: Material) -> bool:
+	if not (mat is StandardMaterial3D) or mat.has_meta("paint"):
+		return false
+	var b := mat as StandardMaterial3D
+	return b.albedo_texture == null and b.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
+		and b.emission_texture == null and b.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL \
+		and b.normal_texture == null and b.metallic_texture == null and b.roughness_texture == null \
+		and not b.vertex_color_use_as_albedo
+
+## Four finishes are enough at game distance: lamp (glowing, unshaded), chrome, gloss and matte.
+static func _flat_key(b: StandardMaterial3D) -> String:
+	var kind := "matte"
+	if b.emission_enabled and b.emission_energy_multiplier > 0.0 and b.emission != Color.BLACK:
+		kind = "lamp"
+	elif b.metallic >= 0.5:
+		kind = "chrome"
+	elif b.roughness < 0.45:
+		kind = "gloss"
+	return "%s|%d" % [kind, b.cull_mode]
+
+static func _flat_colour(b: StandardMaterial3D) -> Color:
+	if _flat_key(b).begins_with("lamp"):
+		var e := b.emission * b.emission_energy_multiplier
+		return Color(clampf(maxf(e.r, b.albedo_color.r), 0, 1), clampf(maxf(e.g, b.albedo_color.g), 0, 1), clampf(maxf(e.b, b.albedo_color.b), 0, 1))
+	return b.albedo_color
+
+static func _flat_mat(b: StandardMaterial3D) -> StandardMaterial3D:
+	var key := _flat_key(b)
+	if not _flats.has(key):
+		var f := StandardMaterial3D.new()
+		f.resource_name = "car_flat_" + key
+		f.vertex_color_use_as_albedo = true
+		f.vertex_color_is_srgb = true
+		f.cull_mode = b.cull_mode
+		match key.get_slice("|", 0):
+			"lamp":
+				f.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			"chrome":
+				f.metallic = 0.9
+				f.roughness = 0.2
+			"gloss":
+				f.roughness = 0.3
+			_:
+				f.roughness = 0.8
+		_flats[key] = f
+	return _flats[key]
+
+## Surface s of mesh with only position, normal and index, every vertex coloured col.
+static func _coloured(mesh: Mesh, s: int, col: Color) -> ArrayMesh:
+	var a := mesh.surface_get_arrays(s)
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = a[Mesh.ARRAY_VERTEX]
+	out[Mesh.ARRAY_NORMAL] = a[Mesh.ARRAY_NORMAL]
+	out[Mesh.ARRAY_INDEX] = a[Mesh.ARRAY_INDEX]
+	var cols := PackedColorArray()
+	cols.resize((a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+	cols.fill(col)
+	out[Mesh.ARRAY_COLOR] = cols
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return am
 
 static func model_names() -> Array:
 	return MODELS.keys()
@@ -84,13 +168,7 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 					mi.set_surface_override_material(s, ds)
 				for key in m["paint"]:
 					if mat.resource_name.contains(key) and mat is BaseMaterial3D:
-						var nm: BaseMaterial3D = mat.duplicate()
-						if m.get("two_sided", false):
-							nm.cull_mode = BaseMaterial3D.CULL_DISABLED
-						nm.albedo_color = body_col
-						nm.metallic = 0.35
-						nm.roughness = 0.28
-						mi.set_surface_override_material(s, nm)
+						mi.set_surface_override_material(s, _paint_mat(mat, body_col, m.get("two_sided", false)))
 		if hide:
 			mi.visible = false
 			continue
@@ -128,7 +206,7 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 	if spin.is_empty():
 		_borrow_wheels(root, m, spin)
 	root.set_meta("spin", spin)
-	_merge_body(root, pivot, spin)
+	_merge_body(root, pivot, spin, model, body_col, m.get("two_sided", false))
 	# Performance (owner's phone: 650 draw calls near the parked row): each wheel is several
 	# meshes and surfaces, drawn again in the shadow pass. Wheels cast no shadow (the body's
 	# shadow covers them) and are not drawn beyond 45 m, where they are a few pixels.
@@ -164,15 +242,16 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 	return root
 
 ## Performance: the Sketchfab cars are split into dozens of meshes (Samand 121, Pride 67), each a
-## draw call per pass. Merge every visible non-wheel mesh into one mesh with one surface per material.
-static func _merge_body(root: Node3D, pivot: Node3D, spin: Array) -> void:
+## draw call per pass. Merge every visible non-wheel mesh into one mesh with one surface per material;
+## plain untextured materials become one vertex-coloured material per finish. The merged mesh is built
+## once per model and shared by every car of that model (paint is a per-car surface override).
+## The shadow pass draws a separate one-surface copy (position only), not every surface again.
+static func _merge_body(root: Node3D, pivot: Node3D, spin: Array, model: String, col: Color, two_sided: bool) -> void:
 	var wheel_nodes: Array = []
 	for w: Dictionary in spin:
 		wheel_nodes.append(w["node"])
 	var meshes: Array = []
 	_meshes(pivot, meshes)
-	var tools := {}   # key -> SurfaceTool
-	var mats := {}    # key -> Material
 	var done: Array = []
 	for mi: MeshInstance3D in meshes:
 		if mi.mesh == null or not mi.visible:
@@ -184,34 +263,74 @@ static func _merge_body(root: Node3D, pivot: Node3D, spin: Array) -> void:
 				in_wheel = true
 				break
 			cur = cur.get_parent()
-		if in_wheel:
-			continue
-		var xf := pivot.transform * _rel_xform(mi, pivot)
-		for s in mi.mesh.get_surface_count():
-			if mi.mesh.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
-				continue
-			var mat := mi.get_active_material(s)
-			var fmt: int = mi.mesh.surface_get_format(s) & (Mesh.ARRAY_FORMAT_NORMAL | Mesh.ARRAY_FORMAT_TANGENT | Mesh.ARRAY_FORMAT_COLOR | Mesh.ARRAY_FORMAT_TEX_UV | Mesh.ARRAY_FORMAT_TEX_UV2)
-			var key := "%d_%d" % [mat.get_instance_id() if mat else 0, fmt]
-			if not tools.has(key):
-				var st := SurfaceTool.new()
-				tools[key] = st
-				mats[key] = mat
-			(tools[key] as SurfaceTool).append_from(mi.mesh, s, xf)
-		done.append(mi)
+		if not in_wheel:
+			done.append(mi)
 	if done.is_empty():
 		return
-	var merged := ArrayMesh.new()
-	var keys := tools.keys()
-	for k in keys:
-		var st: SurfaceTool = tools[k]
-		merged = st.commit(merged)
-		merged.surface_set_material(merged.get_surface_count() - 1, mats[k])
+	if not _bodies.has(model):
+		var tools := {}   # key -> SurfaceTool
+		var mats := {}    # key -> Material
+		var paint_keys := {}
+		var shadow := SurfaceTool.new()
+		shadow.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for mi: MeshInstance3D in done:
+			var xf := pivot.transform * _rel_xform(mi, pivot)
+			for s in mi.mesh.get_surface_count():
+				if mi.mesh.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+					continue
+				var mat := mi.get_active_material(s)
+				if mat != null and DROP.any(func(d): return mat.resource_name.contains(d)):
+					continue
+				var key := ""
+				var src: Mesh = mi.mesh
+				var ss := s
+				if _is_flat(mat):
+					key = "flat_" + _flat_key(mat as StandardMaterial3D)
+					src = _coloured(mi.mesh, s, _flat_colour(mat as StandardMaterial3D))
+					ss = 0
+					mat = _flat_mat(mat as StandardMaterial3D)
+				else:
+					var fmt: int = mi.mesh.surface_get_format(s) & (Mesh.ARRAY_FORMAT_NORMAL | Mesh.ARRAY_FORMAT_TANGENT | Mesh.ARRAY_FORMAT_COLOR | Mesh.ARRAY_FORMAT_TEX_UV | Mesh.ARRAY_FORMAT_TEX_UV2)
+					key = "%d_%d" % [mat.get_instance_id() if mat else 0, fmt]
+					if mat != null and mat.has_meta("paint"):
+						paint_keys[key] = true
+				if not tools.has(key):
+					var st := SurfaceTool.new()
+					tools[key] = st
+					mats[key] = mat
+				(tools[key] as SurfaceTool).append_from(src, ss, xf)
+				var opaque: bool = not (mat is BaseMaterial3D) or (mat as BaseMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
+				if opaque:
+					var pa := mi.mesh.surface_get_arrays(s)
+					var po := []
+					po.resize(Mesh.ARRAY_MAX)
+					po[Mesh.ARRAY_VERTEX] = pa[Mesh.ARRAY_VERTEX]
+					po[Mesh.ARRAY_INDEX] = pa[Mesh.ARRAY_INDEX]
+					var pm := ArrayMesh.new()
+					pm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, po)
+					shadow.append_from(pm, 0, xf)
+		var merged := ArrayMesh.new()
+		var paint_ids: Array = []
+		for k in tools.keys():
+			var st: SurfaceTool = tools[k]
+			merged = st.commit(merged)
+			merged.surface_set_material(merged.get_surface_count() - 1, mats[k])
+			if paint_keys.has(k):
+				paint_ids.append([merged.get_surface_count() - 1, (mats[k] as Material).get_meta("src")])
+		_bodies[model] = {"mesh": merged, "shadow": shadow.commit(), "paint": paint_ids}
+	var entry: Dictionary = _bodies[model]
 	var body := MeshInstance3D.new()
 	body.name = "Body"
-	body.mesh = merged
-	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	body.mesh = entry["mesh"]
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for p: Array in entry["paint"]:
+		body.set_surface_override_material(p[0], _paint_mat(p[1], col, two_sided))
 	root.add_child(body)
+	var caster := MeshInstance3D.new()
+	caster.name = "BodyShadow"
+	caster.mesh = entry["shadow"]
+	caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	root.add_child(caster)
 	for mi: MeshInstance3D in done:
 		mi.get_parent().remove_child(mi)
 		mi.free()

@@ -512,6 +512,13 @@ func _shots(dir: String) -> void:
 	title_cam.fov = 55
 	await _wait(20)
 	await _save(dir, "04_cars")
+	# Tara close-up from its side: wheels in the arches (it used to stand on huge flat discs)
+	var tb := cars[0].global_transform
+	title_cam.global_position = tb * Vector3(-6.5, 1.1, 0.4)
+	title_cam.look_at(tb * Vector3(0, 0.6, 0), Vector3.UP)
+	title_cam.fov = 45
+	await _wait(10)
+	await _save(dir, "04b_tara")
 	# Tower close from below
 	title_cam.global_position = Vector3(48, 2.0, 30)
 	title_cam.look_at(Vector3(0, 22, 0), Vector3.UP)
@@ -532,6 +539,27 @@ func _shots(dir: String) -> void:
 	await _save(dir, "06b_incar")
 	player.toggle_cam()
 	player.leave()
+	# Kerb: drive the 405 at the outer kerb at 35 degrees; it must stop on the road edge
+	var ka := deg_to_rad(-100.0)
+	var kp := Geo.ring_point(ka, Geo.ROAD_W - 7.0)
+	var kn := Vector3(kp.x / pow(Geo.PARK_RX + Geo.ROAD_W - 7.0, 2), 0, kp.z / pow(Geo.PARK_RZ + Geo.ROAD_W - 7.0, 2)).normalized()
+	var kt := Geo.ring_tangent(ka, Geo.ROAD_W - 7.0)
+	cars[3].global_transform = Transform3D(Basis.looking_at((kt * 0.82 + kn * 0.57).normalized(), Vector3.UP), kp)
+	cars[3].speed = 0.0
+	for i in 150:
+		cars[3].drive(1.0, 0.0, 1.0 / 60.0)
+		await get_tree().physics_frame
+	title_cam.current = true
+	ui.root.visible = false
+	var kc := cars[3].global_position
+	title_cam.global_position = kc - kt * 9.0 - kn * 4.0 + Vector3(0, 4.5, 0)
+	title_cam.look_at(kc + Vector3(0, 0.4, 0), Vector3.UP)
+	title_cam.fov = 60
+	await _wait(10)
+	await _save(dir, "06c_kerb")
+	player.cam.current = true
+	title_cam.current = false
+	ui.root.visible = true
 	# Find phase near the suspect
 	player.global_position = Geo.ring_point(deg_to_rad(80.0), Geo.ROAD_W + Geo.WALK_W * 0.5 + 3.0)
 	phase = Phase.FIND
@@ -571,6 +599,130 @@ func _shots(dir: String) -> void:
 	await _wait(4)
 	await _save(dir, "11_credits")
 	get_tree().quit()
+
+## Grow (metres beyond the park edge) of the ellipse through p, by bisection.
+func _grow_of(p: Vector3) -> float:
+	var lo := -Geo.PARK_RZ + 0.1
+	var hi := 3000.0
+	for i in 40:
+		var g := (lo + hi) * 0.5
+		var e := pow(p.x / (Geo.PARK_RX + g), 2) + pow(p.z / (Geo.PARK_RZ + g), 2)
+		if e > 1.0:
+			lo = g
+		else:
+			hi = g
+	return (lo + hi) * 0.5
+
+## Where a car centre is: "road", "park", "walk" (outer or avenue sidewalk) or "median".
+func _zone(p: Vector3) -> String:
+	for deg in Geo.AVENUES:
+		var a := deg_to_rad(deg)
+		var dir := Vector3(cos(a), 0, -sin(a))
+		var side := Vector3(-dir.z, 0, dir.x)
+		var start := Geo.ring_point(a, Geo.ROAD_W - 2.0)
+		var along := (p - start).dot(dir)
+		var lat := absf((p - start).dot(side))
+		if along > -8.0 and along < Geo.AVENUE_LEN and lat < Geo.AVENUE_W * 0.5:
+			return "median" if along > 12.0 and lat < 1.2 else "road"  # includes the avenue mouth
+		if along > 2.0 and along < Geo.AVENUE_LEN:
+			if lat < Geo.AVENUE_W * 0.5:
+				return "median" if along > 12.0 and lat < 1.2 else "road"
+			if lat < Geo.AVENUE_W * 0.5 + 6.0:
+				return "walk"
+	var g := _grow_of(p)
+	if g < 0.0:
+		return "park"
+	if g > Geo.ROAD_W:
+		return "walk"
+	return "road"
+
+## Physics acceptance (v6 stage 1), simulated at 60 Hz without rendering: 3 minutes of hard
+## driving round the ring and up the avenues must never put the car's centre on a kerb-guarded
+## zone; a car aimed at a trunk and at a lamp pole must stop in front of it.
+func _drive_test() -> String:
+	var c := cars[3]
+	var dt := 1.0 / 60.0
+	var a0 := deg_to_rad(-60.0)
+	c.global_transform = Transform3D(Basis.looking_at(Geo.ring_tangent(a0, 13.0), Vector3.UP), Geo.ring_point(a0, 13.0))
+	c.speed = 0.0
+	var bad := 0
+	var worst := ""
+	var hits := 0
+	var path := 0.0
+	var last := c.global_position
+	# A driver that follows the road but keeps swerving into the kerbs on purpose: 150 s round
+	# the ring (target lane swings from the park kerb to the sidewalk kerb), then 30 s up the
+	# west avenue weaving from sidewalk to median.
+	var av := deg_to_rad(180.0)
+	var av_dir := Vector3(cos(av), 0, -sin(av))
+	var av_side := Vector3(-av_dir.z, 0, av_dir.x)
+	var av_start := Geo.ring_point(av, Geo.ROAD_W - 2.0)
+	for i in 180 * 60:
+		var t := i * dt
+		if i == 150 * 60:
+			c.global_transform = Transform3D(Basis.looking_at(av_dir, Vector3.UP), av_start + av_dir * 20.0 + av_side * 7.0)
+			c.speed = 0.0
+			last = c.global_position
+		var p := c.global_position
+		var want: Vector3
+		if t < 150.0:
+			var g := _grow_of(p)
+			var ang := atan2(-p.z / (Geo.PARK_RZ + g), p.x / (Geo.PARK_RX + g))
+			var target := Geo.ROAD_W * 0.5 + sin(t * 0.45) * (Geo.ROAD_W * 0.5 + 2.0)
+			var n := Vector3(p.x / pow(Geo.PARK_RX + g, 2), 0, p.z / pow(Geo.PARK_RZ + g, 2)).normalized()
+			want = (Geo.ring_tangent(ang, g) + n * clampf((target - g) * 0.08, -0.8, 0.8)).normalized()
+		else:
+			var lat := (p - av_start).dot(av_side)
+			var tl := sin(t * 0.6) * (Geo.AVENUE_W * 0.5 + 3.0)
+			want = (av_dir + av_side * clampf((tl - lat) * 0.1, -0.8, 0.8)).normalized()
+		var f := -c.global_transform.basis.z
+		var st := clampf(-atan2(f.cross(want).y, f.dot(want)) * 2.5, -1.0, 1.0)
+		var thr := 1.0 if c.speed < 16.0 else 0.0
+		c.drive(thr, st, dt)
+		if c.get_slide_collision_count() > 0:
+			hits += 1
+		path += c.global_position.distance_to(last)
+		last = c.global_position
+		var z := _zone(c.global_position)
+		if z != "road":
+			bad += 1
+			worst = "%s at %s t=%.1f" % [z, str(c.global_position), t]
+		if absf(c.global_rotation.x) > 0.01 or absf(c.global_rotation.z) > 0.01 or absf(c.global_position.y) > 0.01:
+			return "car tipped at t=%.1f" % t
+	print("DRIVE 180s: %.0f m driven, frames touching a kerb/obstacle=%d, frames off-road=%d" % [path, hits, bad])
+	if bad > 0:
+		return "car left the road: " + worst
+	if hits == 0:
+		return "drive test never touched a kerb (test too gentle)"
+	if path < 400.0:
+		return "drive test car got stuck (%.0f m)" % path
+	# trunk and pole: aim at them from 8 m inside the park / on the sidewalk
+	var targets := {}
+	for n in ["TrunkBodies", "LampPoles"]:
+		var b := find_child(n, true, false) as StaticBody3D
+		if b == null or b.get_child_count() == 0:
+			return "no " + n
+		targets[n] = (b.get_child(b.get_child_count() / 2) as CollisionShape3D).global_position
+	# kerbs off for this part, so only the trunk or pole itself can stop the car
+	c.collision_mask = 1 | 2
+	for n in targets:
+		var tp: Vector3 = targets[n]
+		tp.y = 0.0
+		var ang := atan2(-tp.z / Geo.PARK_RZ, tp.x / Geo.PARK_RX)
+		var from := tp + Geo.ring_tangent(ang, 0.0) * 8.0  # along the row, away from walls
+		c.global_transform = Transform3D(Basis.looking_at(tp - from, Vector3.UP), from)
+		c.speed = 0.0
+		for i in 240:
+			c.drive(1.0, 0.0, dt)
+		var d := Vector2(c.global_position.x - tp.x, c.global_position.z - tp.z).length()
+		var need: float = CarModels.MODELS[c.model]["len"] * 0.5
+		print("DRIVE %s: stopped %.2f m from it (half length %.2f)" % [n, d, need])
+		if d < need or d > need + 1.0:
+			return "%s: stopped at %.2f m, expected just in front of it" % [n, d]
+	c.collision_mask = 1 | 2 | City.LAYER_KERB
+	c.global_transform = Transform3D(Basis.looking_at(Geo.ring_tangent(a0, 13.0), Vector3.UP), Geo.ring_point(a0, 13.0))
+	c.speed = 0.0
+	return ""
 
 func _smoke() -> void:
 	await _wait(5)
@@ -616,6 +768,11 @@ func _smoke() -> void:
 	var sp := cars[0].speed
 	_on_button("cam")
 	_on_button("car")
+	var drive_err := _drive_test()
+	if drive_err != "":
+		push_error("SMOKE FAIL: " + drive_err)
+		get_tree().quit(1)
+		return
 	var people_ok := player.body.ok
 	for n in npcs:
 		people_ok = people_ok and n.body.ok

@@ -2,12 +2,12 @@ shader_type spatial;
 // Building facades: PBR texture picked by instance colour alpha, tinted by instance rgb,
 // with a window grid by floor, ground-floor shops, a parapet band and ground contact darkening.
 
-uniform sampler2D tex_stone : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D tex_brick : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D tex_plaster : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D nor_stone : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D nor_brick : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D nor_plaster : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_stone : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_brick : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_plaster : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nor_stone : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nor_brick : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nor_plaster : hint_normal, filter_linear_mipmap, repeat_enable;
 
 varying vec3 lpos;
 varying vec3 lnorm;

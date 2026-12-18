@@ -12,9 +12,9 @@ const AVENUE_LEN := 700.0
 ## Avenues leave the ring at these angles (degrees, 0 = east, 90 = north).
 const AVENUES := [0.0, 90.0, 180.0, 270.0]
 ## Milad is about 6 km north-east of Azadi; brought nearer in the game so it clears the rooftops.
-const MILAD := Vector3(1500, 0, -2300)
-## Chosen so the line of sight to Milad passes ~50 m clear of Azadi Tower.
-const START := Vector3(-70, 0.1, 10)
+const MILAD := Vector3(1000, 0, -1550)
+## Chosen so the line of sight to Milad passes clear of Azadi Tower.
+const START := Vector3(-72, 0.1, 6)
 
 ## Distance from p to the sight line from START toward Milad (used to keep that view clear).
 static func off_sightline(p: Vector3) -> float:

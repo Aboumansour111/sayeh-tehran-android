@@ -131,5 +131,17 @@ static func tex_mat(name: String, metres: float, rough := 0.85, normal := true) 
 		m.normal_enabled = true
 		m.normal_texture = load("res://assets/tex/%s_nor.jpg" % name)
 		m.normal_scale = 0.8
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return m
+
+## Flat-ground version of tex_mat: world XZ mapping, one lookup (see shaders/ground.gdshader).
+static func ground_mat(name: String, metres: float, rough := 0.9, normal := true) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/ground.gdshader")
+	m.set_shader_parameter("albedo_tex", load("res://assets/tex/%s_diff.jpg" % name))
+	m.set_shader_parameter("metres", metres)
+	m.set_shader_parameter("rough", rough)
+	if normal and ResourceLoader.exists("res://assets/tex/%s_nor.jpg" % name):
+		m.set_shader_parameter("normal_tex", load("res://assets/tex/%s_nor.jpg" % name))
+		m.set_shader_parameter("use_normal", true)
 	return m

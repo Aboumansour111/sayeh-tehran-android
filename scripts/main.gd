@@ -32,7 +32,7 @@ func _ready() -> void:
 	add_child(tower)
 	var milad := Landmarks.milad_tower()
 	milad.position = MILAD_POS
-	milad.scale = Vector3.ONE * 1.7  # exaggerated so it reads on a phone screen
+	milad.scale = Vector3.ONE * 2.0  # exaggerated so it reads on a phone screen
 	add_child(milad)
 	add_child(Landmarks.alborz())
 	ui = TouchUI.new()
@@ -75,17 +75,17 @@ func _environment() -> void:
 	env.sky = sky
 	env.sky_rotation = Vector3(0, deg_to_rad(40.0), 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = 1.1
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.95
 	env.tonemap_white = 6.0
 	# Tehran haze: warm grey, thickening toward the Alborz
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.74, 0.74, 0.72)
+	env.fog_light_color = Color(0.72, 0.71, 0.68)
 	env.fog_light_energy = 1.0
 	env.fog_sun_scatter = 0.15
-	env.fog_density = 0.00007
+	env.fog_density = 0.000045
 	env.fog_sky_affect = 0.25
 	env.fog_height = 250.0
 	env.fog_height_density = 0.0
@@ -431,7 +431,7 @@ func _shots(dir: String) -> void:
 	title_cam.current = true
 	ui.root.visible = false
 	title_cam.global_position = Vector3(-80, 2.0, 62)
-	title_cam.look_at(Vector3(700, 260, -3000), Vector3.UP)
+	title_cam.look_at(MILAD_POS + Vector3(-250, 380, 0), Vector3.UP)
 	title_cam.fov = 70
 	await _wait(20)
 	await _save(dir, "03_skyline")

@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 // Alborz: brown rock on the slopes, snow on high, flatter ground. Rock texture from Poly Haven (CC0).
-uniform sampler2D rock : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 wpos;
 varying vec3 wnrm;
 void vertex() {

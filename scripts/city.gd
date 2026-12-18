@@ -70,10 +70,10 @@ static func build(root: Node3D) -> void:
 		var len := Geo.PARK_RX if deg == 0.0 else Geo.PARK_RZ
 		var y2 := Vector3(0, 0.05, 0)
 		MeshKit.quad(walk, -d * len - sd * 3 + y2, d * len - sd * 3 + y2, d * len + sd * 3 + y2, -d * len + sd * 3 + y2, Vector3.UP, Color(1.0, 0.97, 0.90))
-	_ground_part(root, st, MeshKit.tex_mat("aerial_rocks_02", 60.0, 0.95, false), "Ground")
-	_ground_part(root, road, MeshKit.tex_mat("asphalt_02", 6.0, 0.9), "Road")
-	_ground_part(root, walk, MeshKit.tex_mat("concrete_pavers", 2.5, 0.85), "Walk")
-	_ground_part(root, grass, MeshKit.tex_mat("leafy_grass", 3.0, 0.95, false), "Grass")
+	_ground_part(root, st, MeshKit.ground_mat("aerial_rocks_02", 60.0, 0.95, false), "Ground")
+	_ground_part(root, road, MeshKit.ground_mat("asphalt_02", 6.0, 0.9), "Road")
+	_ground_part(root, walk, MeshKit.ground_mat("concrete_pavers", 2.5, 0.85), "Walk")
+	_ground_part(root, grass, MeshKit.ground_mat("leafy_grass", 3.0, 0.95, false), "Grass")
 	_ground_part(root, paint, MeshKit.material(0.7), "Paint")
 	var floor_body := StaticBody3D.new()
 	var floor_shape := CollisionShape3D.new()
@@ -296,13 +296,16 @@ static func _trees(root: Node3D) -> void:
 static func _lamps(root: Node3D) -> void:
 	# Poly Haven street_lamp_01 (CC0), one every ~10 degrees along the outer kerb
 	var scene: PackedScene = load("res://assets/models/street_lamp_01/street_lamp_01.gltf")
-	var n := 40
-	for k in n:
-		var a := TAU * k / n
-		var p := Geo.ring_point(a, Geo.ROAD_W + 1.2)
-		if Geo.near_avenue(a, Geo.AVENUE_W * 0.5 + 2.0, p.length()):
-			continue
-		var lamp := scene.instantiate() as Node3D
-		root.add_child(lamp)
-		var inward := -Vector3(p.x, 0, p.z).normalized()
-		lamp.global_transform = Transform3D(Basis.looking_at(inward, Vector3.UP).scaled(Vector3.ONE * 1.8), p + Vector3(0, 0.15, 0))
+	var n := 44
+	for row in [-1.5, Geo.ROAD_W + Geo.WALK_W - 1.2]:
+		for k in n:
+			var a := TAU * (k + 0.5 * float(row > 0.0)) / n
+			var p := Geo.ring_point(a, row)
+			if row > 0.0 and Geo.near_avenue(a, Geo.AVENUE_W * 0.5 + 2.0, p.length()):
+				continue
+			if row < 0.0 and (absf(p.x) < 5.0 or absf(p.z) < 5.0):
+				continue
+			var lamp := scene.instantiate() as Node3D
+			root.add_child(lamp)
+			var inward := -Vector3(p.x, 0, p.z).normalized()
+			lamp.global_transform = Transform3D(Basis.looking_at(inward, Vector3.UP).scaled(Vector3.ONE * 1.25), p + Vector3(0, 0.15, 0))

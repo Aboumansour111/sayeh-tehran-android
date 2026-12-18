@@ -67,6 +67,8 @@ func _ready() -> void:
 	_add_button("steer_r", "راست", Vector2(270, -120), 130, true)
 	_add_button("gas", "گاز", Vector2(-110, -150), 110, false, 190)
 	_add_button("brake", "ترمز", Vector2(-250, -110), 110, false, 120)
+	_add_button("horn", "بوق", Vector2(-300, -250), 84)
+	_add_button("cam", "دوربین", Vector2(110, -270), 84, true)
 	for id in DRIVE:
 		buttons[id].visible = false
 	set_button_visible("action", false)
@@ -86,7 +88,7 @@ func _label(f: Font, size: int, align: HorizontalAlignment) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
-const DRIVE := ["steer_l", "steer_r", "gas", "brake"]
+const DRIVE := ["steer_l", "steer_r", "gas", "brake", "horn", "cam"]
 var drive_mode := false
 
 ## In a car: GTA-style steering arrows bottom-left, gas and brake pedals bottom-right.

@@ -314,6 +314,12 @@ func _on_button(id: String) -> void:
 		"fire":
 			if player.car == null:
 				_fire()
+		"horn":
+			if player.car:
+				player.car.honk()
+		"cam":
+			if player.car:
+				player.toggle_cam()
 		"action":
 			_action()
 
@@ -467,6 +473,10 @@ func _shots(dir: String) -> void:
 		await get_tree().physics_frame
 	await _wait(10)
 	await _save(dir, "06_drive")
+	player.toggle_cam()
+	await _wait(10)
+	await _save(dir, "06b_incar")
+	player.toggle_cam()
 	player.leave()
 	# Find phase near the suspect
 	player.global_position = Geo.ring_point(deg_to_rad(80.0), Geo.ROAD_W + Geo.WALK_W * 0.5 + 3.0)
@@ -540,10 +550,17 @@ func _smoke() -> void:
 		push_error("SMOKE FAIL: car")
 		get_tree().quit(1)
 		return
+	_on_button("horn")
+	_on_button("cam")
+	if not player.cam_inside:
+		push_error("SMOKE FAIL: in-car camera")
+		get_tree().quit(1)
+		return
 	for i in 60:
-		cars[0].drive(1.0, 0.0, 1.0 / 60.0)
+		cars[0].drive(1.0, 0.6, 1.0 / 60.0)
 		await get_tree().physics_frame
 	var sp := cars[0].speed
+	_on_button("cam")
 	_on_button("car")
 	var people_ok := player.body.ok
 	for n in npcs:

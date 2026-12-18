@@ -25,6 +25,43 @@ const ACCEL := 7.5
 const BRAKE := 16.0
 const DRAG := 2.5
 
+static var _horn: AudioStreamWAV
+var horn_player: AudioStreamPlayer3D
+
+## Two-tone car horn (about 420 + 520 Hz), synthesised once so no sound file is needed.
+static func horn_stream() -> AudioStreamWAV:
+	if _horn:
+		return _horn
+	var rate := 22050
+	var n := int(rate * 0.45)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var tt := float(i) / rate
+		var env := clampf(tt / 0.02, 0.0, 1.0) * clampf((0.45 - tt) / 0.06, 0.0, 1.0)
+		var s := 0.0
+		for f in [420.0, 520.0]:
+			# soft square: odd harmonics only, gives the reedy horn buzz
+			for h in [1.0, 3.0, 5.0]:
+				s += sin(TAU * f * h * tt) / h
+		var v := int(clampf(s * 0.22 * env, -1.0, 1.0) * 32000.0)
+		data.encode_s16(i * 2, v)
+	_horn = AudioStreamWAV.new()
+	_horn.format = AudioStreamWAV.FORMAT_16_BITS
+	_horn.mix_rate = rate
+	_horn.stereo = false
+	_horn.data = data
+	return _horn
+
+func honk() -> void:
+	if horn_player == null:
+		horn_player = AudioStreamPlayer3D.new()
+		horn_player.stream = horn_stream()
+		horn_player.unit_size = 12.0
+		horn_player.position = Vector3(0, 0.6, -1.5)
+		add_child(horn_player)
+	horn_player.play()
+
 func setup(p_model: String, paint: Color, taxi := false) -> void:
 	model = p_model
 	model_fa = CarModels.MODELS[model]["fa"]
@@ -74,7 +111,7 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 func _spin(delta: float) -> void:
 	var r: float = CarModels.MODELS[model]["wheel_r"]
 	roll -= speed / r * delta
-	CarModels.roll_wheels(visual, roll)
+	CarModels.roll_wheels(visual, roll, -steer * 0.45)
 	for i in wheels.size():
 		var w := wheels[i]
 		w.rotation.x -= speed / r * delta

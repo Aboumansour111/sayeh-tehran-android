@@ -67,8 +67,17 @@ func _physics_process(delta: float) -> void:
 		if look == Vector2.ZERO and absf(car.speed) > 2.0:
 			var car_yaw := car.global_rotation.y
 			yaw = lerp_angle(yaw, car_yaw, clampf(delta * 1.5, 0.0, 1.0))
-		rig.global_position = car.global_position + Vector3(0, 1.8, 0)
-		arm.spring_length = lerpf(arm.spring_length, 7.5, clampf(delta * 3.0, 0.0, 1.0))
+		if cam_inside:
+			# driver's eye (left-hand drive), looking out of the windscreen; drag looks around
+			look_off = clampf(look_off - look.x * 0.0055, -2.2, 2.2)
+			if look == Vector2.ZERO:
+				look_off = lerpf(look_off, 0.0, clampf(delta * 1.2, 0.0, 1.0))
+			yaw = car.global_rotation.y + look_off
+			rig.global_position = car.global_transform * EYE
+			arm.spring_length = 0.0
+		else:
+			rig.global_position = car.global_position + Vector3(0, 1.8, 0)
+			arm.spring_length = lerpf(arm.spring_length, 7.5, clampf(delta * 3.0, 0.0, 1.0))
 	else:
 		var basis := Basis(Vector3.UP, yaw)
 		var wish := basis * Vector3(mv.x, 0, mv.y)
@@ -90,6 +99,18 @@ func _physics_process(delta: float) -> void:
 		arm.spring_length = lerpf(arm.spring_length, 4.2, clampf(delta * 3.0, 0.0, 1.0))
 	rig.rotation = Vector3(pitch, yaw, 0)
 
+## In-car camera, like San Andreas: chase view or the driver's seat.
+const EYE := Vector3(-0.36, 1.12, 0.1)
+var cam_inside := false
+var look_off := 0.0
+
+func toggle_cam() -> void:
+	cam_inside = not cam_inside
+	look_off = 0.0
+	cam.near = 0.05 if cam_inside else 0.25
+	if cam_inside:
+		pitch = -0.04
+
 func aim() -> void:
 	aim_timer = 0.8
 
@@ -106,6 +127,8 @@ func leave() -> void:
 		return
 	var c := car
 	car = null
+	if cam_inside:
+		toggle_cam()
 	c.mode = Car.Mode.PARKED
 	c.speed = 0.0
 	var side := c.global_transform.basis.x * -1.6

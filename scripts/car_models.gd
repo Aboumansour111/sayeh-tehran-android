@@ -113,6 +113,14 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 	pivot.position = Vector3(off.x, -aabb.position.y * k, off.z)
 	var height := aabb.size.y * k
 	_find_wheels(inst, spin)
+	# Front wheels (root-space z < 0) also steer, about the car's up axis expressed in the wheel's frame.
+	for w: Dictionary in spin:
+		var g: Node3D = w["node"]
+		var to_root := pivot.transform * _rel_xform(g, pivot)
+		var centre_root: Vector3 = to_root * (w["centre"] as Vector3)
+		w["front"] = centre_root.z < 0.0
+		var parent_to_root := pivot.transform * _rel_xform(g, pivot) * g.transform.affine_inverse()
+		w["up"] = (parent_to_root.basis.inverse() * Vector3.UP).normalized()
 	root.set_meta("spin", spin)
 	if taxi:
 		var sign := MeshInstance3D.new()
@@ -136,13 +144,21 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 	return root
 
 ## Turns the model's own wheels by `angle` radians (accumulated roll).
-static func roll_wheels(visual: Node3D, angle: float) -> void:
+## `steer_angle` (radians about the car's up axis) turns the front wheels.
+static func roll_wheels(visual: Node3D, angle: float, steer_angle := 0.0) -> void:
 	if visual == null or not visual.has_meta("spin"):
 		return
 	for w: Dictionary in visual.get_meta("spin"):
-		var b := Basis(w["axis"], angle)
+		var base: Transform3D = w["base"]
 		var c: Vector3 = w["centre"]
-		(w["node"] as Node3D).transform = (w["base"] as Transform3D) * Transform3D(b, c - b * c)
+		var b := Basis(w["axis"], angle)
+		var t := base * Transform3D(b, c - b * c)
+		if w.get("front", false) and absf(steer_angle) > 0.0001:
+			# steer about the up axis in the parent frame, through the wheel centre
+			var pc := base * c
+			var s := Basis(w["up"], steer_angle)
+			t = Transform3D(s, pc - s * pc) * t
+		(w["node"] as Node3D).transform = t
 
 static func _is_wheel(n: Node) -> bool:
 	var low := String(n.name).to_lower()

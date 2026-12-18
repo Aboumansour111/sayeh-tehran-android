@@ -11,6 +11,7 @@ var speed := 0.0
 var steer := 0.0
 var wheels: Array[Node3D] = []
 var visual: Node3D
+var roll := 0.0
 
 # traffic
 var lane_grow := 8.0
@@ -72,6 +73,8 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 
 func _spin(delta: float) -> void:
 	var r: float = CarModels.MODELS[model]["wheel_r"]
+	roll -= speed / r * delta
+	CarModels.roll_wheels(visual, roll)
 	for i in wheels.size():
 		var w := wheels[i]
 		w.rotation.x -= speed / r * delta

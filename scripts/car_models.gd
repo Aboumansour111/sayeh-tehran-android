@@ -58,6 +58,7 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 	pivot.add_child(inst)
 	var meshes: Array = []
 	_meshes(inst, meshes)
+	var spin: Array = []
 	var aabb := AABB()
 	var first := true
 	var body_col := TAXI_YELLOW if taxi else paint
@@ -91,6 +92,16 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 			mi.visible = false
 			continue
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var low := String(mi.name).to_lower()
+		if low.contains("wheel") or low.begins_with("tire_"):
+			# Spin each wheel about its own axle: the thinnest axis of its mesh box, through the box centre.
+			var wb := mi.get_aabb()
+			var axis := Vector3.RIGHT
+			if wb.size.y < wb.size.x and wb.size.y < wb.size.z:
+				axis = Vector3.UP
+			elif wb.size.z < wb.size.x and wb.size.z < wb.size.y:
+				axis = Vector3.BACK
+			spin.append({"node": mi, "base": mi.transform, "axis": axis, "centre": wb.get_center()})
 		var box := _rel_xform(mi, pivot) * mi.get_aabb()
 		if first:
 			aabb = box
@@ -111,6 +122,7 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 	var off := Basis(Vector3.UP, turn) * Vector3(-c.x, 0.0, -c.z) * k
 	pivot.position = Vector3(off.x, -aabb.position.y * k, off.z)
 	var height := aabb.size.y * k
+	root.set_meta("spin", spin)
 	if taxi:
 		var sign := MeshInstance3D.new()
 		var sb := BoxMesh.new()
@@ -131,3 +143,12 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 			lbl.rotation.y = 0.0 if s > 0 else PI
 			root.add_child(lbl)
 	return root
+
+## Turns the model's own wheels by `angle` radians (accumulated roll).
+static func roll_wheels(visual: Node3D, angle: float) -> void:
+	if visual == null or not visual.has_meta("spin"):
+		return
+	for w: Dictionary in visual.get_meta("spin"):
+		var b := Basis(w["axis"], angle)
+		var c: Vector3 = w["centre"]
+		(w["node"] as Node3D).transform = (w["base"] as Transform3D) * Transform3D(b, c - b * c)

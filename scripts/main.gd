@@ -267,7 +267,9 @@ func _clock(t: float) -> String:
 ## Hide far cars and pedestrians (and their shadows) beyond `end` metres.
 func _set_range(n: Node, end: float) -> void:
 	if n is GeometryInstance3D:
-		(n as GeometryInstance3D).visibility_range_end = end
+		var gi := n as GeometryInstance3D
+		# small parts (wheels, taxi sign) keep their own shorter range set by CarModels
+		gi.visibility_range_end = minf(end, gi.visibility_range_end) if gi.visibility_range_end > 0.0 else end
 		(n as GeometryInstance3D).visibility_range_end_margin = 10.0
 	for ch in n.get_children():
 		_set_range(ch, end)
@@ -724,6 +726,55 @@ func _drive_test() -> String:
 	c.speed = 0.0
 	return ""
 
+## Car-vs-car impact (v6 stage 1, owner: "when I hit cars they just stop"): the 405 rams a parked
+## car at full throttle; the parked car must be shoved and turned, the 405 must lose speed and not
+## pass through. Then a shoved traffic car must ease back into its lane.
+func _crash_test() -> String:
+	var c := cars[3]
+	var tgt := cars[0]  # first in the parked row: nothing behind it
+	var tb := tgt.global_transform
+	var fwd := -tb.basis.z
+	c.global_transform = Transform3D(tb.basis, tb.origin - fwd * 13.0 - tb.basis.x * 0.9)
+	c.speed = 0.0
+	var p0 := tgt.global_position
+	var yaw0 := tgt.global_rotation.y
+	var hit_speed := 0.0
+	var crashes := [0.0]
+	var on_crash := func(strength: float): crashes[0] = maxf(crashes[0], strength)
+	c.crashed.connect(on_crash)
+	for i in 150:
+		c.drive(1.0, 0.0, 1.0 / 60.0)
+		if crashes[0] == 0.0:
+			hit_speed = c.speed
+		await get_tree().physics_frame
+	c.crashed.disconnect(on_crash)
+	var moved := tgt.global_position.distance_to(p0)
+	var turned := absf(angle_difference(tgt.global_rotation.y, yaw0))
+	var ahead := (c.global_position - tgt.global_position).dot(fwd)
+	print("CRASH: hit at %.1f m/s (impact %.1f), parked car shoved %.2f m, turned %.0f deg; 405 now %.1f m/s, %.1f m behind its centre"
+		% [hit_speed, crashes[0], moved, rad_to_deg(turned), c.speed, -ahead])
+	if crashes[0] < 3.0:
+		return "crash test: no impact registered"
+	if moved < 1.0:
+		return "crash test: parked car was not shoved"
+	if ahead > 0.0:
+		return "crash test: 405 passed through the parked car"
+	var t := traffic[0]
+	t.shove(Vector3(-t.global_position.x, 0, -t.global_position.z).normalized() * 7.0, t.global_transform * Vector3(0.5, 0, -1.8))
+	await _wait(2)
+	var off_max := 0.0
+	for i in 420:
+		await get_tree().physics_frame
+		if i == 30:
+			off_max = absf(_grow_of(t.global_position) - t.lane_grow)
+	var off := absf(_grow_of(t.global_position) - t.lane_grow)
+	print("CRASH: traffic car knocked %.1f m off its lane, %.2f m off after 7 s" % [off_max, off])
+	if off_max < 1.0:
+		return "crash test: traffic car was not knocked"
+	if off > 0.5:
+		return "crash test: traffic car did not rejoin its lane"
+	return ""
+
 func _smoke() -> void:
 	await _wait(5)
 	_start()
@@ -771,6 +822,11 @@ func _smoke() -> void:
 	var drive_err := _drive_test()
 	if drive_err != "":
 		push_error("SMOKE FAIL: " + drive_err)
+		get_tree().quit(1)
+		return
+	var crash_err: String = await _crash_test()
+	if crash_err != "":
+		push_error("SMOKE FAIL: " + crash_err)
 		get_tree().quit(1)
 		return
 	var people_ok := player.body.ok

@@ -121,6 +121,19 @@ func _physics_process(delta: float) -> void:
 		rig.global_position = global_position + Vector3(0, 1.65, 0) + Basis(Vector3.UP, yaw) * Vector3(0.45, 0, 0)
 		arm.spring_length = lerpf(arm.spring_length, 4.2, clampf(delta * 3.0, 0.0, 1.0))
 	rig.rotation = Vector3(pitch, yaw, 0)
+	# short camera shake after a crash
+	if shake > 0.0:
+		shake = maxf(shake - delta * 1.8, 0.0)
+		cam.h_offset = randf_range(-1.0, 1.0) * shake * 0.35
+		cam.v_offset = randf_range(-1.0, 1.0) * shake * 0.25
+	elif cam.h_offset != 0.0 or cam.v_offset != 0.0:
+		cam.h_offset = 0.0
+		cam.v_offset = 0.0
+
+var shake := 0.0
+
+func _on_crash(strength: float) -> void:
+	shake = maxf(shake, clampf(strength / 14.0, 0.15, 0.8))
 
 ## In-car camera, like San Andreas' close view: chase view or a hood camera just above the bonnet.
 ## (A driver's-seat eye was tried; the models' tinted glass is opaque in the Compatibility renderer.)
@@ -144,6 +157,8 @@ func enter(c: Car) -> void:
 	Sfx.play(self, "car-door-open", -4.0)
 	get_tree().create_timer(0.45).timeout.connect(func(): Sfx.play(self, "car-door-close", -4.0))
 	c.mode = Car.Mode.PLAYER
+	if not c.crashed.is_connected(_on_crash):
+		c.crashed.connect(_on_crash)
 	body.visible = false
 	col.disabled = true
 	arm.add_excluded_object(c.get_rid())
@@ -159,6 +174,8 @@ func leave() -> void:
 		toggle_cam()
 	c.mode = Car.Mode.PARKED
 	c.speed = 0.0
+	if c.crashed.is_connected(_on_crash):
+		c.crashed.disconnect(_on_crash)
 	var side := c.global_transform.basis.x * -1.6
 	global_position = c.global_position + side
 	body.visible = true

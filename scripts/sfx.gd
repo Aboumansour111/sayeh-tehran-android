@@ -93,3 +93,22 @@ static func gunshot() -> AudioStreamWAV:
 		s[i] = lp * exp(-t * 14.0) * 1.6 + sin(TAU * 90.0 * t) * exp(-t * 20.0) * 0.5
 	_cache["gun"] = _wav(s, false)
 	return _cache["gun"]
+
+## Car impact: low body thump plus a metallic crunch (noise with a few clanky partials).
+## The sound pack has no crash sound yet, so this one is synthesised.
+static func crash() -> AudioStreamWAV:
+	if _cache.has("crash"):
+		return _cache["crash"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var n := int(RATE * 0.6)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		lp = lp * 0.75 + rng.randf_range(-1, 1) * 0.25
+		var clank := (sin(TAU * 410.0 * t) + sin(TAU * 655.0 * t) * 0.7 + sin(TAU * 1170.0 * t) * 0.4) * exp(-t * 9.0)
+		s[i] = lp * exp(-t * 7.0) * 2.2 + sin(TAU * 55.0 * t) * exp(-t * 12.0) * 0.9 + clank * 0.25
+	_cache["crash"] = _wav(s, false)
+	return _cache["crash"]

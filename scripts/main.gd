@@ -152,12 +152,13 @@ func _environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.9
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.0
+	# Light addendum: ACES with balanced exposure so the white travertine and facades do not burn out.
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.05
 	env.tonemap_white = 6.0
 	# Light warm haze that thickens toward the Alborz and glows around the sun
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.93, 0.74, 0.64)
+	env.fog_light_color = Color(0.86, 0.74, 0.67)   # the sky panorama's horizon row, so haze meets the sky
 	env.fog_light_energy = 1.0
 	env.fog_sun_scatter = 0.35
 	env.fog_density = 0.00006
@@ -165,18 +166,18 @@ func _environment() -> void:
 	env.fog_height = 250.0
 	env.fog_height_density = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.03
+	env.adjustment_saturation = 0.95   # 15% less than before (1.12): the grass and the golden cast were too strong
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	# Low late-afternoon sun from the south-west: long soft shadows, golden light on the travertine.
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-10, -90, 0)  # from the west, about 10 degrees up
-	sun.light_energy = 1.7
+	sun.light_energy = 1.55
 	sun.light_color = Color(1.0, 0.80, 0.58)
 	sun.shadow_enabled = true
-	sun.shadow_blur = 2.5
+	sun.shadow_blur = 3.0
 	# Phone test (2026-12-18): 17-23 FPS. One shadow pass over 80 m instead of two splits over 160 m.
 	sun.directional_shadow_max_distance = 80.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL

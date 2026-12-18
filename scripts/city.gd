@@ -214,45 +214,31 @@ static func _buildings(root: Node3D) -> void:
 	root.add_child(mmi)
 
 static func _tree_mesh() -> ArrayMesh:
-	var mesh := ArrayMesh.new()
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.12
-	trunk.bottom_radius = 0.2
-	trunk.height = 3.0
-	trunk.radial_segments = 6
-	trunk.rings = 1
-	var ta := trunk.get_mesh_arrays()
-	var tv: PackedVector3Array = ta[Mesh.ARRAY_VERTEX]
-	for k in tv.size():
-		tv[k] += Vector3(0, 1.5, 0)
-	ta[Mesh.ARRAY_VERTEX] = tv
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ta)
-	# Crown: three lumpy spheres merged into one surface
+	# Chenar (Oriental plane) from the owner's Muse reference sheet: two crossed alpha cards
+	# plus a third at 45 degrees so the crown reads from every side. 15 m tall, about 14 m wide.
+	var h := 15.0
+	var w := h * 760.0 / 818.0
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var noise := FastNoiseLite.new()
-	noise.frequency = 0.9
-	for blob in [[Vector3(0, 4.4, 0), 2.1], [Vector3(0.9, 3.8, 0.5), 1.5], [Vector3(-0.8, 3.9, -0.6), 1.6]]:
-		var sm := SphereMesh.new()
-		sm.radius = blob[1]
-		sm.height = blob[1] * 1.8
-		sm.radial_segments = 10
-		sm.rings = 6
-		var a := sm.get_mesh_arrays()
-		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-		for k in v.size():
-			v[k] = v[k] * (1.0 + 0.22 * noise.get_noise_3dv(v[k] * 1.3)) + blob[0]
-		a[Mesh.ARRAY_VERTEX] = v
-		var tmp := ArrayMesh.new()
-		tmp.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-		st.append_from(tmp, 0, Transform3D.IDENTITY)
-	st.generate_normals()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
-	mesh.surface_set_material(0, MeshKit.plain(Color(0.30, 0.22, 0.16), 0.9))
-	var leaves := MeshKit.tex_mat("leafy_grass", 1.6, 0.9, false)
-	leaves.vertex_color_use_as_albedo = false
-	leaves.albedo_color = Color(0.55, 0.75, 0.45)
-	mesh.surface_set_material(1, leaves)
+	for ang in [0.0, PI * 0.5, PI * 0.25, PI * 0.75]:
+		var r := Vector3(cos(ang), 0, sin(ang)) * (w * 0.5)
+		var n := Vector3(-sin(ang), 0.6, cos(ang)).normalized()
+		var p0 := -r; var p1 := r
+		var quad := [[p0, Vector2(0, 1)], [p1, Vector2(1, 1)], [p1 + Vector3(0, h, 0), Vector2(1, 0)],
+			[p0, Vector2(0, 1)], [p1 + Vector3(0, h, 0), Vector2(1, 0)], [p0 + Vector3(0, h, 0), Vector2(0, 0)]]
+		for v in quad:
+			st.set_normal(n)
+			st.set_uv(v[1])
+			st.add_vertex(v[0])
+	var mesh := st.commit()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/props/chenar_front.png")
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.5
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.9
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mesh.surface_set_material(0, m)
 	return mesh
 
 static func _trees(root: Node3D) -> void:
@@ -283,7 +269,7 @@ static func _trees(root: Node3D) -> void:
 	mm.mesh = _tree_mesh()
 	mm.instance_count = pts.size()
 	for k in pts.size():
-		var s := rng.randf_range(0.8, 1.3)
+		var s := rng.randf_range(0.55, 0.85)
 		mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), pts[k]))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Trees"

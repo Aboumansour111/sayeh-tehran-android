@@ -46,3 +46,12 @@ License: https://creativecommons.org/licenses/by/4.0/
 ## Owner's Muse textures
 
 assets/tex/muse_sidewalk, muse_asphalt, muse_travertine, muse_brick: resized (1024 px) from the owner's own Muse images in reference/muse/ (05a–05d); normal maps derived from them. Used with the owner's permission.
+
+## Landmarks (Sketchfab, CC Attribution 4.0)
+
+| Model | Author | Source |
+|---|---|---|
+| Azadi Tower | Chenzoss | https://sketchfab.com/3d-models/azadi-tower-0489a7c1820b45c2a6bafbd70b611915 |
+| Milad Tower | MHKstudio (mhkstudio) | https://sketchfab.com/3d-models/milad-tower-54a1f6ff78214735afc77daffd919701 |
+
+License: https://creativecommons.org/licenses/by/4.0/ (Azadi reduced to about 48k triangles)

@@ -22,7 +22,7 @@ static func _az(y: float) -> float:
 static func _bx(y: float) -> float:
 	return 7.0 * pow(maxf(0.0, 1.0 - y / 15.0), 0.55)
 
-static func azadi_tower() -> Node3D:
+static func azadi_tower_coded() -> Node3D:
 	var root := Node3D.new()
 	root.name = "AzadiTower"
 	var st := SurfaceTool.new()
@@ -110,7 +110,7 @@ static func _sections(y0: float, y1: float, h: float) -> Array[Vector4]:
 
 # --- Milad Tower -------------------------------------------------------------
 
-static func milad_tower() -> Node3D:
+static func milad_tower_coded() -> Node3D:
 	var root := Node3D.new()
 	root.name = "MiladTower"
 	var concrete := MeshKit.plain(Color(0.88, 0.87, 0.84), 0.6)
@@ -209,3 +209,77 @@ static func alborz() -> MeshInstance3D:
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
+
+# --- Real models (Sketchfab, CC-BY; see CREDITS.md) ---------------------------
+
+static func _all_meshes(n: Node, out: Array) -> void:
+	if n is MeshInstance3D:
+		out.append(n)
+	for c in n.get_children():
+		_all_meshes(c, out)
+
+## Loads a glTF scene and fits it: `height` metres tall, centred on X/Z, base at y = `base_y`,
+## long horizontal axis turned to Z when `long_z`.
+static func _fit_model(path: String, height: float, base_y: float, long_z: bool) -> Node3D:
+	var holder := Node3D.new()
+	var pivot := Node3D.new()
+	holder.add_child(pivot)
+	var inst: Node3D = (load(path) as PackedScene).instantiate()
+	pivot.add_child(inst)
+	var ms: Array = []
+	_all_meshes(inst, ms)
+	var aabb := AABB()
+	var first := true
+	for mi: MeshInstance3D in ms:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var t := Transform3D.IDENTITY
+		var cur: Node = mi
+		while cur != null and cur != pivot:
+			if cur is Node3D:
+				t = (cur as Node3D).transform * t
+			cur = cur.get_parent()
+		var box := t * mi.get_aabb()
+		aabb = box if first else aabb.merge(box)
+		first = false
+	var k := height / maxf(aabb.size.y, 0.001)
+	var turn := 0.0
+	if long_z and aabb.size.x > aabb.size.z:
+		turn = PI * 0.5
+	pivot.scale = Vector3.ONE * k
+	pivot.rotation.y = turn
+	var c := aabb.get_center()
+	var off := Basis(Vector3.UP, turn) * Vector3(-c.x, 0.0, -c.z) * k
+	pivot.position = Vector3(off.x, base_y - aabb.position.y * k, off.z)
+	return holder
+
+static func azadi_tower() -> Node3D:
+	var root := Node3D.new()
+	root.name = "AzadiTower"
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var base := 0.8
+	# Travertine plaza podium
+	MeshKit.box(st, Vector3(-34, 0, -44), Vector3(34, base, 44), Color(0.96, 0.94, 0.90))
+	MeshKit.box(st, Vector3(-36, 0, -46), Vector3(36, base * 0.5, 46), Color(0.90, 0.88, 0.84))
+	var pod := MeshKit.mesh_instance(st, MeshKit.tex_mat("muse_travertine", 3.0, 0.6))
+	pod.name = "Podium"
+	root.add_child(pod)
+	var tower := _fit_model("res://assets/models/azadi_tower.glb", 45.0, base, true)
+	tower.name = "TowerModel"
+	root.add_child(tower)
+	var body := StaticBody3D.new()
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var cs := CollisionShape3D.new()
+			var shape := BoxShape3D.new()
+			shape.size = Vector3(12.0, 30.0, 16.0)
+			cs.shape = shape
+			cs.position = Vector3(sx * 14.0, 15.0, sz * 22.0)
+			body.add_child(cs)
+	root.add_child(body)
+	return root
+
+static func milad_tower() -> Node3D:
+	var root := _fit_model("res://assets/models/milad_tower.glb", 435.0, 0.0, false)
+	root.name = "MiladTower"
+	return root

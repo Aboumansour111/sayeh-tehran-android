@@ -595,6 +595,13 @@ func _shots(dir: String) -> void:
 	title_cam.fov = 45
 	await _wait(10)
 	await _save(dir, "04b_tara")
+	# Pride from behind: the Iranian-style plate that replaced the source model's US novelty plate
+	var pb := cars[5].global_transform
+	title_cam.global_position = pb * Vector3(0.6, 1.2, 5.6)
+	title_cam.look_at(pb * Vector3(0, 0.5, 1.6), Vector3.UP)
+	title_cam.fov = 32
+	await _wait(10)
+	await _save(dir, "04c_pride_plate")
 	# Tower close from below
 	title_cam.global_position = Vector3(48, 2.0, 30)
 	title_cam.look_at(Vector3(0, 22, 0), Vector3.UP)

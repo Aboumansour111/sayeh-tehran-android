@@ -473,6 +473,7 @@ func _shots(dir: String) -> void:
 	player.pitch = 0.02
 	await _wait(40)
 	await _save(dir, "02_start")
+	await Profiler.report(self, "02_start", dir.path_join("profile.txt"))
 	# Phase A shots: facing west (sun), Alborz from the north side, avenue with chenars
 	player.yaw = PI * 0.5
 	player.pitch = 0.06
@@ -491,6 +492,14 @@ func _shots(dir: String) -> void:
 	title_cam.look_at(title_cam.global_position + wdir * 10.0 + Vector3(0, 0.6, -1.5), Vector3.UP)
 	await _wait(20)
 	await _save(dir, "14_chenar_street")
+	await Profiler.report(self, "14_chenar_street", dir.path_join("profile.txt"), false)
+	# Inside the park, eye height, looking across the lawn and chenars to the tower
+	var pk := Geo.ring_point(deg_to_rad(225.0), -24.0)
+	title_cam.global_position = pk + Vector3(0, 1.7, 0)
+	title_cam.look_at(Vector3(0, 8.0, 0), Vector3.UP)
+	await _wait(20)
+	await _save(dir, "15_park")
+	await Profiler.report(self, "15_park", dir.path_join("profile.txt"), false)
 	player.cam.current = true
 	title_cam.current = false
 	ui.root.visible = true
@@ -514,6 +523,7 @@ func _shots(dir: String) -> void:
 	title_cam.fov = 55
 	await _wait(20)
 	await _save(dir, "04_cars")
+	await Profiler.report(self, "04_cars", dir.path_join("profile.txt"), false)
 	# Tara close-up from its side: wheels in the arches (it used to stand on huge flat discs)
 	var tb := cars[0].global_transform
 	title_cam.global_position = tb * Vector3(-6.5, 1.1, 0.4)
@@ -536,6 +546,7 @@ func _shots(dir: String) -> void:
 		await get_tree().physics_frame
 	await _wait(10)
 	await _save(dir, "06_drive")
+	await Profiler.report(self, "06_drive", dir.path_join("profile.txt"))
 	player.toggle_cam()
 	await _wait(10)
 	await _save(dir, "06b_incar")

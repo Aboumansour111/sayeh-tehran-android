@@ -208,9 +208,9 @@ func animate(delta: float, amount: float, aiming := false) -> void:
 	if amount < 0.1:
 		_play("idle")
 	elif amount < 1.4:
-		_play("walk", clampf(amount, 0.7, 1.3))
+		_play("walk", clampf(amount, 0.5, 1.35))
 	else:
-		_play("run", clampf(amount / 2.0, 0.8, 1.2))
+		_play("run", clampf(amount / 2.0, 0.8, 1.3))
 	# far away people update their skeleton less often
 	if lod_far:
 		_skip += 1

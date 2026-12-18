@@ -118,7 +118,25 @@ func _spin(delta: float) -> void:
 		if i < 2:
 			w.rotation.y = -steer * 0.45
 
+var engine_sfx: AudioStreamPlayer3D
+
+## Engine loop only for the player's car; pitch follows speed.
+func _engine_sound() -> void:
+	if mode == Mode.PLAYER:
+		if engine_sfx == null:
+			engine_sfx = AudioStreamPlayer3D.new()
+			engine_sfx.stream = Sfx.engine()
+			engine_sfx.unit_size = 8.0
+			engine_sfx.volume_db = -6.0
+			add_child(engine_sfx)
+		if not engine_sfx.playing:
+			engine_sfx.play()
+		engine_sfx.pitch_scale = 0.8 + absf(speed) / MAX_SPEED * 2.2
+	elif engine_sfx and engine_sfx.playing:
+		engine_sfx.stop()
+
 func _physics_process(delta: float) -> void:
+	_engine_sound()
 	if mode == Mode.TRAFFIC:
 		_traffic(delta)
 

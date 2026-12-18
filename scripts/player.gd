@@ -14,7 +14,10 @@ var cam: Camera3D
 var col: CollisionShape3D
 
 const WALK := 2.6
-const RUN := 6.8
+const RUN := 5.2
+## Ground speed (m/s) the walk and run clips were authored for (estimated).
+const CLIP_WALK := 1.45
+const CLIP_RUN := 3.9
 const GRAVITY := 20.0
 
 func setup(p_ui: TouchUI) -> void:
@@ -83,8 +86,10 @@ func _physics_process(delta: float) -> void:
 		var basis := Basis(Vector3.UP, yaw)
 		var wish := basis * Vector3(mv.x, 0, mv.y)
 		var amount := clampf(mv.length(), 0.0, 1.0)
-		var spd := WALK if amount < 0.75 else RUN
-		var horiz := wish.normalized() * spd * amount if amount > 0.08 else Vector3.ZERO
+		# Walk speed follows the stick gently, run is a separate gait; the clip's play rate follows
+		# the real ground speed so the feet do not slide (phone test: movement looked jerky).
+		var spd := WALK * clampf(amount / 0.6, 0.45, 1.0) if amount < 0.75 else RUN
+		var horiz := wish.normalized() * spd if amount > 0.12 else Vector3.ZERO
 		velocity.x = horiz.x
 		velocity.z = horiz.z
 		velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
@@ -94,7 +99,10 @@ func _physics_process(delta: float) -> void:
 			body.rotation.y = lerp_angle(body.rotation.y, yaw, clampf(delta * 18.0, 0.0, 1.0))
 		elif horiz.length() > 0.1:
 			body.rotation.y = lerp_angle(body.rotation.y, atan2(-horiz.x, -horiz.z), clampf(delta * 10.0, 0.0, 1.0))
-		var anim := 0.0 if horiz.length() < 0.1 else (1.0 if spd == WALK else 2.0)
+		var v := horiz.length()
+		var anim := 0.0
+		if v > 0.1:
+			anim = clampf(v / CLIP_WALK, 0.5, 1.35) if amount < 0.75 else 2.0 * clampf(v / CLIP_RUN, 0.8, 1.3)
 		body.animate(delta, anim, aim_timer > 0.0)
 		rig.global_position = global_position + Vector3(0, 1.65, 0) + Basis(Vector3.UP, yaw) * Vector3(0.45, 0, 0)
 		arm.spring_length = lerpf(arm.spring_length, 4.2, clampf(delta * 3.0, 0.0, 1.0))

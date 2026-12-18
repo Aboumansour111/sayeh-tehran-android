@@ -24,9 +24,20 @@ const MARKER_ANGLE := deg_to_rad(62.0)
 const MILAD_POS := Geo.MILAD
 const START_POS := Geo.START
 
+var gun_sfx: AudioStreamPlayer
+
 func _ready() -> void:
 	rng.seed = 20261218
 	_environment()
+	var amb := AudioStreamPlayer.new()
+	amb.stream = Sfx.city()
+	amb.volume_db = -14.0
+	amb.autoplay = true
+	add_child(amb)
+	gun_sfx = AudioStreamPlayer.new()
+	gun_sfx.stream = Sfx.gunshot()
+	gun_sfx.volume_db = -4.0
+	add_child(gun_sfx)
 	City.build(self)
 	var tower := Landmarks.azadi_tower()
 	add_child(tower)
@@ -103,8 +114,9 @@ func _environment() -> void:
 	sun.light_color = Color(1.0, 0.80, 0.58)
 	sun.shadow_enabled = true
 	sun.shadow_blur = 2.5
-	sun.directional_shadow_max_distance = 160.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	# Phone test (2026-12-18): 17-23 FPS. One shadow pass over 80 m instead of two splits over 160 m.
+	sun.directional_shadow_max_distance = 80.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
 	# Cool sky fill from the opposite side so shaded facades keep their detail.
 	var fill := DirectionalLight3D.new()
@@ -127,6 +139,7 @@ func _spawn_cars() -> void:
 		var p := Geo.ring_point(a, Geo.ROAD_W - 2.2)
 		c.global_transform = Transform3D(Basis.looking_at(Geo.ring_tangent(a, Geo.ROAD_W - 2.2), Vector3.UP), p)
 		cars.append(c)
+		_set_range(c, 160.0)
 	# Traffic in three lanes
 	var models := CarModels.model_names()
 	for lane in 3:
@@ -145,6 +158,7 @@ func _spawn_cars() -> void:
 			c.cruise = rng.randf_range(9.0, 13.0) - lane * 1.0
 			c.speed = c.cruise
 			traffic.append(c)
+			_set_range(c, 160.0)
 
 func _look(rng2: RandomNumberGenerator) -> Dictionary:
 	# everyday Tehran passers-by; the red hoodie is kept for the suspect and his look-alike
@@ -167,6 +181,7 @@ func _spawn_people() -> void:
 			g = -38.0 + rng.randf_range(-1.0, 1.0)
 		n.setup(_look(rng), g, rng.randf() * TAU, -1.0 if rng.randf() < 0.5 else 1.0, rng)
 		npcs.append(n)
+		_set_range(n, 80.0)
 	# The suspect (red hoodie, black cap) and two look-alikes, all near the north side
 	var specs := [
 		{"skin": "red", "cap": true, "suspect": true, "ang": 75.0},
@@ -180,6 +195,7 @@ func _spawn_people() -> void:
 		n.setup(look, walk_grow + rng.randf_range(-1.5, 1.5), deg_to_rad(s["ang"]), 1.0, rng)
 		n.is_suspect = s["suspect"]
 		npcs.append(n)
+		_set_range(n, 80.0)
 		if n.is_suspect:
 			suspect = n
 
@@ -247,6 +263,14 @@ func _clock(t: float) -> String:
 	var s := int(t)
 	return "%d:%02d" % [s / 60, s % 60]
 
+## Hide far cars and pedestrians (and their shadows) beyond `end` metres.
+func _set_range(n: Node, end: float) -> void:
+	if n is GeometryInstance3D:
+		(n as GeometryInstance3D).visibility_range_end = end
+		(n as GeometryInstance3D).visibility_range_end_margin = 10.0
+	for ch in n.get_children():
+		_set_range(ch, end)
+
 func say(text: String, seconds := 3.5) -> void:
 	ui.message.text = text
 	msg_timer = seconds
@@ -259,9 +283,10 @@ func _update_prompts() -> void:
 		ui.set_button_text("car", "پیاده شو")
 		ui.set_button_visible("car", true)
 	else:
-		var best := 4.0
-		for c in cars:
-			var d := c.global_position.distance_to(player.global_position)
+		# parked cars and traffic alike (traffic stops for the player, GTA style)
+		var best := 5.0
+		for c in cars + traffic:
+			var d := Vector2(c.global_position.x - player.global_position.x, c.global_position.z - player.global_position.z).length()
 			if d < best:
 				best = d
 				near_car = c
@@ -357,6 +382,7 @@ func _action() -> void:
 
 func _fire() -> void:
 	player.aim()
+	gun_sfx.play()
 	var cam := player.cam
 	var from := cam.global_position
 	var dir := -cam.global_transform.basis.z

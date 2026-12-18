@@ -2,7 +2,7 @@ class_name Landmarks
 extends RefCounted
 ## Azadi Tower, Milad Tower and the Alborz range, built in code.
 
-const MARBLE := Color(1.0, 0.93, 0.80)  # tints the travertine-like sandstone texture
+const MARBLE := Color(1.0, 0.98, 0.94)  # tints the owner's travertine texture
 const TILE := Color(0.20, 0.47, 0.52)
 const DARK := Color(0.16, 0.20, 0.24)
 
@@ -74,7 +74,7 @@ static func azadi_tower() -> Node3D:
 			var xc := -7.0 + w * 3.5
 			MeshKit.quad(st, Vector3(xc - 0.8, 32.0 + base, z + sz * 0.1), Vector3(xc + 0.8, 32.0 + base, z + sz * 0.1),
 				Vector3(xc + 0.8, 34.8 + base, z + sz * 0.1), Vector3(xc - 0.8, 34.8 + base, z + sz * 0.1), Vector3(0, 0, sz), DARK)
-	var mi := MeshKit.mesh_instance(st, MeshKit.tex_mat("sandstone_blocks_08", 3.0, 0.7))
+	var mi := MeshKit.mesh_instance(st, MeshKit.tex_mat("muse_travertine", 4.0, 0.6))
 	mi.name = "TowerMesh"
 	root.add_child(mi)
 	# Collision: four legs and the podium

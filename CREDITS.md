@@ -42,3 +42,7 @@ Reduced to about 17k–27k triangles with 512 px textures. Pars uses the 405 mod
 | IKCO Tara | Nieve5677 (niev) | Tara | https://sketchfab.com/3d-models/320e7042d6b44271a159bdb307588056 |
 
 License: https://creativecommons.org/licenses/by/4.0/
+
+## Owner's Muse textures
+
+assets/tex/muse_sidewalk, muse_asphalt, muse_travertine, muse_brick: resized (1024 px) from the owner's own Muse images in reference/muse/ (05a–05d); normal maps derived from them. Used with the owner's permission.

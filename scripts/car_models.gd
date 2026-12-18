@@ -9,7 +9,10 @@ const MODELS := {
 	"405": {"fa": "پژو ۴۰۵", "len": 4.41, "wid": 1.70, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"]},
 	"pars": {"fa": "پژو پارس", "len": 4.48, "wid": 1.72, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"]},
 	"samand": {"fa": "سمند", "len": 4.50, "wid": 1.74, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"]},
-	"tara": {"fa": "تارا", "len": 4.45, "wid": 1.78, "wheel_r": 0.32, "file": "tara", "front_pos_z": true, "paint": ["paint1"]},
+	"tara": {"fa": "تارا", "len": 4.45, "wid": 1.78, "wheel_r": 0.31, "file": "tara", "front_pos_z": true, "paint": ["paint1"],
+		# No wheels in the model: body lifted by its ground clearance, borrowed wheels set in the
+		# wheel arches measured from the mesh (axle z in metres from the body centre, front first).
+		"clearance": 0.20, "axles": [-1.342, 1.231], "track": 0.71, "tyre_w": 0.20},
 	"dena": {"fa": "دنا", "len": 4.50, "wid": 1.76, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"]},
 }
 ## Helper meshes some models ship with that must not be drawn.
@@ -110,8 +113,9 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 	pivot.rotation.y = turn
 	var c := aabb.get_center()
 	var off := Basis(Vector3.UP, turn) * Vector3(-c.x, 0.0, -c.z) * k
-	pivot.position = Vector3(off.x, -aabb.position.y * k, off.z)
-	var height := aabb.size.y * k
+	var lift: float = m.get("clearance", 0.0)
+	pivot.position = Vector3(off.x, -aabb.position.y * k + lift, off.z)
+	var height := aabb.size.y * k + lift
 	_find_wheels(inst, spin)
 	# Front wheels (root-space z < 0) also steer, about the car's up axis expressed in the wheel's frame.
 	for w: Dictionary in spin:
@@ -225,22 +229,34 @@ static func _borrow_wheels(root: Node3D, m: Dictionary, spin: Array) -> void:
 			box = b if first else box.merge(b)
 			first = false
 		inst.free()
-		# centre it, axle along X, 1 m diameter
-		var k := 1.0 / maxf(box.size.y, 0.001)
+		# Centre it, 1 m diameter, axle along X. The axle is the thinnest side of the wheel's box,
+		# the diameter the largest (the old code divided by the box height, which in the 405's
+		# frame is the tyre width: huge flat discs lying on their side).
+		var sz := box.size
+		var turn := Basis.IDENTITY
+		if sz.y < sz.x and sz.y < sz.z:
+			turn = Basis(Vector3.BACK, PI * 0.5)   # axle Y -> X
+		elif sz.z < sz.x and sz.z < sz.y:
+			turn = Basis(Vector3.UP, PI * 0.5)     # axle Z -> X
+		var k := 1.0 / maxf(maxf(sz.x, sz.y), maxf(sz.z, 0.001))
+		var fit := Transform3D(turn.scaled(Vector3.ONE * k), turn * (-box.get_center() * k))
+		src.set_meta("width", minf(minf(sz.x, sz.y), sz.z) * k)
 		for c in src.get_children():
-			(c as Node3D).transform = Transform3D(Basis().scaled(Vector3.ONE * k), -box.get_center() * k) * (c as Node3D).transform
-		if box.size.z < box.size.x:
-			src.rotation.y = PI * 0.5
+			(c as Node3D).transform = fit * (c as Node3D).transform
 		_wheel_src = src
 	var r: float = m["wheel_r"]
 	var L: float = m["len"]
 	var W: float = m["wid"]
+	var axles: Array = m.get("axles", [-L * 0.31, L * 0.31])
+	var track: float = m.get("track", W * 0.5 - 0.17)
 	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
 		var holder := Node3D.new()
 		holder.name = "Wheel%d" % spin.size()
-		holder.position = Vector3(corner.x * (W * 0.5 - 0.17), r, corner.y * L * 0.31)
+		holder.position = Vector3(corner.x * track, r, axles[0] if corner.y < 0.0 else axles[1])
 		var w := _wheel_src.duplicate() as Node3D
 		w.scale = Vector3.ONE * (2.0 * r)
+		if m.has("tyre_w"):  # the 405 rim is wider than Tara's tyre: narrow it so it stays inside the arch
+			w.scale.x = float(m["tyre_w"]) / maxf(float(_wheel_src.get_meta("width")), 0.01)
 		if corner.x > 0.0:
 			w.rotation.y += PI
 		holder.add_child(w)

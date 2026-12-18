@@ -9,7 +9,6 @@ var model_fa := ""
 var mode := Mode.PARKED
 var speed := 0.0
 var steer := 0.0
-var wheels: Array[Node3D] = []
 var visual: Node3D
 var roll := 0.0
 
@@ -67,9 +66,6 @@ func setup(p_model: String, paint: Color, taxi := false) -> void:
 	model_fa = CarModels.MODELS[model]["fa"]
 	visual = CarModels.build(model, paint, taxi)
 	add_child(visual)
-	for c in visual.get_children():
-		if c.name.begins_with("Wheel"):
-			wheels.append(c)
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	var L: float = CarModels.MODELS[model]["len"]
@@ -111,12 +107,9 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 func _spin(delta: float) -> void:
 	var r: float = CarModels.MODELS[model]["wheel_r"]
 	roll -= speed / r * delta
+	# roll_wheels sets each wheel's whole transform (the old per-node rotation on top of it
+	# fought it and twisted Tara's borrowed wheels)
 	CarModels.roll_wheels(visual, roll, -steer * 0.45)
-	for i in wheels.size():
-		var w := wheels[i]
-		w.rotation.x -= speed / r * delta
-		if i < 2:
-			w.rotation.y = -steer * 0.45
 
 var engine_sfx: AudioStreamPlayer3D
 

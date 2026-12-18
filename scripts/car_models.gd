@@ -121,7 +121,10 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 		w["front"] = centre_root.z < 0.0
 		var parent_to_root := pivot.transform * _rel_xform(g, pivot) * g.transform.affine_inverse()
 		w["up"] = (parent_to_root.basis.inverse() * Vector3.UP).normalized()
+	if spin.is_empty():
+		_borrow_wheels(root, m, spin)
 	root.set_meta("spin", spin)
+	_merge_body(root, pivot, spin)
 	if taxi:
 		var sign := MeshInstance3D.new()
 		var sb := BoxMesh.new()
@@ -142,6 +145,108 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 			lbl.rotation.y = 0.0 if s > 0 else PI
 			root.add_child(lbl)
 	return root
+
+## Performance: the Sketchfab cars are split into dozens of meshes (Samand 121, Pride 67), each a
+## draw call per pass. Merge every visible non-wheel mesh into one mesh with one surface per material.
+static func _merge_body(root: Node3D, pivot: Node3D, spin: Array) -> void:
+	var wheel_nodes: Array = []
+	for w: Dictionary in spin:
+		wheel_nodes.append(w["node"])
+	var meshes: Array = []
+	_meshes(pivot, meshes)
+	var tools := {}   # key -> SurfaceTool
+	var mats := {}    # key -> Material
+	var done: Array = []
+	for mi: MeshInstance3D in meshes:
+		if mi.mesh == null or not mi.visible:
+			continue
+		var in_wheel := false
+		var cur: Node = mi
+		while cur != null and cur != pivot:
+			if wheel_nodes.has(cur):
+				in_wheel = true
+				break
+			cur = cur.get_parent()
+		if in_wheel:
+			continue
+		var xf := pivot.transform * _rel_xform(mi, pivot)
+		for s in mi.mesh.get_surface_count():
+			if mi.mesh.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+				continue
+			var mat := mi.get_active_material(s)
+			var fmt: int = mi.mesh.surface_get_format(s) & (Mesh.ARRAY_FORMAT_NORMAL | Mesh.ARRAY_FORMAT_TANGENT | Mesh.ARRAY_FORMAT_COLOR | Mesh.ARRAY_FORMAT_TEX_UV | Mesh.ARRAY_FORMAT_TEX_UV2)
+			var key := "%d_%d" % [mat.get_instance_id() if mat else 0, fmt]
+			if not tools.has(key):
+				var st := SurfaceTool.new()
+				tools[key] = st
+				mats[key] = mat
+			(tools[key] as SurfaceTool).append_from(mi.mesh, s, xf)
+		done.append(mi)
+	if done.is_empty():
+		return
+	var merged := ArrayMesh.new()
+	var keys := tools.keys()
+	for k in keys:
+		var st: SurfaceTool = tools[k]
+		merged = st.commit(merged)
+		merged.surface_set_material(merged.get_surface_count() - 1, mats[k])
+	var body := MeshInstance3D.new()
+	body.name = "Body"
+	body.mesh = merged
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	root.add_child(body)
+	for mi: MeshInstance3D in done:
+		mi.get_parent().remove_child(mi)
+		mi.free()
+
+static var _wheel_src: Node3D
+
+## Tara's model has no wheels at all: borrow the 405's front-left wheel, scaled to Tara's tyre,
+## one per corner (mirrored on the right), so it rolls and steers like the others.
+static func _borrow_wheels(root: Node3D, m: Dictionary, spin: Array) -> void:
+	if _wheel_src == null:
+		var inst: Node3D = _scene("p405").instantiate()
+		var found: Array = []
+		_find_wheels(inst, found)
+		if found.is_empty():
+			return
+		var g: Node3D = found[0]["node"]
+		var ms: Array = []
+		_meshes(g, ms)
+		var src := Node3D.new()
+		var box := AABB()
+		var first := true
+		for mi: MeshInstance3D in ms:
+			var xf := _rel_xform(mi, g)
+			var c := mi.duplicate() as MeshInstance3D
+			c.transform = xf
+			src.add_child(c)
+			var b := xf * mi.get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+		inst.free()
+		# centre it, axle along X, 1 m diameter
+		var k := 1.0 / maxf(box.size.y, 0.001)
+		for c in src.get_children():
+			(c as Node3D).transform = Transform3D(Basis().scaled(Vector3.ONE * k), -box.get_center() * k) * (c as Node3D).transform
+		if box.size.z < box.size.x:
+			src.rotation.y = PI * 0.5
+		_wheel_src = src
+	var r: float = m["wheel_r"]
+	var L: float = m["len"]
+	var W: float = m["wid"]
+	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var holder := Node3D.new()
+		holder.name = "Wheel%d" % spin.size()
+		holder.position = Vector3(corner.x * (W * 0.5 - 0.17), r, corner.y * L * 0.31)
+		var w := _wheel_src.duplicate() as Node3D
+		w.scale = Vector3.ONE * (2.0 * r)
+		if corner.x > 0.0:
+			w.rotation.y += PI
+		holder.add_child(w)
+		root.add_child(holder)
+		spin.append({"node": holder, "base": holder.transform, "axis": Vector3.RIGHT, "centre": Vector3.ZERO,
+			"front": corner.y < 0.0, "up": Vector3.UP})
 
 ## Turns the model's own wheels by `angle` radians (accumulated roll).
 ## `steer_angle` (radians about the car's up axis) turns the front wheels.

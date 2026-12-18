@@ -22,6 +22,8 @@ var objective: Label
 var message: Label
 var timer_lbl: Label
 var fps_lbl: Label
+var _fps_t := 0.0
+var _measuring := false
 var crosshair: Control
 var title_box: Control
 var credits_box: Control
@@ -86,9 +88,10 @@ func _label(f: Font, size: int, align: HorizontalAlignment) -> Label:
 	l.add_theme_font_override("font", f)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", Color(1, 1, 1))
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
-	l.add_theme_constant_override("shadow_offset_x", 2)
-	l.add_theme_constant_override("shadow_offset_y", 2)
+	# A dark outline instead of a drop shadow: with a shadow the Compatibility renderer could not batch
+	# the glyphs and drew each one apart (profiled: ~120 draw calls for one objective line, 4 with this).
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	l.add_theme_constant_override("outline_size", maxi(4, size / 6))
 	l.horizontal_alignment = align
 	l.text_direction = Control.TEXT_DIRECTION_RTL if align != HORIZONTAL_ALIGNMENT_LEFT else Control.TEXT_DIRECTION_AUTO
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -254,8 +257,22 @@ func show_title(v: bool) -> void:
 
 func _process(_d: float) -> void:
 	if fps_lbl.visible:
-		fps_lbl.text = "FPS %d  draw %d" % [Engine.get_frames_per_second(),
-			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
+		_fps_t -= _d
+		if _fps_t <= 0.0:
+			# On-device profiler (debug builds): draw calls of the colour and shadow passes, frame time,
+			# script and physics time, render-thread CPU time. Read twice a second.
+			_fps_t = 0.5
+			var vp := get_viewport().get_viewport_rid()
+			if not _measuring:
+				RenderingServer.viewport_set_measure_render_time(vp, true)
+				_measuring = true
+			var d := Profiler.draws(get_viewport())
+			fps_lbl.text = "FPS %d  %.1f ms  draw %d (shadow %d)\ncpu: script %.1f  physics %.1f  render %.1f ms" % [
+				Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), d[1],
+				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+				RenderingServer.viewport_get_measured_render_time_cpu(vp)]
 	if title_box.visible:
 		var h := title_box.get_node("Hint") as Label
 		h.modulate.a = 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.004)

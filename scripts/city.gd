@@ -287,6 +287,8 @@ static func _tree_mesh() -> ArrayMesh:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	m.alpha_scissor_threshold = 0.5
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# crossed cards shadowed each other, so one half of every crown went dark
+	m.disable_receive_shadows = true
 	m.roughness = 0.9
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mesh.surface_set_material(0, m)

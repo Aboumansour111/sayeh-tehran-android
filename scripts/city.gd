@@ -222,7 +222,9 @@ static func _tree_mesh() -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for ang in [0.0, PI * 0.5, PI * 0.25, PI * 0.75]:
 		var r := Vector3(cos(ang), 0, sin(ang)) * (w * 0.5)
-		var n := Vector3(-sin(ang), 0.6, cos(ang)).normalized()
+		# Up-facing normal: with CULL_DISABLED the back face flips a side normal,
+		# which lit the two halves of a crossed card differently (visible seam).
+		var n := Vector3.UP
 		var p0 := -r; var p1 := r
 		var quad := [[p0, Vector2(0, 1)], [p1, Vector2(1, 1)], [p1 + Vector3(0, h, 0), Vector2(1, 0)],
 			[p0, Vector2(0, 1)], [p1 + Vector3(0, h, 0), Vector2(1, 0)], [p0 + Vector3(0, h, 0), Vector2(0, 0)]]

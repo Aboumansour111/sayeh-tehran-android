@@ -58,3 +58,8 @@ License: https://creativecommons.org/licenses/by/4.0/ (Azadi reduced to about 48
 assets/sky/muse_sky.jpg (sky panorama), assets/sky/muse_alborz.png (Alborz backdrop), assets/tex/muse_grass, muse_dirt, muse_flowers, muse_bark: from the owner's Muse pack v3 (files 10–16), used with the owner's permission.
 assets/tex/facade_0..3.jpg: cropped from the owner's Muse facade atlas (file 17).
 assets/props/chenar_front.png, chenar_side.png: cut out of the owner's Muse chenar sheet (file 15).
+
+## Owner's sound pack v1 and naturalised textures (2026-12-18)
+
+assets/sfx/*.wav: the owner's sound pack v1 (ambience, engine idle/rev, horn, doors, footsteps on asphalt and grass, tyre skid, mission success/fail, UI click), used with the owner's permission.
+assets/tex/muse_sidewalk_diff, muse_asphalt_diff, muse_grass_diff, muse_dirt_diff: replaced by the owner's naturalised textures (05a worn sidewalk, 05b worn asphalt, 12 natural grass, 13 natural dirt), 1024 px.

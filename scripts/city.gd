@@ -216,20 +216,24 @@ static func _buildings(root: Node3D) -> void:
 					cs.transform = Transform3D(basis, centre + Vector3(0, h * 0.5, 0))
 					body.add_child(cs)
 				along += w + rng.randf_range(2.0, 10.0)
+	var near_n := xforms.size()
 	# The rest of Tehran out to the horizon: blocks on a loose grid
 	for i in range(-60, 61):
 		for j in range(-70, 45):
 			var x := i * 55.0 + rng.randf_range(-12, 12)
 			var z := j * 55.0 + rng.randf_range(-12, 12)
-			var ex := x / (Geo.PARK_RX + 120.0)
-			var ez := z / (Geo.PARK_RZ + 120.0)
-			if ex * ex + ez * ez < 2.2:
+			# only skip the square itself and its front row (the old 2.2 left an empty desert ring)
+			var ex := x / (Geo.PARK_RX + 100.0)
+			var ez := z / (Geo.PARK_RZ + 100.0)
+			if ex * ex + ez * ez < 1.0:
 				continue
 			if (absf(z) < 60.0 and absf(x) < Geo.AVENUE_LEN + 260.0) or (absf(x) < 60.0 and absf(z) < Geo.AVENUE_LEN + 240.0):
 				continue
 			if absf(x) < Geo.AVENUE_LEN + 200.0 and absf(z) < Geo.AVENUE_LEN + 200.0 and (absf(z) < 110.0 or absf(x) < 110.0):
 				continue
 			var dist := sqrt(x * x + z * z)
+			if dist < 2000.0 and Geo.off_sightline(Vector3(x, 0, z)) < 40.0:
+				continue  # keep the spawn's view of Milad open
 			if rng.randf() < clampf((dist - 1500.0) / 4000.0, 0.0, 0.7):
 				continue
 			var w := rng.randf_range(20.0, 40.0)
@@ -241,26 +245,49 @@ static func _buildings(root: Node3D) -> void:
 				d = minf(d, 30.0)
 			var basis := Basis(Vector3.UP, rng.randf_range(-0.12, 0.12))
 			xforms.append(Transform3D(basis.scaled(Vector3(w, h, d)), Vector3(x, h * 0.5, z)))
+			if dist < 900.0:  # walls you can reach on foot or by car
+				var cs := CollisionShape3D.new()
+				var shape := BoxShape3D.new()
+				shape.size = Vector3(w, h, d)
+				cs.shape = shape
+				cs.transform = Transform3D(basis, Vector3(x, h * 0.5, z))
+				body.add_child(cs)
 			cols.append(FACADES[rng.randi() % FACADES.size()])
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	var bm := BoxMesh.new()
-	mm.mesh = bm
-	mm.instance_count = xforms.size()
-	for k in xforms.size():
-		mm.set_instance_transform(k, xforms[k])
-		mm.set_instance_color(k, cols[k])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "CityBlocks"
-	mmi.multimesh = mm
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/facade_atlas.gdshader")
 	for i in 4:
 		mat.set_shader_parameter("fac%d" % i, load("res://assets/tex/facade_%d.jpg" % i))
 	mat.set_shader_parameter("tex_roof", load("res://assets/tex/grey_plaster_diff.jpg"))
-	mmi.material_override = mat
-	root.add_child(mmi)
+	# Performance: the square's own blocks cast shadows; the thousands of far blocks are split into
+	# 1.1 km tiles (so off-screen tiles are culled) and cast none.
+	var groups := {"near": []}
+	for k in xforms.size():
+		if k < near_n:
+			groups["near"].append(k)
+		else:
+			var o := xforms[k].origin
+			var key := "%d_%d" % [floori(o.x / 1100.0), floori(o.z / 1100.0)]
+			if not groups.has(key):
+				groups[key] = []
+			groups[key].append(k)
+	var bm := BoxMesh.new()
+	for key in groups:
+		var idx: Array = groups[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = bm
+		mm.instance_count = idx.size()
+		for i in idx.size():
+			mm.set_instance_transform(i, xforms[idx[i]])
+			mm.set_instance_color(i, cols[idx[i]])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "CityBlocks_" + key
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		if key != "near":
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mmi)
 
 static func _tree_mesh() -> ArrayMesh:
 	# Chenar (Oriental plane) from the owner's Muse reference sheet: two crossed alpha cards
@@ -366,8 +393,13 @@ static func _trees(root: Node3D) -> void:
 	root.add_child(tmi)
 
 static func _lamps(root: Node3D) -> void:
-	# Poly Haven street_lamp_01 (CC0), one every ~10 degrees along the outer kerb
+	# Poly Haven street_lamp_01 (CC0), one every ~10 degrees along the outer kerb.
+	# Drawn as MultiMeshes (one per lamp mesh) instead of 80+ separate scenes: far fewer draw calls.
 	var scene: PackedScene = load("res://assets/models/street_lamp_01/street_lamp_01.gltf")
+	var proto := scene.instantiate() as Node3D
+	var parts: Array = []
+	_collect_meshes(proto, Transform3D.IDENTITY, parts)
+	var xs: Array[Transform3D] = []
 	var n := 44
 	for row in [-1.5, Geo.ROAD_W + Geo.WALK_W - 1.2]:
 		for k in n:
@@ -377,7 +409,26 @@ static func _lamps(root: Node3D) -> void:
 				continue
 			if row < 0.0 and (absf(p.x) < 5.0 or absf(p.z) < 5.0):
 				continue
-			var lamp := scene.instantiate() as Node3D
-			root.add_child(lamp)
 			var inward := -Vector3(p.x, 0, p.z).normalized()
-			lamp.global_transform = Transform3D(Basis.looking_at(inward, Vector3.UP).scaled(Vector3.ONE * 1.25), p + Vector3(0, 0.15, 0))
+			xs.append(Transform3D(Basis.looking_at(inward, Vector3.UP).scaled(Vector3.ONE * 1.25), p + Vector3(0, 0.15, 0)))
+	for part in parts:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = part[0]
+		mm.instance_count = xs.size()
+		for k in xs.size():
+			mm.set_instance_transform(k, xs[k] * (part[1] as Transform3D))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Lamps"
+		mmi.multimesh = mm
+		root.add_child(mmi)
+	proto.free()
+
+static func _collect_meshes(n: Node, xf: Transform3D, out: Array) -> void:
+	var here := xf
+	if n is Node3D:
+		here = xf * (n as Node3D).transform
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+		out.append([(n as MeshInstance3D).mesh, here])
+	for c in n.get_children():
+		_collect_meshes(c, here, out)

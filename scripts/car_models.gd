@@ -299,26 +299,39 @@ static func _is_wheel(n: Node) -> bool:
 	return low.contains("wheel") or low.begins_with("tire")
 
 ## Collects the model's wheels (a mesh or a group named Wheel*/Tire*), outermost match only.
+## A match that holds all four wheels (Pride's "_WheelMesh": its box is long, not round) is split
+## into its children, one wheel each; rolling it as one spun all four round the car's centre.
 static func _find_wheels(n: Node, out: Array) -> void:
 	for c in n.get_children():
 		if c is Node3D and _is_wheel(c):
-			var group := c as Node3D
-			var ms: Array = []
-			_meshes(group, ms)
-			var wb := AABB()
-			var first := true
-			for mi: MeshInstance3D in ms:
-				var box: AABB = (mi.get_aabb() if mi == group else _rel_xform(mi, group) * mi.get_aabb())
-				wb = box if first else wb.merge(box)
-				first = false
-			if first:
-				continue
-			# Axle = thinnest axis of the wheel's box, through its centre.
-			var axis := Vector3.RIGHT
-			if wb.size.y < wb.size.x and wb.size.y < wb.size.z:
-				axis = Vector3.UP
-			elif wb.size.z < wb.size.x and wb.size.z < wb.size.y:
-				axis = Vector3.BACK
-			out.append({"node": group, "base": group.transform, "axis": axis, "centre": wb.get_center()})
+			_add_wheel(c as Node3D, out, true)
 		else:
 			_find_wheels(c, out)
+
+static func _add_wheel(group: Node3D, out: Array, may_split: bool) -> void:
+	var ms: Array = []
+	_meshes(group, ms)
+	var wb := AABB()
+	var first := true
+	for mi: MeshInstance3D in ms:
+		var box: AABB = (mi.get_aabb() if mi == group else _rel_xform(mi, group) * mi.get_aabb())
+		wb = box if first else wb.merge(box)
+		first = false
+	if first:
+		return
+	var dims := [wb.size.x, wb.size.y, wb.size.z]
+	dims.sort()
+	if dims[2] > 1.6 * dims[1]:
+		# not one round wheel: several wheels in one node, or a strip of details
+		if may_split:
+			for c in group.get_children():
+				if c is Node3D:
+					_add_wheel(c as Node3D, out, false)
+		return
+	# Axle = thinnest axis of the wheel's box, through its centre.
+	var axis := Vector3.RIGHT
+	if wb.size.y < wb.size.x and wb.size.y < wb.size.z:
+		axis = Vector3.UP
+	elif wb.size.z < wb.size.x and wb.size.z < wb.size.y:
+		axis = Vector3.BACK
+	out.append({"node": group, "base": group.transform, "axis": axis, "centre": wb.get_center()})

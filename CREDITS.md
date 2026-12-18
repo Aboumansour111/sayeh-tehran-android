@@ -32,13 +32,13 @@ Font: Vazirmatn (SIL OFL 1.1).
 
 ## Cars (Sketchfab, CC Attribution 4.0)
 
-Reduced to about 17k–27k triangles with 512 px textures. Pars uses the 405 model and Dena uses the Samand model until free models of those cars are found.
+Reduced to about 17k–65k triangles with 512 px textures. Pars uses the 405 model and Dena uses the Samand model until free models of those cars are found.
 
 | Model | Author | Used for | Source |
 |---|---|---|---|
 | 1994 Peugeot 405 GLX (facelift version) | Mehrdad995GTa | Peugeot 405, Pars | https://sketchfab.com/3d-models/b9b69099434c45bdb3265417dd720752 |
 | Vehicle_Pride - Los Angeles Crimes | vj32621 | Pride | https://sketchfab.com/3d-models/aac345a64be7487a8879f13a8ab78aae |
-| samandef7-70qz | zapkolenko07 | Samand, taxi, Dena | https://sketchfab.com/3d-models/6d7f10bff399483b96467d5d3a829aa8 |
+| IKCO SAMAND X7 (FREE IRANIAN CAR) | Mpgs.studio3DModels (mpgs.studio) | Samand, taxi, Dena | https://sketchfab.com/3d-models/ikco-samand-x7-free-iranian-car-ab580f4bc3c9404d8634bed918d40831 |
 | IKCO Tara | Nieve5677 (niev) | Tara | https://sketchfab.com/3d-models/320e7042d6b44271a159bdb307588056 |
 
 License: https://creativecommons.org/licenses/by/4.0/

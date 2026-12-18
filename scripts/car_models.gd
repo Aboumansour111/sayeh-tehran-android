@@ -8,9 +8,9 @@ const MODELS := {
 	"pride": {"fa": "پراید", "len": 3.90, "wid": 1.60, "wheel_r": 0.27, "file": "pride", "front_pos_z": true, "paint": ["Pride_Body"]},
 	"405": {"fa": "پژو ۴۰۵", "len": 4.41, "wid": 1.70, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"]},
 	"pars": {"fa": "پژو پارس", "len": 4.48, "wid": 1.72, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"]},
-	"samand": {"fa": "سمند", "len": 4.50, "wid": 1.74, "wheel_r": 0.31, "file": "samand", "front_pos_z": true, "two_sided": true, "paint": ["Material.002", "Material.006"]},
+	"samand": {"fa": "سمند", "len": 4.50, "wid": 1.74, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"]},
 	"tara": {"fa": "تارا", "len": 4.45, "wid": 1.78, "wheel_r": 0.32, "file": "tara", "front_pos_z": true, "paint": ["paint1"]},
-	"dena": {"fa": "دنا", "len": 4.50, "wid": 1.76, "wheel_r": 0.31, "file": "samand", "front_pos_z": true, "two_sided": true, "paint": ["Material.002", "Material.006"]},
+	"dena": {"fa": "دنا", "len": 4.50, "wid": 1.76, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"]},
 }
 ## Helper meshes some models ship with that must not be drawn.
 const HIDDEN := ["Collision", "ShadowCaster"]
@@ -92,16 +92,6 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 			mi.visible = false
 			continue
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		var low := String(mi.name).to_lower()
-		if low.contains("wheel") or low.begins_with("tire_"):
-			# Spin each wheel about its own axle: the thinnest axis of its mesh box, through the box centre.
-			var wb := mi.get_aabb()
-			var axis := Vector3.RIGHT
-			if wb.size.y < wb.size.x and wb.size.y < wb.size.z:
-				axis = Vector3.UP
-			elif wb.size.z < wb.size.x and wb.size.z < wb.size.y:
-				axis = Vector3.BACK
-			spin.append({"node": mi, "base": mi.transform, "axis": axis, "centre": wb.get_center()})
 		var box := _rel_xform(mi, pivot) * mi.get_aabb()
 		if first:
 			aabb = box
@@ -122,6 +112,7 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 	var off := Basis(Vector3.UP, turn) * Vector3(-c.x, 0.0, -c.z) * k
 	pivot.position = Vector3(off.x, -aabb.position.y * k, off.z)
 	var height := aabb.size.y * k
+	_find_wheels(inst, spin)
 	root.set_meta("spin", spin)
 	if taxi:
 		var sign := MeshInstance3D.new()
@@ -152,3 +143,32 @@ static func roll_wheels(visual: Node3D, angle: float) -> void:
 		var b := Basis(w["axis"], angle)
 		var c: Vector3 = w["centre"]
 		(w["node"] as Node3D).transform = (w["base"] as Transform3D) * Transform3D(b, c - b * c)
+
+static func _is_wheel(n: Node) -> bool:
+	var low := String(n.name).to_lower()
+	return low.contains("wheel") or low.begins_with("tire")
+
+## Collects the model's wheels (a mesh or a group named Wheel*/Tire*), outermost match only.
+static func _find_wheels(n: Node, out: Array) -> void:
+	for c in n.get_children():
+		if c is Node3D and _is_wheel(c):
+			var group := c as Node3D
+			var ms: Array = []
+			_meshes(group, ms)
+			var wb := AABB()
+			var first := true
+			for mi: MeshInstance3D in ms:
+				var box: AABB = (mi.get_aabb() if mi == group else _rel_xform(mi, group) * mi.get_aabb())
+				wb = box if first else wb.merge(box)
+				first = false
+			if first:
+				continue
+			# Axle = thinnest axis of the wheel's box, through its centre.
+			var axis := Vector3.RIGHT
+			if wb.size.y < wb.size.x and wb.size.y < wb.size.z:
+				axis = Vector3.UP
+			elif wb.size.z < wb.size.x and wb.size.z < wb.size.y:
+				axis = Vector3.BACK
+			out.append({"node": group, "base": group.transform, "axis": axis, "centre": wb.get_center()})
+		else:
+			_find_wheels(c, out)

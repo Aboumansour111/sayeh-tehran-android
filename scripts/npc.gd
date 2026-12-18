@@ -2,7 +2,7 @@ class_name Npc
 extends Node3D
 ## A pedestrian walking around the square. The suspect is an Npc too.
 
-enum State { WALK, PANIC, FLEE, STUN, ARRESTED }
+enum State { WALK, PANIC, FLEE, STUN, ARRESTED, DOWN }
 
 var state := State.WALK
 var body: Person
@@ -20,8 +20,10 @@ var desc := ""           # what the player sees: e.g. red jacket, black cap
 static var focus := Vector3.ZERO
 ## The player's car (the only car that leaves the lanes): walkers never stand inside it.
 static var player_car: Car = null
+static var world: Node = null   # main: told when a walker is run over
 var _tick := 0
 var _acc := 0.0
+var _gasp_cd := 0.0
 var _pos := Vector3.ZERO
 var off := Vector3.ZERO   # sideways step out of a car's way, eases back to the path
 
@@ -63,6 +65,8 @@ func _out_of_car(p: Vector3) -> Vector3:
 	var hl := c.half_l + 0.35
 	if absf(l.x) >= hw or absf(l.z) >= hl:
 		return p
+	if absf(c.speed) > 4.0 and state != State.DOWN and state != State.ARRESTED:
+		knock_down(c)
 	if hw - absf(l.x) < hl - absf(l.z):
 		l.x = hw if l.x >= 0.0 else -hw
 	else:
@@ -96,7 +100,18 @@ func _process(delta: float) -> void:
 	if d2 > 85.0 * 85.0:
 		_move_only(delta)
 		return
+	_gasp_cd -= delta
+	if every == 1:
+		_dodge(delta)
+		if state == State.STUN or state == State.ARRESTED:
+			# standing still: a car can still drive into him (pushed out, or run over when fast)
+			var q := _out_of_car(_pos)
+			if q != _pos:
+				_pos = q
+				global_position = q
 	match state:
+		State.DOWN:
+			return
 		State.WALK:
 			ang += dir * walk_speed * delta / _perimeter_radius()
 			_place(delta)
@@ -126,8 +141,50 @@ func _process(delta: float) -> void:
 		State.ARRESTED:
 			body.animate(delta, 0.0)
 
+## A fast car heading at this walker (within 12 m, its path passing within 2.5 m): step out of
+## its way, gasp, run for a moment. A stunned, arrested or fallen walker cannot.
+func _dodge(delta: float) -> void:
+	var c := player_car
+	if c == null or absf(c.speed) < 6.0 or not (state == State.WALK or state == State.PANIC):
+		return
+	var v := -c.global_transform.basis.z * signf(c.speed)
+	var d := _pos - c.global_position
+	d.y = 0.0
+	var ahead := d.dot(v)
+	if ahead < 0.0 or ahead > 12.0:
+		return
+	var side := d - v * ahead
+	if side.length() > 2.5:
+		return
+	var away := side.normalized() if side.length() > 0.05 else Vector3(-v.z, 0, v.x)
+	if off.length() < 3.5:
+		off += away * 4.5 * delta
+	if state == State.WALK:
+		state = State.PANIC
+		timer = 2.0
+	if _gasp_cd <= 0.0:
+		_gasp_cd = 4.0
+		var p := AudioStreamPlayer3D.new()
+		p.stream = Sfx.v2("ped-gasp")
+		p.pitch_scale = randf_range(0.9, 1.12)
+		p.unit_size = 6.0
+		add_child(p)
+		p.finished.connect(p.queue_free)
+		p.play()
+
+## Hit by a car faster than 4 m/s: falls flat on the ground and stays down (no blood).
+func knock_down(c: Car) -> void:
+	state = State.DOWN
+	body.animate(0.0, 0.0)
+	body.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
+	body.position = Vector3(0, 0.18, 0.9)
+	if world:
+		world.on_run_over(self, c)
+
 ## Far away and hidden: keep walking (or fleeing) along the oval, no skeleton work.
 func _move_only(delta: float) -> void:
+	if state == State.DOWN:
+		return
 	match state:
 		State.WALK:
 			ang += dir * walk_speed * delta / _perimeter_radius()

@@ -297,6 +297,21 @@ func _make_marker() -> void:
 # ---------------------------------------------------------------- game loop
 
 var _prompt_t := 0.0
+var test_car: Car = null   # smoke test: a car driven without the player in it
+
+## Arash is police: running over a citizen (or the suspect) ends the mission.
+func on_run_over(n: Npc, c: Car) -> void:
+	if c != player.car and c != test_car:
+		return
+	if phase in [Phase.GOTO, Phase.FIND, Phase.CHASE]:
+		phase = Phase.FAILED
+		Sfx.play(self, "mission-fail", -3.0)
+		say(("مظنون" if n == suspect else "یک شهروند") + " را زیر گرفتی. مأمور پلیس هرگز مردم را زیر نمی‌گیرد. مأموریت ناموفق بود.", 99.0)
+		ui.objective.text = "برای شروع دوباره «از نو» را بزن."
+		ui.set_button_text("action", "از نو")
+		ui.set_button_visible("action", true)
+	else:
+		say("یک شهروند را زیر گرفتی!", 3.0)
 var _clock_s := -1
 
 func _process(delta: float) -> void:
@@ -304,7 +319,8 @@ func _process(delta: float) -> void:
 	if cam:
 		Car.focus = cam.global_position
 		Npc.focus = Car.focus
-	Npc.player_car = player.car
+	Npc.player_car = player.car if player.car else test_car
+	Npc.world = self
 	if phase == Phase.TITLE:
 		title_t += delta
 		var a := 2.35 + title_t * 0.06
@@ -384,7 +400,7 @@ func _update_prompts() -> void:
 		var fwd := -cam.global_transform.basis.z
 		var best_score := 1e9
 		for n in npcs:
-			if n.state == Npc.State.ARRESTED:
+			if n.state == Npc.State.ARRESTED or n.state == Npc.State.DOWN:
 				continue
 			var to := n.global_position + Vector3(0, 1.0, 0) - cam.global_position
 			var d := n.global_position.distance_to(player.global_position)
@@ -1098,6 +1114,43 @@ func _crash_test() -> String:
 		return "crash test: traffic car did not rejoin its lane"
 	return ""
 
+## v8 stage 3: a walker dodges a fast car coming at him; a stunned one is run over, falls and the
+## mission fails.
+func _pedestrian_test() -> String:
+	var c := cars[3]
+	c.repair()
+	test_car = c
+	var n: Npc = null
+	for k in npcs:
+		if k != suspect and k.state == Npc.State.WALK and absf(k.grow - (Geo.ROAD_W + Geo.WALK_W * 0.5)) < 3.0:
+			n = k
+			break
+	var results := []
+	for pass_i in 2:
+		if pass_i == 1:
+			n.stun(30.0)
+		player.global_position = n.global_position + Vector3(0, 0, 0.1)
+		await _wait(3)
+		var np := n.global_position
+		var t := Geo.ring_tangent(n.ang, n.grow) * n.dir
+		c.global_transform = Transform3D(Basis.looking_at(t, Vector3.UP), np - t * 16.0)
+		c.speed = 12.0
+		var min_gap := 99.0
+		for i in 120:
+			c.drive(0.3, 0.0, 1.0 / 60.0)
+			await get_tree().physics_frame
+			var l := c.global_transform.affine_inverse() * n.global_position
+			min_gap = minf(min_gap, maxf(absf(l.x) - c.half_w, absf(l.z) - c.half_l))
+		results.append([n.state, min_gap])
+		print("PEDESTRIAN pass %d: state %s, closest gap to the car box %.2f m, phase %s" % [pass_i, Npc.State.keys()[n.state], min_gap, Phase.keys()[phase]])
+	test_car = null
+	c.speed = 0.0
+	if results[0][0] == Npc.State.DOWN or results[0][1] < 0.0:
+		return "walker did not dodge the car"
+	if results[1][0] != Npc.State.DOWN:
+		return "stunned walker was not run over"
+	return ""
+
 func _smoke() -> void:
 	await _wait(5)
 	_start()
@@ -1121,6 +1174,13 @@ func _smoke() -> void:
 	_on_button("action")
 	if phase != Phase.DONE:
 		push_error("SMOKE FAIL: arrest")
+		get_tree().quit(1)
+		return
+	# run the pedestrian test while the mission is still on, so a run-over must fail it
+	phase = Phase.GOTO
+	var ped_err: String = await _pedestrian_test()
+	if ped_err != "" or phase != Phase.FAILED:
+		push_error("SMOKE FAIL: " + (ped_err if ped_err != "" else "run-over did not fail the mission"))
 		get_tree().quit(1)
 		return
 	player.global_position = cars[0].global_position + Vector3(2, 0, 0)

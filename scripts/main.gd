@@ -34,7 +34,7 @@ func _ready() -> void:
 	milad.position = MILAD_POS
 	milad.scale = Vector3.ONE * 2.0  # exaggerated so it reads on a phone screen
 	add_child(milad)
-	add_child(Landmarks.alborz())
+	add_child(Landmarks.alborz_backdrop())
 	ui = TouchUI.new()
 	add_child(ui)
 	ui.button.connect(_on_button)
@@ -66,19 +66,15 @@ func _environment() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	# Golden hour over Tehran: deep blue overhead fading to peach and pink at the horizon.
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.20, 0.36, 0.66)
-	sm.sky_horizon_color = Color(0.98, 0.70, 0.62)
-	sm.sky_curve = 0.12
-	sm.sky_energy_multiplier = 1.0
-	sm.ground_horizon_color = Color(0.90, 0.66, 0.56)
-	sm.ground_bottom_color = Color(0.35, 0.30, 0.30)
-	sm.sun_angle_max = 8.0
-	sm.sun_curve = 0.08
+	# Owner's Muse golden-hour panorama; its sun sits east in the image, so turn it to the west.
+	var sm := PanoramaSkyMaterial.new()
+	sm.panorama = load("res://assets/sky/muse_sky.jpg")
+	sm.energy_multiplier = 1.0
 	sky.sky_material = sm
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
+	env.sky_rotation = Vector3(0, PI, 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.9
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -102,7 +98,7 @@ func _environment() -> void:
 	add_child(we)
 	# Low late-afternoon sun from the south-west: long soft shadows, golden light on the travertine.
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-17, -128, 0)
+	sun.rotation_degrees = Vector3(-10, -90, 0)  # from the west, about 10 degrees up
 	sun.light_energy = 1.7
 	sun.light_color = Color(1.0, 0.80, 0.58)
 	sun.shadow_enabled = true
@@ -112,7 +108,7 @@ func _environment() -> void:
 	add_child(sun)
 	# Cool sky fill from the opposite side so shaded facades keep their detail.
 	var fill := DirectionalLight3D.new()
-	fill.rotation_degrees = Vector3(-35, 52, 0)
+	fill.rotation_degrees = Vector3(-35, 90, 0)
 	fill.light_energy = 0.38
 	fill.light_color = Color(0.62, 0.72, 1.0)
 	fill.shadow_enabled = false

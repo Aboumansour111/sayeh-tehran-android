@@ -283,3 +283,24 @@ static func milad_tower() -> Node3D:
 	var root := _fit_model("res://assets/models/milad_tower.glb", 435.0, 0.0, false)
 	root.name = "MiladTower"
 	return root
+
+## Owner's Muse Alborz painting (alpha already cut) as one wide backdrop card north of the map.
+static func alborz_backdrop() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Alborz"
+	var q := QuadMesh.new()
+	q.size = Vector2(4800.0, 1200.0)
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/sky/muse_alborz.png")
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.4
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(0.97, 0.93, 0.90)
+	m.disable_receive_shadows = true
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(0, 560.0, -2600.0)
+	root.add_child(mi)
+	return root

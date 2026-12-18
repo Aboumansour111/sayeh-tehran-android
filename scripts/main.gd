@@ -154,7 +154,7 @@ func _environment() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# Light addendum: ACES with balanced exposure so the white travertine and facades do not burn out.
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 0.95   # 1.05 left ACES ~12% brighter than Filmic and paled the sidewalks and white cars
 	env.tonemap_white = 6.0
 	# Light warm haze that thickens toward the Alborz and glows around the sun
 	env.fog_enabled = true

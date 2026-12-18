@@ -7,16 +7,16 @@
     {
       "type": "VEC3",
       "componentType": 5126,
-      "count": 2686,
+      "count": 40631,
       "max": [
-        0.5289138555526733,
-        1.798900842666626,
+        0.529682993888855,
+        1.7993402481079102,
         0.17441844940185547
       ],
       "min": [
         -0.5259478092193604,
         0.00010950730938930064,
-        -0.17342990636825562
+        -0.1745285987854004
       ],
       "bufferView": 0,
       "byteOffset": 0
@@ -24,28 +24,28 @@
     {
       "type": "VEC3",
       "componentType": 5126,
-      "count": 2686,
+      "count": 40631,
       "bufferView": 0,
       "byteOffset": 12
     },
     {
       "type": "VEC2",
       "componentType": 5126,
-      "count": 2686,
+      "count": 40631,
       "bufferView": 0,
       "byteOffset": 24
     },
     {
       "type": "VEC4",
       "componentType": 5121,
-      "count": 2686,
+      "count": 40631,
       "bufferView": 0,
       "byteOffset": 32
     },
     {
       "type": "VEC4",
       "componentType": 5121,
-      "count": 2686,
+      "count": 40631,
       "normalized": true,
       "bufferView": 0,
       "byteOffset": 36
@@ -53,7 +53,7 @@
     {
       "type": "SCALAR",
       "componentType": 5123,
-      "count": 17184,
+      "count": 107781,
       "bufferView": 1,
       "byteOffset": 0
     },
@@ -477,24 +477,24 @@
     {
       "buffer": 0,
       "byteOffset": 0,
-      "byteLength": 107440,
+      "byteLength": 1625240,
       "byteStride": 40,
       "target": 34962
     },
     {
       "buffer": 0,
-      "byteOffset": 107440,
-      "byteLength": 34368,
+      "byteOffset": 1625240,
+      "byteLength": 215564,
       "target": 34963
     },
     {
       "buffer": 0,
-      "byteOffset": 141808,
+      "byteOffset": 1840804,
       "byteLength": 1536
     },
     {
       "buffer": 0,
-      "byteOffset": 143344,
+      "byteOffset": 1842340,
       "byteLength": 10200
     }
   ],
@@ -540,7 +540,7 @@
   "buffers": [
     {
       "uri": "npc_business.bin",
-      "byteLength": 153544
+      "byteLength": 1852540
     }
   ],
   "materials": [

@@ -7,14 +7,14 @@
     {
       "type": "VEC3",
       "componentType": 5126,
-      "count": 3714,
+      "count": 9817,
       "max": [
         0.4921114444732666,
         1.697198510169983,
         0.2790796160697937
       ],
       "min": [
-        -0.4933564364910126,
+        -0.4917999505996704,
         -0.0000018949785953736864,
         -0.27939021587371826
       ],
@@ -24,28 +24,28 @@
     {
       "type": "VEC3",
       "componentType": 5126,
-      "count": 3714,
+      "count": 9817,
       "bufferView": 0,
       "byteOffset": 12
     },
     {
       "type": "VEC2",
       "componentType": 5126,
-      "count": 3714,
+      "count": 9817,
       "bufferView": 0,
       "byteOffset": 24
     },
     {
       "type": "VEC4",
       "componentType": 5121,
-      "count": 3714,
+      "count": 9817,
       "bufferView": 0,
       "byteOffset": 32
     },
     {
       "type": "VEC4",
       "componentType": 5121,
-      "count": 3714,
+      "count": 9817,
       "normalized": true,
       "bufferView": 0,
       "byteOffset": 36
@@ -53,7 +53,7 @@
     {
       "type": "SCALAR",
       "componentType": 5123,
-      "count": 22347,
+      "count": 32454,
       "bufferView": 1,
       "byteOffset": 0
     },
@@ -515,24 +515,24 @@
     {
       "buffer": 0,
       "byteOffset": 0,
-      "byteLength": 148560,
+      "byteLength": 392680,
       "byteStride": 40,
       "target": 34962
     },
     {
       "buffer": 0,
-      "byteOffset": 148560,
-      "byteLength": 44696,
+      "byteOffset": 392680,
+      "byteLength": 64908,
       "target": 34963
     },
     {
       "buffer": 0,
-      "byteOffset": 193256,
+      "byteOffset": 457588,
       "byteLength": 1536
     },
     {
       "buffer": 0,
-      "byteOffset": 194792,
+      "byteOffset": 459124,
       "byteLength": 9848
     }
   ],
@@ -578,7 +578,7 @@
   "buffers": [
     {
       "uri": "npc_teen.bin",
-      "byteLength": 204640
+      "byteLength": 468972
     }
   ],
   "materials": [

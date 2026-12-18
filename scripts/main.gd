@@ -138,12 +138,13 @@ func _spawn_cars() -> void:
 
 func _look(rng2: RandomNumberGenerator) -> Dictionary:
 	# everyday Tehran passers-by; the red hoodie is kept for the suspect and his look-alike
-	var pick := rng2.randi() % 5
+	# the businessman and the elder are heavier meshes, so they are rarer
+	var pick := rng2.randi() % 8
 	match pick:
 		0: return {"model": "npc_business"}
 		1: return {"model": "npc_elder"}
-		2: return {"model": "npc_worker"}
-		3: return {"model": "npc_teen", "skin": "grey", "cap": rng2.randf() < 0.3}
+		2, 3: return {"model": "npc_worker"}
+		4: return {"model": "npc_teen", "skin": "grey", "cap": rng2.randf() < 0.3}
 		_: return {"model": "npc_teen"}
 
 func _spawn_people() -> void:

@@ -7,16 +7,16 @@
     {
       "type": "VEC3",
       "componentType": 5126,
-      "count": 2438,
+      "count": 28973,
       "max": [
-        0.5994630455970764,
+        0.6003175377845764,
         1.7489315271377563,
-        0.1851693093776703
+        0.18548977375030518
       ],
       "min": [
         -0.5986084342002869,
-        0.00010611079051159322,
-        -0.18848030269145966
+        -7.072818561937311e-7,
+        -0.18826666474342346
       ],
       "bufferView": 0,
       "byteOffset": 0
@@ -24,28 +24,28 @@
     {
       "type": "VEC3",
       "componentType": 5126,
-      "count": 2438,
+      "count": 28973,
       "bufferView": 0,
       "byteOffset": 12
     },
     {
       "type": "VEC2",
       "componentType": 5126,
-      "count": 2438,
+      "count": 28973,
       "bufferView": 0,
       "byteOffset": 24
     },
     {
       "type": "VEC4",
       "componentType": 5121,
-      "count": 2438,
+      "count": 28973,
       "bufferView": 0,
       "byteOffset": 32
     },
     {
       "type": "VEC4",
       "componentType": 5121,
-      "count": 2438,
+      "count": 28973,
       "normalized": true,
       "bufferView": 0,
       "byteOffset": 36
@@ -53,7 +53,7 @@
     {
       "type": "SCALAR",
       "componentType": 5123,
-      "count": 16662,
+      "count": 89361,
       "bufferView": 1,
       "byteOffset": 0
     },
@@ -477,24 +477,24 @@
     {
       "buffer": 0,
       "byteOffset": 0,
-      "byteLength": 97520,
+      "byteLength": 1158920,
       "byteStride": 40,
       "target": 34962
     },
     {
       "buffer": 0,
-      "byteOffset": 97520,
-      "byteLength": 33324,
+      "byteOffset": 1158920,
+      "byteLength": 178724,
       "target": 34963
     },
     {
       "buffer": 0,
-      "byteOffset": 130844,
+      "byteOffset": 1337644,
       "byteLength": 1536
     },
     {
       "buffer": 0,
-      "byteOffset": 132380,
+      "byteOffset": 1339180,
       "byteLength": 10200
     }
   ],
@@ -540,7 +540,7 @@
   "buffers": [
     {
       "uri": "npc_elder.bin",
-      "byteLength": 142580
+      "byteLength": 1349380
     }
   ],
   "materials": [

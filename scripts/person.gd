@@ -167,6 +167,8 @@ func _add_cap() -> void:
 			sk_scale *= (n as Node3D).scale.x
 		n = n.get_parent()
 	var inv := 1.0 / maxf(sk_scale, 0.0001)
+	# the skinned mesh is in metres while the skeleton is in the Armature's units
+	top *= inv
 	# cap origin sits at its band; drop it a little so it hugs the skull
 	var want := Transform3D(Basis().scaled(Vector3.ONE * inv * 1.08), Vector3(hr.origin.x, top - 0.085 * inv, hr.origin.z + 0.005 * inv))
 	cap.transform = hr.affine_inverse() * want

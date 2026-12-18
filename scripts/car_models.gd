@@ -129,6 +129,16 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 		_borrow_wheels(root, m, spin)
 	root.set_meta("spin", spin)
 	_merge_body(root, pivot, spin)
+	# Performance (owner's phone: 650 draw calls near the parked row): each wheel is several
+	# meshes and surfaces, drawn again in the shadow pass. Wheels cast no shadow (the body's
+	# shadow covers them) and are not drawn beyond 45 m, where they are a few pixels.
+	for w: Dictionary in spin:
+		var wm: Array = []
+		_meshes(w["node"], wm)
+		for mi: MeshInstance3D in wm:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 45.0
+			mi.visibility_range_end_margin = 5.0
 	if taxi:
 		var sign := MeshInstance3D.new()
 		var sb := BoxMesh.new()
@@ -136,6 +146,8 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 		sign.mesh = sb
 		sign.material_override = MeshKit.plain(Color(0.15, 0.55, 0.25), 0.5, 0.0, Color(0.05, 0.25, 0.1))
 		sign.position = Vector3(0, height + 0.08, 0.2)
+		sign.visibility_range_end = 60.0
+		sign.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(sign)
 		for s in [-1.0, 1.0]:
 			var lbl := Label3D.new()
@@ -147,6 +159,7 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 			lbl.outline_size = 0
 			lbl.position = Vector3(0, height + 0.08, 0.2 + s * 0.115)
 			lbl.rotation.y = 0.0 if s > 0 else PI
+			lbl.visibility_range_end = 35.0
 			root.add_child(lbl)
 	return root
 

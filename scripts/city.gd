@@ -346,6 +346,11 @@ static func _buildings(root: Node3D) -> void:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mmi)
 
+## Left and right edge (0..1 across the card) of the crown's opaque pixels in ten bands, top first.
+const CROWN_BANDS := [Vector2(0.17, 0.74), Vector2(0.064, 0.865), Vector2(0.01, 0.955), Vector2(0.0, 0.985),
+	Vector2(0.0, 1.0), Vector2(0.01, 0.981), Vector2(0.056, 0.942), Vector2(0.066, 0.895), Vector2(0.154, 0.725),
+	Vector2(0.377, 0.58)]
+
 static func _tree_mesh() -> ArrayMesh:
 	# Chenar (Oriental plane) from the owner's Muse reference sheet: two crossed alpha cards
 	# plus a third at 45 degrees so the crown reads from every side. 15 m tall, about 14 m wide.
@@ -359,12 +364,20 @@ static func _tree_mesh() -> ArrayMesh:
 		# which lit the two halves of a crossed card differently (visible seam).
 		var n := Vector3.UP
 		var p0 := -r; var p1 := r
-		var quad := [[p0, Vector2(0, 1)], [p1, Vector2(1, 1)], [p1 + Vector3(0, h, 0), Vector2(1, 0)],
-			[p0, Vector2(0, 1)], [p1 + Vector3(0, h, 0), Vector2(1, 0)], [p0 + Vector3(0, h, 0), Vector2(0, 0)]]
-		for v in quad:
-			st.set_normal(n)
-			st.set_uv(v[1])
-			st.add_vertex(v[0])
+		# Stage 2 (alpha overdraw): each card is ten horizontal strips cut to the crown's opaque width
+		# in that band (measured from chenar_front.png), 24% less transparent area to shade.
+		for b in CROWN_BANDS.size():
+			var lr: Vector2 = CROWN_BANDS[b]
+			var v0 := float(b) / CROWN_BANDS.size()
+			var v1 := float(b + 1) / CROWN_BANDS.size()
+			var a0 := p0.lerp(p1, lr.x); var a1 := p0.lerp(p1, lr.y)
+			var y0 := Vector3(0, h * (1.0 - v1), 0); var y1 := Vector3(0, h * (1.0 - v0), 0)
+			var quad := [[a0 + y0, Vector2(lr.x, v1)], [a1 + y0, Vector2(lr.y, v1)], [a1 + y1, Vector2(lr.y, v0)],
+				[a0 + y0, Vector2(lr.x, v1)], [a1 + y1, Vector2(lr.y, v0)], [a0 + y1, Vector2(lr.x, v0)]]
+			for v in quad:
+				st.set_normal(n)
+				st.set_uv(v[1])
+				st.add_vertex(v[0])
 	var mesh := st.commit()
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/foliage_card.gdshader")

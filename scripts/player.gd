@@ -94,6 +94,11 @@ func _physics_process(delta: float) -> void:
 		velocity.z = horiz.z
 		velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
 		move_and_slide()
+		# Azadi plaza podium (0.8 m, |x|<34, |z|<44 around the tower): walk on its top, not through it
+		# (phone test: the player sank to the waist there). Tower base sits at the origin.
+		if absf(global_position.x) < 34.0 and absf(global_position.z) < 44.0 and global_position.y < 0.8:
+			global_position.y = 0.8
+			velocity.y = 0.0
 		aim_timer = maxf(0.0, aim_timer - delta)
 		if aim_timer > 0.0:
 			body.rotation.y = lerp_angle(body.rotation.y, yaw, clampf(delta * 18.0, 0.0, 1.0))

@@ -8,9 +8,9 @@ const MODELS := {
 	"pride": {"fa": "پراید", "len": 3.90, "wid": 1.60, "wheel_r": 0.27, "file": "pride", "front_pos_z": true, "paint": ["Pride_Body"]},
 	"405": {"fa": "پژو ۴۰۵", "len": 4.41, "wid": 1.70, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"]},
 	"pars": {"fa": "پژو پارس", "len": 4.48, "wid": 1.72, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"]},
-	"samand": {"fa": "سمند", "len": 4.50, "wid": 1.74, "wheel_r": 0.31, "file": "samand", "front_pos_z": true, "paint": ["Material.002", "Material.006"]},
+	"samand": {"fa": "سمند", "len": 4.50, "wid": 1.74, "wheel_r": 0.31, "file": "samand", "front_pos_z": true, "two_sided": true, "paint": ["Material.002", "Material.006"]},
 	"tara": {"fa": "تارا", "len": 4.45, "wid": 1.78, "wheel_r": 0.32, "file": "tara", "front_pos_z": true, "paint": ["paint1"]},
-	"dena": {"fa": "دنا", "len": 4.50, "wid": 1.76, "wheel_r": 0.31, "file": "samand", "front_pos_z": true, "paint": ["Material.002", "Material.006"]},
+	"dena": {"fa": "دنا", "len": 4.50, "wid": 1.76, "wheel_r": 0.31, "file": "samand", "front_pos_z": true, "two_sided": true, "paint": ["Material.002", "Material.006"]},
 }
 ## Helper meshes some models ship with that must not be drawn.
 const HIDDEN := ["Collision", "ShadowCaster"]
@@ -74,9 +74,15 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 				for h in HIDDEN:
 					if mat.resource_name.contains(h):
 						hide = true
+				if m.get("two_sided", false) and mat is BaseMaterial3D and mi.get_surface_override_material(s) == null:
+					var ds: BaseMaterial3D = mat.duplicate()
+					ds.cull_mode = BaseMaterial3D.CULL_DISABLED
+					mi.set_surface_override_material(s, ds)
 				for key in m["paint"]:
 					if mat.resource_name.contains(key) and mat is BaseMaterial3D:
 						var nm: BaseMaterial3D = mat.duplicate()
+						if m.get("two_sided", false):
+							nm.cull_mode = BaseMaterial3D.CULL_DISABLED
 						nm.albedo_color = body_col
 						nm.metallic = 0.35
 						nm.roughness = 0.28

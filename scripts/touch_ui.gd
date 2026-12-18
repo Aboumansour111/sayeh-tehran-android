@@ -21,6 +21,7 @@ var joy_draw: Control
 var objective: Label
 var message: Label
 var timer_lbl: Label
+var fps_lbl: Label
 var crosshair: Control
 var title_box: Control
 var credits_box: Control
@@ -60,6 +61,11 @@ func _ready() -> void:
 	timer_lbl = _label(font_r, 22, HORIZONTAL_ALIGNMENT_LEFT)
 	timer_lbl.position = Vector2(28, 22)
 	root.add_child(timer_lbl)
+	# Debug builds: FPS and draw calls for the owner's phone test (hidden in release).
+	fps_lbl = _label(font_r, 18, HORIZONTAL_ALIGNMENT_LEFT)
+	fps_lbl.position = Vector2(28, 52)
+	fps_lbl.visible = OS.is_debug_build()
+	root.add_child(fps_lbl)
 	_add_button("fire", "شلیک", Vector2(-150, -150), 120)
 	_add_button("action", "شناسایی", Vector2(-300, -110), 96)
 	_add_button("car", "سوار شو", Vector2(-150, -300), 96)
@@ -247,6 +253,9 @@ func show_title(v: bool) -> void:
 	crosshair.visible = not v
 
 func _process(_d: float) -> void:
+	if fps_lbl.visible:
+		fps_lbl.text = "FPS %d  draw %d" % [Engine.get_frames_per_second(),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
 	if title_box.visible:
 		var h := title_box.get_node("Hint") as Label
 		h.modulate.a = 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.004)

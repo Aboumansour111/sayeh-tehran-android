@@ -440,6 +440,29 @@ func _shots(dir: String) -> void:
 	player.pitch = 0.02
 	await _wait(40)
 	await _save(dir, "02_start")
+	# Phase A shots: facing west (sun), Alborz from the north side, avenue with chenars
+	player.yaw = PI * 0.5
+	player.pitch = 0.06
+	await _wait(20)
+	await _save(dir, "12_west")
+	title_cam.current = true
+	ui.root.visible = false
+	title_cam.fov = 65
+	title_cam.global_position = Geo.ring_point(PI * 0.5, Geo.ROAD_W + Geo.WALK_W + 4.0) + Vector3(0, 1.7, 0)
+	title_cam.look_at(title_cam.global_position + Vector3(0, 0.05, -1), Vector3.UP)
+	await _wait(20)
+	await _save(dir, "13_alborz_north")
+	var wdir := Vector3(-1, 0, 0)
+	var wst := Geo.ring_point(PI, Geo.ROAD_W + 40.0)
+	title_cam.global_position = wst + Vector3(0, 1.7, Geo.AVENUE_W * 0.5 + 3.0)
+	title_cam.look_at(title_cam.global_position + wdir * 10.0 + Vector3(0, 0.6, -1.5), Vector3.UP)
+	await _wait(20)
+	await _save(dir, "14_chenar_street")
+	player.cam.current = true
+	title_cam.current = false
+	ui.root.visible = true
+	player.yaw = _yaw_to(START_POS, MILAD_POS)
+	player.pitch = 0.02
 	# Wide view from the south edge, looking north: tower, Milad, Alborz
 	title_cam.current = true
 	ui.root.visible = false

@@ -293,7 +293,15 @@ func _make_marker() -> void:
 
 # ---------------------------------------------------------------- game loop
 
+var _prompt_t := 0.0
+var _clock_s := -1
+
 func _process(delta: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		Car.focus = cam.global_position
+		Npc.focus = Car.focus
+	Npc.player_car = player.car
 	if phase == Phase.TITLE:
 		title_t += delta
 		var a := 2.35 + title_t * 0.06
@@ -302,12 +310,19 @@ func _process(delta: float) -> void:
 		return
 	if phase in [Phase.GOTO, Phase.FIND, Phase.CHASE]:
 		mission_time += delta
-	ui.timer_lbl.text = _clock(mission_time + penalty)
+	var secs := int(mission_time + penalty)
+	if secs != _clock_s:
+		_clock_s = secs
+		ui.timer_lbl.text = _clock(mission_time + penalty)
 	if msg_timer > 0.0:
 		msg_timer -= delta
 		if msg_timer <= 0.0:
 			ui.message.text = ""
-	_update_prompts()
+	# buttons and prompts 10 times a second, not every frame (phone: CPU bound)
+	_prompt_t -= delta
+	if _prompt_t <= 0.0:
+		_prompt_t = 0.1
+		_update_prompts()
 	match phase:
 		Phase.GOTO:
 			if player.global_position.distance_to(marker.global_position) < 7.0:
@@ -353,13 +368,7 @@ func _update_prompts() -> void:
 		ui.set_button_text("car", "پیاده شو")
 		ui.set_button_visible("car", true)
 	else:
-		# parked cars and traffic alike (traffic stops for the player, GTA style)
-		var best := 5.0
-		for c in cars + traffic:
-			var d := Vector2(c.global_position.x - player.global_position.x, c.global_position.z - player.global_position.z).length()
-			if d < best:
-				best = d
-				near_car = c
+		near_car = _nearest_car()
 		ui.set_button_visible("car", near_car != null)
 		if near_car:
 			ui.set_button_text("car", "سوار\n" + near_car.model_fa)
@@ -395,6 +404,20 @@ func _update_prompts() -> void:
 	else:
 		ui.set_button_visible("action", false)
 
+## Parked cars and traffic alike within 5 m (traffic stops for the player, GTA style).
+func _nearest_car() -> Car:
+	var best := 25.0
+	var found: Car = null
+	var pp := player.global_position
+	for list in [cars, traffic]:
+		for c: Car in list:
+			var gp := c.global_position
+			var d2 := (gp.x - pp.x) * (gp.x - pp.x) + (gp.z - pp.z) * (gp.z - pp.z)
+			if d2 < best:
+				best = d2
+				found = c
+	return found
+
 func _on_button(id: String) -> void:
 	if id != "fire" and id != "horn":
 		Sfx.play(self, "ui-click", -10.0)
@@ -405,9 +428,12 @@ func _on_button(id: String) -> void:
 		"car":
 			if player.car:
 				player.leave()
-			elif near_car:
-				player.enter(near_car)
-				say("سوار " + near_car.model_fa + " شدی.", 2.0)
+			else:
+				near_car = _nearest_car()
+				if near_car:
+					player.enter(near_car)
+					say("سوار " + near_car.model_fa + " شدی.", 2.0)
+			_update_prompts()
 		"fire":
 			if player.car == null:
 				_fire()
@@ -503,20 +529,27 @@ func _fire() -> void:
 		say("هنوز مطمئن نیستی او مظنون است. اول شناسایی کن.", 2.5)
 
 ## Traffic asks whether something is right in front of it.
+## No allocation: this runs for every traffic car on every update (phone: CPU bound).
 func blocked_ahead(c: Car) -> bool:
 	var fwd := -c.global_transform.basis.z
 	var pos := c.global_position
-	var others: Array[Vector3] = [player.global_position]
+	if _ahead(pos, fwd, player.global_position):
+		return true
 	for t in traffic:
-		if t != c:
-			others.append(t.global_position)
-	for o in others:
-		var to := o - pos
-		to.y = 0.0
-		var d := to.length()
-		if d < 10.0 and d > 0.1 and fwd.dot(to / d) > 0.85:
+		# another lane cannot block, unless that car was knocked out of it
+		if t == c or (t.lane_grow != c.lane_grow and t.rejoin >= 1.0 and c.rejoin >= 1.0):
+			continue
+		if _ahead(pos, fwd, t.global_position):
 			return true
 	return false
+
+static func _ahead(pos: Vector3, fwd: Vector3, o: Vector3) -> bool:
+	var dx := o.x - pos.x
+	var dz := o.z - pos.z
+	var d2 := dx * dx + dz * dz
+	if d2 > 100.0 or d2 < 0.01:
+		return false
+	return fwd.x * dx + fwd.z * dz > 0.85 * sqrt(d2)
 
 # ---------------------------------------------------------------- testing hooks
 

@@ -466,6 +466,25 @@ static func _merge_body(root: Node3D, pivot: Node3D, spin: Array, model: String,
 	for mi: MeshInstance3D in done:
 		mi.get_parent().remove_child(mi)
 		mi.free()
+	# The glTF hierarchy left behind (Samand: ~140 empty nodes, Pride ~90) made every move of a car
+	# walk all of them (phone profile: CPU bound). Keep only the wheels and nodes that still draw.
+	var keep := {}
+	for w: Dictionary in spin:
+		keep[w["node"]] = true
+	_prune(pivot, keep)
+
+## Frees every branch under `n` that has no visible mesh and no wheel; returns whether `n` stays.
+static func _prune(n: Node, keep: Dictionary) -> bool:
+	if keep.has(n):
+		return true
+	var need := n is VisualInstance3D and (n as Node3D).visible
+	for c in n.get_children():
+		if _prune(c, keep):
+			need = true
+		else:
+			n.remove_child(c)
+			c.free()
+	return need
 
 static var _wheel_src: Node3D
 

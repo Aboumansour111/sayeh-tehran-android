@@ -185,8 +185,30 @@ func leave() -> void:
 	c.speed = 0.0
 	if c.crashed.is_connected(_on_crash):
 		c.crashed.disconnect(_on_crash)
-	var side := c.global_transform.basis.x * -1.6
-	global_position = c.global_position + side
+	global_position = _exit_spot(c)
 	body.visible = true
 	col.disabled = false
 	arm.clear_excluded_objects()
+
+## A free spot beside the car to step out to: driver's side, then passenger side, behind, in front.
+## (Stepping out blindly 1.6 m to the left could put Arash inside the next car, head through its roof.)
+func _exit_spot(c: Car) -> Vector3:
+	var b := c.global_transform.basis
+	var tries := [-b.x * (c.half_w + 0.7), b.x * (c.half_w + 0.7), b.z * (c.half_l + 0.8), -b.z * (c.half_l + 0.8)]
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var sh := CapsuleShape3D.new()
+	sh.radius = 0.32
+	sh.height = 1.7
+	q.shape = sh
+	q.collision_mask = 1 | 2
+	q.exclude = [c.get_rid(), get_rid()]
+	for o: Vector3 in tries:
+		var p := c.global_position + o
+		p.y = 0.0
+		q.transform = Transform3D(Basis.IDENTITY, p + Vector3(0, 0.95, 0))
+		if space.intersect_shape(q, 1).is_empty():
+			return p
+	var f: Vector3 = c.global_position + tries[0]
+	f.y = 0.0
+	return f

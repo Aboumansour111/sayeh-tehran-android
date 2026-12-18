@@ -110,7 +110,10 @@ func set_drive_mode(v: bool) -> void:
 	buttons["fire"].visible = not v
 
 func is_held(id: String) -> bool:
-	return held.values().has(id)
+	for k in held:
+		if held[k] == id:
+			return true
+	return false
 
 func _add_button(id: String, text: String, from_bottom_right: Vector2, size: float, left := false, height := 0.0) -> void:
 	var p := Panel.new()

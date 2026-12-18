@@ -16,6 +16,15 @@ var flee_from: Node3D
 var is_suspect := false
 var desc := ""           # what the player sees: e.g. red jacket, black cap
 
+## Camera position, set by main once per frame. Walkers far from it update less often.
+static var focus := Vector3.ZERO
+## The player's car (the only car that leaves the lanes): walkers never stand inside it.
+static var player_car: Car = null
+var _tick := 0
+var _acc := 0.0
+var _pos := Vector3.ZERO
+var off := Vector3.ZERO   # sideways step out of a car's way, eases back to the path
+
 func setup(look: Dictionary, p_grow: float, p_ang: float, p_dir: float, rng: RandomNumberGenerator) -> void:
 	body = Person.new()
 	add_child(body)
@@ -24,22 +33,69 @@ func setup(look: Dictionary, p_grow: float, p_ang: float, p_dir: float, rng: Ran
 	ang = p_ang
 	dir = p_dir
 	walk_speed = rng.randf_range(1.1, 1.6)
+	_tick = rng.randi() % 10
 	_place(0.0)
 
+## Puts the walker on its oval at `ang` (plus `off`), facing along it, with one transform write.
 func _place(delta: float) -> void:
 	var p := Geo.ring_point(ang, grow)
 	var t := Geo.ring_tangent(ang, grow) * dir
-	global_position = p
-	if t.length_squared() > 0.0:
-		look_at(p + t, Vector3.UP)
+	if off != Vector3.ZERO:
+		off = off.move_toward(Vector3.ZERO, delta * 0.6)
+	p += off
+	p = _out_of_car(p)
+	_pos = p
+	global_transform = Transform3D(Basis.looking_at(t, Vector3.UP) if t.length_squared() > 0.0 else Basis.IDENTITY, p)
+
+## If `p` is inside the player's car (plus 0.35 m), returns the nearest point just outside it and
+## keeps that as a sideways offset. A walker inside a car showed its head through the roof.
+func _out_of_car(p: Vector3) -> Vector3:
+	var c := player_car
+	if c == null:
+		return p
+	var dx := p.x - c.global_position.x
+	var dz := p.z - c.global_position.z
+	if dx * dx + dz * dz > 16.0:
+		return p
+	var xf := c.global_transform
+	var l := xf.affine_inverse() * p
+	var hw := c.half_w + 0.35
+	var hl := c.half_l + 0.35
+	if absf(l.x) >= hw or absf(l.z) >= hl:
+		return p
+	if hw - absf(l.x) < hl - absf(l.z):
+		l.x = hw if l.x >= 0.0 else -hw
+	else:
+		l.z = hl if l.z >= 0.0 else -hl
+	var q := xf * l
+	q.y = 0.0
+	off += q - p
+	return q
 
 func _perimeter_radius() -> float:
 	return (Geo.PARK_RX + grow + Geo.PARK_RZ + grow) * 0.5
 
 func _process(delta: float) -> void:
-	var cam := get_viewport().get_camera_3d()
-	if cam:
-		body.lod_far = cam.global_position.distance_squared_to(global_position) > 45.0 * 45.0
+	# Tiered update by distance to the camera (phone profile: CPU bound). Near walkers every frame,
+	# then every 2nd/4th frame, and beyond their 80 m visibility range every 10th frame without
+	# animation. Skipped time is added up so they keep their pace.
+	_acc += delta
+	_tick += 1
+	var d2 := _pos.distance_squared_to(focus)
+	var every := 1
+	if d2 > 85.0 * 85.0:
+		every = 10
+	elif d2 > 55.0 * 55.0:
+		every = 4
+	elif d2 > 25.0 * 25.0:
+		every = 2
+	if _tick % every != 0:
+		return
+	delta = _acc
+	_acc = 0.0
+	if d2 > 85.0 * 85.0:
+		_move_only(delta)
+		return
 	match state:
 		State.WALK:
 			ang += dir * walk_speed * delta / _perimeter_radius()
@@ -69,6 +125,24 @@ func _process(delta: float) -> void:
 				state = State.FLEE
 		State.ARRESTED:
 			body.animate(delta, 0.0)
+
+## Far away and hidden: keep walking (or fleeing) along the oval, no skeleton work.
+func _move_only(delta: float) -> void:
+	match state:
+		State.WALK:
+			ang += dir * walk_speed * delta / _perimeter_radius()
+		State.PANIC:
+			ang += dir * 4.0 * delta / _perimeter_radius()
+			timer -= delta
+			if timer <= 0.0:
+				state = State.WALK
+		State.FLEE:
+			ang += dir * flee_speed * delta / _perimeter_radius()
+		State.STUN:
+			timer -= delta
+			if timer <= 0.0:
+				state = State.FLEE
+	_place(delta)
 
 func panic(seconds: float) -> void:
 	if state == State.WALK:

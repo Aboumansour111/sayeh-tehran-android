@@ -211,12 +211,6 @@ func animate(delta: float, amount: float, aiming := false) -> void:
 		_play("walk", clampf(amount, 0.5, 1.35))
 	else:
 		_play("run", clampf(amount / 2.0, 0.8, 1.3))
-	# far away people update their skeleton less often
-	if lod_far:
-		_skip += 1
-		if _skip % 3 != 0:
-			return
-		delta *= 3.0
 	player.advance(delta)
 	aim_w = move_toward(aim_w, 1.0 if aiming else 0.0, delta * 6.0)
 	if aim_w > 0.0 and _arm_bone >= 0:

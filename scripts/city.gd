@@ -282,15 +282,9 @@ static func _tree_mesh() -> ArrayMesh:
 			st.set_uv(v[1])
 			st.add_vertex(v[0])
 	var mesh := st.commit()
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = load("res://assets/props/chenar_front.png")
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	m.alpha_scissor_threshold = 0.5
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# crossed cards shadowed each other, so one half of every crown went dark
-	m.disable_receive_shadows = true
-	m.roughness = 0.9
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/foliage_card.gdshader")
+	m.set_shader_parameter("albedo_tex", load("res://assets/props/chenar_front.png"))
 	mesh.surface_set_material(0, m)
 	return mesh
 

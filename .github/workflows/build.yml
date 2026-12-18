@@ -50,6 +50,13 @@ jobs:
           grep -q "SMOKE OK" smoke.log
           if grep -E "SCRIPT ERROR" smoke.log; then exit 1; fi
 
+      - name: CPU bench (headless; script and physics ms per frame, relative to the CI machine)
+        run: |
+          mkdir -p shots
+          timeout 240 $GODOT --headless --path . -- --bench 2>&1 | tee bench.log || true
+          grep "^BENCH" bench.log > shots/profile.txt || true
+          if grep -E "SCRIPT ERROR" bench.log; then exit 1; fi
+
       - name: Screenshots
         run: |
           sudo apt-get update -qq

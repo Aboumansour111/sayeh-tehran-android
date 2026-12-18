@@ -61,6 +61,14 @@ func _physics_process(delta: float) -> void:
 	if car:
 		var thr := -mv.y
 		var steer := mv.x
+		if bot:
+			# benchmark driver: hold the ring road lane at ~14 m/s
+			var gp := car.global_position
+			var ang := atan2(-gp.z / (Geo.PARK_RZ + 13.0), gp.x / (Geo.PARK_RX + 13.0))
+			var want := Geo.ring_tangent(ang + 0.08, 13.0)
+			var f := -car.global_transform.basis.z
+			steer = clampf(-atan2(f.cross(want).y, f.dot(want)) * 2.5, -1.0, 1.0)
+			thr = 1.0 if car.speed < 14.0 else 0.0
 		if ui:
 			thr += float(ui.is_held("gas")) - float(ui.is_held("brake"))
 			steer += float(ui.is_held("steer_r")) - float(ui.is_held("steer_l"))
@@ -131,6 +139,7 @@ func _physics_process(delta: float) -> void:
 		cam.v_offset = 0.0
 
 var shake := 0.0
+var bot := false   # benchmark auto-driver (main.bench)
 
 func _on_crash(strength: float) -> void:
 	shake = maxf(shake, clampf(strength / 14.0, 0.15, 0.8))

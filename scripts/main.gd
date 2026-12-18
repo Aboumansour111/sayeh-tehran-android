@@ -80,6 +80,9 @@ func _ready() -> void:
 			_shots(a.substr(7))
 		elif a == "--smoke":
 			_smoke()
+		elif a == "--bench":
+			await bench()
+			get_tree().quit(0)
 
 # ---------------------------------------------------------------- world setup
 
@@ -516,6 +519,48 @@ func blocked_ahead(c: Car) -> bool:
 	return false
 
 # ---------------------------------------------------------------- testing hooks
+
+## CPU benchmark (owner's phone shows the CPU is the bottleneck): average script (process) and
+## physics time per frame over `frames` frames in three views, at a fixed 60 FPS so every view
+## runs one physics step per frame. Headless in CI, so the numbers are CPU only and relative to
+## the CI machine, never the phone. Prints "BENCH <view> script=.. physics=.." lines.
+func _bench_view(label: String, frames: int) -> String:
+	await _wait(30)
+	var proc := 0.0
+	var phys := 0.0
+	for i in frames:
+		await get_tree().process_frame
+		proc += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	var line := "BENCH %s script=%.3f physics=%.3f ms (CPU, relative; CI machine, not the phone) active=%d pairs=%d" % [
+		label, proc / frames, phys / frames, Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS),
+		Performance.get_monitor(Performance.PHYSICS_3D_COLLISION_PAIRS)]
+	print(line)
+	return line
+
+func bench() -> String:
+	var old_fps := Engine.max_fps
+	Engine.max_fps = 60
+	if phase == Phase.TITLE:
+		_start()
+	var out: Array[String] = []
+	# 1) on foot at the square (spawn view)
+	player.global_position = START_POS
+	out.append(await _bench_view("foot_square", 300))
+	# 2) driving round the square in traffic (the phone's worst view: 27 FPS)
+	player.global_position = cars[3].global_position + Vector3(2, 0, 0)
+	player.enter(cars[3])
+	player.bot = true
+	var a0 := deg_to_rad(-60.0)
+	cars[3].global_transform = Transform3D(Basis.looking_at(Geo.ring_tangent(a0, 13.0), Vector3.UP), Geo.ring_point(a0, 13.0))
+	out.append(await _bench_view("drive_square", 300))
+	player.bot = false
+	player.leave()
+	# 3) on foot in the park
+	player.global_position = Geo.ring_point(deg_to_rad(225.0), -24.0)
+	out.append(await _bench_view("foot_park", 300))
+	Engine.max_fps = old_fps
+	return "\n".join(out)
 
 func _wait(frames: int) -> void:
 	for i in frames:

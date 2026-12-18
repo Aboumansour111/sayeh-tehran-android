@@ -68,12 +68,13 @@ func _physics_process(delta: float) -> void:
 			var car_yaw := car.global_rotation.y
 			yaw = lerp_angle(yaw, car_yaw, clampf(delta * 1.5, 0.0, 1.0))
 		if cam_inside:
-			# driver's eye (left-hand drive), looking out of the windscreen; drag looks around
+			# hood camera, looking down the road; drag looks around
 			look_off = clampf(look_off - look.x * 0.0055, -2.2, 2.2)
 			if look == Vector2.ZERO:
 				look_off = lerpf(look_off, 0.0, clampf(delta * 1.2, 0.0, 1.0))
 			yaw = car.global_rotation.y + look_off
-			rig.global_position = car.global_transform * EYE
+			var L: float = CarModels.MODELS[car.model]["len"]
+			rig.global_position = car.global_transform * Vector3(0.0, EYE_Y, -L * 0.27)
 			arm.spring_length = 0.0
 		else:
 			rig.global_position = car.global_position + Vector3(0, 1.8, 0)
@@ -99,8 +100,9 @@ func _physics_process(delta: float) -> void:
 		arm.spring_length = lerpf(arm.spring_length, 4.2, clampf(delta * 3.0, 0.0, 1.0))
 	rig.rotation = Vector3(pitch, yaw, 0)
 
-## In-car camera, like San Andreas: chase view or the driver's seat.
-const EYE := Vector3(-0.36, 1.12, 0.1)
+## In-car camera, like San Andreas' close view: chase view or a hood camera just above the bonnet.
+## (A driver's-seat eye was tried; the models' tinted glass is opaque in the Compatibility renderer.)
+const EYE_Y := 1.18
 var cam_inside := false
 var look_off := 0.0
 

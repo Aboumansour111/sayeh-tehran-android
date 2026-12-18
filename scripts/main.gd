@@ -137,17 +137,14 @@ func _spawn_cars() -> void:
 			traffic.append(c)
 
 func _look(rng2: RandomNumberGenerator) -> Dictionary:
-	var skins := [Color(0.86, 0.70, 0.58), Color(0.78, 0.60, 0.47), Color(0.70, 0.52, 0.40), Color(0.90, 0.76, 0.64)]
-	var tops := [Color(0.15, 0.15, 0.17), Color(0.30, 0.32, 0.36), Color(0.45, 0.38, 0.30), Color(0.20, 0.27, 0.40), Color(0.55, 0.55, 0.52), Color(0.32, 0.36, 0.28), Color(0.60, 0.50, 0.42)]
-	var look := {
-		"skin": skins[rng2.randi() % skins.size()],
-		"top": tops[rng2.randi() % tops.size()],
-		"pants": [Color(0.12, 0.14, 0.20), Color(0.20, 0.20, 0.22), Color(0.35, 0.33, 0.30)][rng2.randi() % 3],
-	}
-	if rng2.randf() < 0.45:
-		look["scarf"] = [Color(0.08, 0.08, 0.09), Color(0.35, 0.20, 0.25), Color(0.55, 0.48, 0.40), Color(0.20, 0.25, 0.35)][rng2.randi() % 4]
-		look["coat"] = true
-	return look
+	# everyday Tehran passers-by; the red hoodie is kept for the suspect and his look-alike
+	var pick := rng2.randi() % 5
+	match pick:
+		0: return {"model": "npc_business"}
+		1: return {"model": "npc_elder"}
+		2: return {"model": "npc_worker"}
+		3: return {"model": "npc_teen", "skin": "grey", "cap": rng2.randf() < 0.3}
+		_: return {"model": "npc_teen"}
 
 func _spawn_people() -> void:
 	var walk_grow := Geo.ROAD_W + Geo.WALK_W * 0.5
@@ -159,18 +156,16 @@ func _spawn_people() -> void:
 			g = -38.0 + rng.randf_range(-1.0, 1.0)
 		n.setup(_look(rng), g, rng.randf() * TAU, -1.0 if rng.randf() < 0.5 else 1.0, rng)
 		npcs.append(n)
-	# The suspect (red jacket, black cap) and two look-alikes, all near the north side
+	# The suspect (red hoodie, black cap) and two look-alikes, all near the north side
 	var specs := [
-		{"top": Color(0.72, 0.10, 0.10), "cap": Color(0.06, 0.06, 0.07), "suspect": true, "ang": 75.0},
-		{"top": Color(0.72, 0.10, 0.10), "cap": null, "suspect": false, "ang": 95.0},
-		{"top": Color(0.18, 0.20, 0.24), "cap": Color(0.06, 0.06, 0.07), "suspect": false, "ang": 58.0},
+		{"skin": "red", "cap": true, "suspect": true, "ang": 75.0},
+		{"skin": "red", "cap": false, "suspect": false, "ang": 95.0},
+		{"skin": "grey", "cap": true, "suspect": false, "ang": 58.0},
 	]
 	for s in specs:
 		var n := Npc.new()
 		add_child(n)
-		var look := {"skin": Color(0.80, 0.63, 0.50), "top": s["top"], "pants": Color(0.14, 0.16, 0.22)}
-		if s["cap"] != null:
-			look["cap"] = s["cap"]
+		var look := {"model": "npc_teen", "skin": s["skin"], "cap": s["cap"]}
 		n.setup(look, walk_grow + rng.randf_range(-1.5, 1.5), deg_to_rad(s["ang"]), 1.0, rng)
 		n.is_suspect = s["suspect"]
 		npcs.append(n)
@@ -224,8 +219,8 @@ func _process(delta: float) -> void:
 			if player.global_position.distance_to(marker.global_position) < 7.0:
 				phase = Phase.FIND
 				marker.visible = false
-				ui.objective.text = "مظنون را پیدا کن: کاپشن قرمز، کلاه مشکی. نزدیکش شو و «شناسایی» را بزن."
-				say("خبرچین: همین اطراف است. اشتباه نگیری؛ کاپشن قرمز و کلاه مشکی.", 5.0)
+				ui.objective.text = "مظنون را پیدا کن: سویشرت قرمز، کلاه کپ مشکی. نزدیکش شو و «شناسایی» را بزن."
+				say("خبرچین: همین اطراف است. اشتباه نگیری؛ سویشرت قرمز و کلاه کپ مشکی.", 5.0)
 		Phase.CHASE:
 			if suspect.global_position.distance_to(player.global_position) > 140.0:
 				phase = Phase.FAILED
@@ -465,12 +460,35 @@ func _shots(dir: String) -> void:
 	player.global_position = Geo.ring_point(deg_to_rad(80.0), Geo.ROAD_W + Geo.WALK_W * 0.5 + 3.0)
 	phase = Phase.FIND
 	marker.visible = false
-	ui.objective.text = "مظنون را پیدا کن: کاپشن قرمز، کلاه مشکی. نزدیکش شو و «شناسایی» را بزن."
+	ui.objective.text = "مظنون را پیدا کن: سویشرت قرمز، کلاه کپ مشکی. نزدیکش شو و «شناسایی» را بزن."
 	var to := suspect.global_position - player.global_position
 	player.yaw = atan2(-to.x, -to.z)
 	player.pitch = -0.15
 	await _wait(30)
 	await _save(dir, "07_find")
+	# People close-ups: Arash, then the suspect and his look-alikes
+	title_cam.current = true
+	ui.root.visible = false
+	title_cam.fov = 40
+	var pp := player.global_position
+	var side := Vector3(pp.x, 0, pp.z).normalized()
+	title_cam.global_position = pp + side * 3.2 + Vector3(0, 1.4, 0)
+	title_cam.look_at(pp + Vector3(0, 1.0, 0), Vector3.UP)
+	player.aim()
+	await _wait(12)
+	await _save(dir, "08_arash")
+	var sp := suspect.global_position
+	var so := Vector3(sp.x, 0, sp.z).normalized()
+	suspect.stun(30.0)
+	title_cam.global_position = sp + so * 2.6 + Vector3(0, 1.5, 0)
+	title_cam.look_at(sp + Vector3(0, 1.2, 0), Vector3.UP)
+	await _wait(6)
+	await _save(dir, "09_suspect")
+	title_cam.fov = 60
+	title_cam.global_position = sp + so * 10.0 + Vector3(0, 2.2, 0)
+	title_cam.look_at(sp + Vector3(0, 1.0, 0), Vector3.UP)
+	await _wait(6)
+	await _save(dir, "10_crowd")
 	get_tree().quit()
 
 func _smoke() -> void:
@@ -510,5 +528,12 @@ func _smoke() -> void:
 		await get_tree().physics_frame
 	var sp := cars[0].speed
 	_on_button("car")
+	var people_ok := player.body.ok
+	for n in npcs:
+		people_ok = people_ok and n.body.ok
+	if not people_ok or suspect.body.cap == null:
+		push_error("SMOKE FAIL: rigged people did not load")
+		get_tree().quit(1)
+		return
 	print("SMOKE OK: cars=%d traffic=%d npcs=%d speed=%.1f" % [cars.size(), traffic.size(), npcs.size(), sp])
 	get_tree().quit(0)

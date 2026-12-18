@@ -1,6 +1,6 @@
 # Credits
 
-All third-party assets are CC0 (public domain) from [Poly Haven](https://polyhaven.com). No attribution is required; listed for reference.
+All third-party assets are CC0 (public domain), from [Poly Haven](https://polyhaven.com) and [Grab3D](https://grab3d.com). No attribution is required; listed for reference.
 
 | Asset | Used for | Source |
 |---|---|---|
@@ -14,5 +14,18 @@ All third-party assets are CC0 (public domain) from [Poly Haven](https://polyhav
 | sandstone_blocks_08 | Azadi Tower (travertine look) | https://polyhaven.com/a/sandstone_blocks_08 |
 | aerial_rocks_02 | Alborz slopes, distant ground | https://polyhaven.com/a/aerial_rocks_02 |
 | street_lamp_01 (glTF) | Street lamps | https://polyhaven.com/a/street_lamp_01 |
+
+### People and props (Grab3D, CC0 1.0, https://grab3d.com/license/)
+
+Rigged versions with walk and run clips; reduced to 5.5k-15k triangles and 512/1024 px textures for mobile. The idle clip is derived in code from the walk clip. Red and grey hoodie textures are recolors of the teen model.
+
+| Asset | Used for | Source |
+|---|---|---|
+| Man in T-Shirt and Jeans (rigged) | Arash (player) | https://grab3d.com/models/characters/man-in-t-shirt/ |
+| Businessman (rigged) | Pedestrians | https://grab3d.com/models/characters/businessman/ |
+| Elderly Man (rigged) | Pedestrians | https://grab3d.com/models/characters/elderly-man/ |
+| Hoodie Teen (rigged) | Pedestrians, suspect and look-alikes | https://grab3d.com/models/characters/hoodie-teen/ |
+| Construction Worker (rigged) | Pedestrians | https://grab3d.com/models/characters/construction-worker/ |
+| Baseball Cap | Suspect's cap (darkened) | https://grab3d.com/models/props/baseball-cap/ |
 
 Font: Vazirmatn (SIL OFL 1.1).

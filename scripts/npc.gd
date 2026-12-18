@@ -5,7 +5,7 @@ extends Node3D
 enum State { WALK, PANIC, FLEE, STUN, ARRESTED }
 
 var state := State.WALK
-var body: Humanoid
+var body: Person
 var grow := 0.0          # which oval it walks on
 var ang := 0.0
 var dir := 1.0
@@ -17,7 +17,7 @@ var is_suspect := false
 var desc := ""           # what the player sees: e.g. red jacket, black cap
 
 func setup(look: Dictionary, p_grow: float, p_ang: float, p_dir: float, rng: RandomNumberGenerator) -> void:
-	body = Humanoid.new()
+	body = Person.new()
 	add_child(body)
 	body.build(look)
 	grow = p_grow
@@ -37,6 +37,9 @@ func _perimeter_radius() -> float:
 	return (Geo.PARK_RX + grow + Geo.PARK_RZ + grow) * 0.5
 
 func _process(delta: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		body.lod_far = cam.global_position.distance_squared_to(global_position) > 45.0 * 45.0
 	match state:
 		State.WALK:
 			ang += dir * walk_speed * delta / _perimeter_radius()
@@ -82,5 +85,4 @@ func stun(seconds: float) -> void:
 
 func arrest() -> void:
 	state = State.ARRESTED
-	body.arms[0].rotation.x = 0.4
-	body.arms[1].rotation.x = 0.4
+	body.pose_arrested()

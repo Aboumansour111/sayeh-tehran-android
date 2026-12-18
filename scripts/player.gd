@@ -2,7 +2,7 @@ class_name Player
 extends CharacterBody3D
 ## Arash, the undercover officer. Walks, runs, aims, and drives.
 
-var body: Humanoid
+var body: Person
 var ui: TouchUI
 var car: Car = null
 var yaw := 0.0
@@ -19,9 +19,9 @@ const GRAVITY := 20.0
 
 func setup(p_ui: TouchUI) -> void:
 	ui = p_ui
-	body = Humanoid.new()
+	body = Person.new()
 	add_child(body)
-	body.build({"top": Color(0.20, 0.22, 0.20), "pants": Color(0.14, 0.17, 0.26), "hair": Color(0.07, 0.05, 0.04), "skin": Color(0.80, 0.63, 0.50)})
+	body.build({"model": "arash"})
 	body.add_gun()
 	var cs := CollisionShape3D.new()
 	col = cs

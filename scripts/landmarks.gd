@@ -252,6 +252,27 @@ static func _fit_model(path: String, height: float, base_y: float, long_z: bool)
 	pivot.position = Vector3(off.x, base_y - aabb.position.y * k, off.z)
 	return holder
 
+## The model's baked stone reads grey-brown; swap its textured materials for the travertine tint shader.
+static func _whiten(model: Node3D) -> void:
+	var sh: Shader = load("res://shaders/travertine_tint.gdshader")
+	var ms: Array = []
+	_all_meshes(model, ms)
+	for mi: MeshInstance3D in ms:
+		if mi.mesh == null:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var src := mi.get_active_material(s) as StandardMaterial3D
+			if src == null or src.albedo_texture == null:
+				continue
+			var m := ShaderMaterial.new()
+			m.shader = sh
+			m.set_shader_parameter("albedo_tex", src.albedo_texture)
+			m.set_shader_parameter("base_color", src.albedo_color)
+			if src.normal_enabled and src.normal_texture != null:
+				m.set_shader_parameter("normal_tex", src.normal_texture)
+				m.set_shader_parameter("use_normal", true)
+			mi.set_surface_override_material(s, m)
+
 static func azadi_tower() -> Node3D:
 	var root := Node3D.new()
 	root.name = "AzadiTower"
@@ -266,6 +287,7 @@ static func azadi_tower() -> Node3D:
 	root.add_child(pod)
 	var tower := _fit_model("res://assets/models/azadi_tower.glb", 45.0, base, true)
 	tower.name = "TowerModel"
+	_whiten(tower)
 	root.add_child(tower)
 	var body := StaticBody3D.new()
 	for sx in [-1.0, 1.0]:

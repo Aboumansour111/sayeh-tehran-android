@@ -1415,8 +1415,8 @@ func _shots_map(dir: String) -> void:
 	player.global_position = bike.global_position
 	streamer.stream_now(bike.global_position)
 	player.enter(bike, true)
-	for i in 150:
-		bike.drive(0.8 if bike.speed < 9.0 else 0.0, -0.45, 1.0 / 60.0)
+	for i in 330:   # the starter turns first
+		bike.drive(0.8 if bike.speed < 9.0 else 0.0, -0.45 if i > 200 else 0.0, 1.0 / 60.0)
 		await get_tree().physics_frame
 	print("BIKE speed %.1f lean %.1f deg" % [bike.speed, rad_to_deg(bike.lean)])
 	await _wait(2)
@@ -1424,7 +1424,7 @@ func _shots_map(dir: String) -> void:
 	player.leave(true)
 	if not bicycles.is_empty():
 		var bc: Node3D = bicycles[0]
-		var at := bc.global_position + bc.global_transform.basis.x * 3.2 + Vector3(0, 0.1, 0)
+		var at := bc.global_position + bc.global_transform.basis.x * 2.6 - bc.global_transform.basis.z * 2.6 + Vector3(0, 0.1, 0)
 		player.global_position = at
 		player.yaw = _yaw_to(at, bc.global_position)
 		player.pitch = -0.25

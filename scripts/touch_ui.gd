@@ -346,12 +346,48 @@ func show_area(name: String) -> void:
 	area_lbl.text = name
 	_area_t = 4.0
 
+## v9.5 A: one mesh for all the backgrounds (fill and border of every visible button, vertex colours):
+## a StyleBox each cost one draw call per button (run 116: 8 in the car), the mesh costs one.
 func _draw_btn_bg() -> void:
 	var o := btn_bg.global_position
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 0
 	for id in btn_styles:
 		var p: Control = buttons[id]
 		if p.is_visible_in_tree():
-			btn_bg.draw_style_box(btn_styles[id], Rect2(p.global_position - o, p.size))
+			var sb: StyleBoxFlat = btn_styles[id]
+			_round_rect(st, Rect2(p.global_position - o, p.size), float(sb.corner_radius_top_left), float(sb.border_width_left), sb.bg_color, sb.border_color)
+			n += 1
+	if n == 0:
+		return
+	btn_bg.draw_mesh(st.commit(), null)
+
+## Rounded rectangle as triangles: a fan for the fill and a ring of quads for the border.
+static func _round_rect(st: SurfaceTool, r: Rect2, rad: float, bw: float, fill: Color, edge: Color) -> void:
+	rad = minf(rad, minf(r.size.x, r.size.y) * 0.5)
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	const SEG := 8
+	var cs := [r.position + Vector2(r.size.x - rad, rad), r.position + Vector2(r.size.x - rad, r.size.y - rad),
+		r.position + Vector2(rad, r.size.y - rad), r.position + Vector2(rad, rad)]
+	for k in 4:
+		for i in SEG + 1:
+			var a := -PI * 0.5 + (k + float(i) / SEG) * PI * 0.5
+			var d := Vector2(cos(a), sin(a))
+			outer.append(cs[k] + d * rad)
+			inner.append(cs[k] + d * maxf(rad - bw, 0.0))
+	var c := r.get_center()
+	var m := outer.size()
+	for i in m:
+		var j := (i + 1) % m
+		st.set_color(fill)
+		st.add_vertex(Vector3(c.x, c.y, 0))
+		st.add_vertex(Vector3(inner[i].x, inner[i].y, 0))
+		st.add_vertex(Vector3(inner[j].x, inner[j].y, 0))
+		st.set_color(edge)
+		for v in [inner[i], outer[i], outer[j], inner[i], outer[j], inner[j]]:
+			st.add_vertex(Vector3(v.x, v.y, 0))
 
 ## Redraws the shared backgrounds when a button shows, hides or moves.
 func _check_btn_bg() -> void:

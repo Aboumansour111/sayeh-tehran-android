@@ -54,8 +54,8 @@ var settings_box: Control
 const SETTINGS_PATH := "user://settings.cfg"
 
 func _ready() -> void:
-	font_b = msdf(load("res://fonts/Vazirmatn-Bold.ttf"))
-	font_r = msdf(load("res://fonts/Vazirmatn-Regular.ttf"))
+	font_b = load("res://fonts/Vazirmatn-Bold.ttf")
+	font_r = load("res://fonts/Vazirmatn-Regular.ttf")
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -133,17 +133,10 @@ func _ready() -> void:
 	_build_title()
 	_build_credits()
 
-## v9.5 A: HUD draw calls. A plain font keeps one glyph texture per size and another per outline size,
-## so every outlined label drew its outline and its fill from two textures and nothing batched
-## (about two draw calls per label). A multichannel SDF font draws every size and the outline from
-## one texture, so the labels batch. pixel_range covers the widest outline (size / 6, at most 7 px).
-static func msdf(f: FontFile) -> FontFile:
-	if f != null and not f.multichannel_signed_distance_field:
-		f.multichannel_signed_distance_field = true
-		f.msdf_pixel_range = 16
-		f.msdf_size = 48
-	return f
-
+## v9.5 A: HUD draw calls. MSDF fonts were tried (CI run 114) and made it worse (canvas 25 -> 157: the
+## Compatibility renderer drew MSDF glyphs with an outline one by one), so the plain fonts stay.
+## Button labels sit on their own dark disc and need no outline: without it every button label is one
+## glyph texture (Bold 22) and they batch into one draw.
 func _label(f: Font, size: int, align: HorizontalAlignment) -> Label:
 	var l := Label.new()
 	l.add_theme_font_override("font", f)
@@ -202,6 +195,7 @@ func _add_button(id: String, text: String, from_bottom_right: Vector2, size: flo
 	p.offset_bottom = from_bottom_right.y + hh * 0.5
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := _label(font_b, 22, HORIZONTAL_ALIGNMENT_CENTER)
+	l.add_theme_constant_override("outline_size", 0)   # v9.5 A: batches with the other button labels
 	l.set_anchors_preset(Control.PRESET_FULL_RECT)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.text = text

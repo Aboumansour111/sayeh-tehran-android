@@ -350,21 +350,25 @@ func show_area(name: String) -> void:
 ## a StyleBox each cost one draw call per button (run 116: 8 in the car), the mesh costs one.
 func _draw_btn_bg() -> void:
 	var o := btn_bg.global_position
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := 0
+	var verts := PackedVector2Array()
+	var cols := PackedColorArray()
 	for id in btn_styles:
 		var p: Control = buttons[id]
 		if p.is_visible_in_tree():
 			var sb: StyleBoxFlat = btn_styles[id]
-			_round_rect(st, Rect2(p.global_position - o, p.size), float(sb.corner_radius_top_left), float(sb.border_width_left), sb.bg_color, sb.border_color)
-			n += 1
-	if n == 0:
+			_round_rect(verts, cols, Rect2(p.global_position - o, p.size), float(sb.corner_radius_top_left), float(sb.border_width_left), sb.bg_color, sb.border_color)
+	if verts.is_empty():
 		return
-	btn_bg.draw_mesh(st.commit(), null)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_COLOR] = cols
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+	btn_bg.draw_mesh(mesh, null)
 
-## Rounded rectangle as triangles: a fan for the fill and a ring of quads for the border.
-static func _round_rect(st: SurfaceTool, r: Rect2, rad: float, bw: float, fill: Color, edge: Color) -> void:
+## Rounded rectangle as 2D triangles: a fan for the fill and a ring of quads for the border.
+static func _round_rect(verts: PackedVector2Array, cols: PackedColorArray, r: Rect2, rad: float, bw: float, fill: Color, edge: Color) -> void:
 	rad = minf(rad, minf(r.size.x, r.size.y) * 0.5)
 	var outer := PackedVector2Array()
 	var inner := PackedVector2Array()
@@ -381,13 +385,12 @@ static func _round_rect(st: SurfaceTool, r: Rect2, rad: float, bw: float, fill: 
 	var m := outer.size()
 	for i in m:
 		var j := (i + 1) % m
-		st.set_color(fill)
-		st.add_vertex(Vector3(c.x, c.y, 0))
-		st.add_vertex(Vector3(inner[i].x, inner[i].y, 0))
-		st.add_vertex(Vector3(inner[j].x, inner[j].y, 0))
-		st.set_color(edge)
+		for v in [c, inner[i], inner[j]]:
+			verts.append(v)
+			cols.append(fill)
 		for v in [inner[i], outer[i], outer[j], inner[i], outer[j], inner[j]]:
-			st.add_vertex(Vector3(v.x, v.y, 0))
+			verts.append(v)
+			cols.append(edge)
 
 ## Redraws the shared backgrounds when a button shows, hides or moves.
 func _check_btn_bg() -> void:

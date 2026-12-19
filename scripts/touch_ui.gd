@@ -108,6 +108,9 @@ func _ready() -> void:
 	_add_button("reset", "برگرداندن\nماشین", Vector2(230, -270), 96, true)
 	_add_button("settings", "تنظیمات", Vector2.ZERO, 84, true)
 	_add_button("radio", "رادیو", Vector2(-430, -250), 84)
+	# v9.4 on foot, GTA style: jump above the fire button's left, sprint held under the thumb
+	_add_button("jump", "پرش", Vector2(-300, -250), 92)
+	_add_button("sprint", "دویدن", Vector2(-450, -130), 92)
 	for id in DRIVE:
 		buttons[id].visible = false
 	set_button_visible("action", false)
@@ -144,6 +147,8 @@ func set_drive_mode(v: bool) -> void:
 	for id in DRIVE:
 		buttons[id].visible = v and not (steer_slider and id in ["steer_l", "steer_r"])
 	buttons["fire"].visible = not v
+	buttons["jump"].visible = not v
+	buttons["sprint"].visible = not v
 
 func is_held(id: String) -> bool:
 	for k in held:
@@ -422,6 +427,8 @@ func _input(event: InputEvent) -> void:
 			button.emit("action")
 		elif k == KEY_F:
 			button.emit("car")
+		elif k == KEY_C:
+			button.emit("jump")
 		elif k == KEY_M:
 			map.open_full(not map.full_open)
 

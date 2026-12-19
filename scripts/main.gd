@@ -654,6 +654,8 @@ func _on_button(id: String) -> void:
 		"fire":
 			if player.car == null:
 				_fire()
+		"jump":
+			player.jump()
 		"horn":
 			if player.car:
 				player.car.honk()
@@ -1717,6 +1719,7 @@ func _gate3_test() -> String:
 		return "streaming: %d tiles beyond the free distance stayed loaded" % left_near
 	var an := streamer.area_at(START_POS)
 	var rn := streamer.road_at(Vector3(missions.points["chase_start"].x, 0, missions.points["chase_start"].z))
+	print("FURNITURE trees and lamps on streamed streets: %d" % streamer.furniture_total)
 	print("AREA at the start: %s; street at the chase start: %s" % [an, rn])
 	if an != "میدان آزادی":
 		return "area name at the start is '%s'" % an

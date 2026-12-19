@@ -30,7 +30,8 @@ var _job: Dictionary = {}  # tile being built
 var _check_t := 0.0
 var built_total := 0       # tiles built so far (smoke test)
 var slowest_step_ms := 0.0 # slowest single build step (smoke test, frame-spike check)
-var slowest_stage := -1    # which stage that was (0 parse, 1 roads, 2 blocks, 3 shapes)
+var slowest_stage := -1
+var furniture_total := 0   # trees and lamps placed on streamed streets (v9.4)    # which stage that was (0 parse, 1 roads, 2 blocks, 3 shapes)
 var baked := {}            # file -> {"tex": ImageTexture, "rect": Rect2} (kept after the tile is freed)
 var _bake_q: Array = []
 var _bake_vp: SubViewport
@@ -142,6 +143,7 @@ func _step() -> void:
 				j["stage"] = 2
 		2:
 			_blocks(j["node"], j["data"]["bld"])
+			_furniture(j)
 			j["stage"] = 3
 		3:
 			if _shapes(j):
@@ -240,6 +242,113 @@ func _roads(j: Dictionary) -> bool:
 				road_names.append([String(r[3]), Vector2(pts[i * 2 - 2], pts[i * 2 - 1]), Vector2(pts[i * 2], pts[i * 2 + 1]), float(r[1]) * 0.5, j["file"]])
 	return true
 
+## v9.4 (owner: "the city did not really change"): plane trees and street lamps along both sides of
+## every primary and secondary street of the tile, a tree every 16 m and a lamp every 48 m, on the
+## sidewalk strip. Trees: full crowns to 60 m, one camera card to 220 m, trunks to 110 m, no shadows
+## past the square; lamps to 150 m. One MultiMesh per part per tile.
+static var _fx := {}
+const TREE_STEP := 16.0
+const LAMP_EVERY := 3
+func _furniture(j: Dictionary) -> void:
+	if _fx.is_empty():
+		_fx["near"] = City._tree_mesh()
+		_fx["far"] = City._impostor_mesh()
+		_fx["trunk"] = City._trunk_mesh()
+		var proto := (load("res://assets/models/street_lamp_01/street_lamp_01.gltf") as PackedScene).instantiate() as Node3D
+		var parts: Array = []
+		City._collect_meshes(proto, Transform3D.IDENTITY, parts)
+		_fx["lamp"] = parts
+		proto.free()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(j["file"])
+	var trees: Array[Transform3D] = []
+	var lamps: Array[Transform3D] = []
+	for r in j["data"]["roads"]:
+		var cls: int = int(r[0])
+		if cls < 2 or cls > 3:   # primary and secondary only (motorways have no sidewalk trees)
+			continue
+		var off: float = float(r[1]) * 0.5 + WALK_EXTRA * 0.5 - 1.2
+		var pts: Array = r[2]
+		var carry := TREE_STEP * 0.5
+		var count := 0
+		for i in range(1, pts.size() / 2):
+			var a := Vector3(pts[i * 2 - 2], 0, pts[i * 2 - 1])
+			var b := Vector3(pts[i * 2], 0, pts[i * 2 + 1])
+			var L := a.distance_to(b)
+			if L < 0.5:
+				continue
+			var d := (b - a) / L
+			var side := Vector3(-d.z, 0, d.x)
+			var k := carry
+			while k < L - 6.0:
+				var p := a + d * k
+				if k > 6.0:   # keep the corners clear
+					count += 1
+					for sgn in [-1.0, 1.0]:
+						var q: Vector3 = p + side * off * sgn
+						if count % LAMP_EVERY == 0:
+							lamps.append(Transform3D(Basis.looking_at(-side * sgn, Vector3.UP).scaled(Vector3.ONE * 1.25), q + Vector3(0, 0.15, 0)))
+						else:
+							var s := rng.randf_range(0.5, 0.8)
+							trees.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), q))
+				k += TREE_STEP
+			carry = k - L
+	var node: Node3D = j["node"]
+	# Visibility ranges are measured to each instance's box centre, so the street furniture is cut into
+	# 80 m cells (a whole 640 m tile would vanish while its trees stood right beside the camera).
+	for cell in _cells(trees):
+		var list: Array = cell
+		for part in [["near", 0.0, City.IMPOSTOR_FROM + 40.0], ["far", City.IMPOSTOR_FROM + 40.0, 260.0], ["trunk", 0.0, 150.0]]:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = _fx[part[0]]
+			mm.instance_count = list.size()
+			for i in list.size():
+				mm.set_instance_transform(i, list[i])
+			var mi := MultiMeshInstance3D.new()
+			mi.name = "Trees_" + part[0]
+			mi.multimesh = mm
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if part[1] > 0.0:
+				mi.visibility_range_begin = part[1]
+				mi.visibility_range_begin_margin = 6.0
+			mi.visibility_range_end = part[2]
+			mi.visibility_range_end_margin = 6.0
+			node.add_child(mi)
+	for cell in _cells(lamps):
+		var list: Array = cell
+		for part in _fx["lamp"]:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = part[0]
+			mm.instance_count = list.size()
+			for i in list.size():
+				mm.set_instance_transform(i, (list[i] as Transform3D) * (part[1] as Transform3D))
+			var mi := MultiMeshInstance3D.new()
+			mi.name = "Lamps"
+			mi.multimesh = mm
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 190.0
+			mi.visibility_range_end_margin = 6.0
+			node.add_child(mi)
+	# trunks and poles stop cars; added with the other shapes in stage 3
+	var extra: Array = j.get("extra_shapes", [])
+	for t in trees:
+		extra.append([t.origin, 0.3])
+	for t in lamps:
+		extra.append([t.origin, 0.2])
+	j["extra_shapes"] = extra
+	furniture_total += trees.size() + lamps.size()
+
+static func _cells(xs: Array[Transform3D]) -> Array:
+	var cells := {}
+	for t in xs:
+		var key := Vector2i(floori(t.origin.x / 80.0), floori(t.origin.z / 80.0))
+		if not cells.has(key):
+			cells[key] = []
+		(cells[key] as Array).append(t)
+	return cells.values()
+
 static func _strip(st: SurfaceTool, a: Vector3, b: Vector3, hw: float, y: float) -> void:
 	var d := b - a
 	if d.length_squared() < 0.0001:
@@ -308,7 +417,22 @@ func _shapes(j: Dictionary) -> bool:
 		cs.transform = Transform3D(Basis(Vector3.UP, b[k + 5]), Vector3(b[k], h * 0.5, b[k + 1]))
 		body.add_child(cs)
 	j["shape_i"] = i1
-	return i1 >= n
+	if i1 < n:
+		return false
+	# then the tree trunks and lamp poles, as many per frame
+	var ex: Array = j.get("extra_shapes", [])
+	var e0: int = j.get("extra_i", 0)
+	var e1 := mini(e0 + SHAPES_PER_STEP, ex.size())
+	for i in range(e0, e1):
+		var cs := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = ex[i][1]
+		cyl.height = 4.0
+		cs.shape = cyl
+		cs.position = (ex[i][0] as Vector3) + Vector3(0, 2.0, 0)
+		body.add_child(cs)
+	j["extra_i"] = e1
+	return e1 >= ex.size()
 
 # ---------------------------------------------------------------- edge of the world
 

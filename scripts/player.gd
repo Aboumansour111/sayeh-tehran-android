@@ -19,6 +19,15 @@ const RUN := 5.2
 const CLIP_WALK := 1.45
 const CLIP_RUN := 3.9
 const GRAVITY := 20.0
+const SPRINT := 7.6      # v9.4: held sprint button (GTA style), the run clip played faster
+const JUMP_V := 5.4      # take-off speed: about 0.7 m high, 0.55 s in the air
+var _jump_req := false
+var air_w := 0.0         # tuck pose in the air (knees up), made from the sit pose
+
+## v9.4 jump button: only on foot, on the ground and not getting in or out of a car.
+func jump() -> void:
+	if car == null and busy <= 0.0 and is_on_floor():
+		_jump_req = true
 
 func setup(p_ui: TouchUI) -> void:
 	ui = p_ui
@@ -100,12 +109,22 @@ func _physics_process(delta: float) -> void:
 		var amount := clampf(mv.length(), 0.0, 1.0)
 		# Walk speed follows the stick gently, run is a separate gait; the clip's play rate follows
 		# the real ground speed so the feet do not slide (phone test: movement looked jerky).
+		var sprinting := ui != null and ui.is_held("sprint") and amount > 0.12
 		var spd := WALK * clampf(amount / 0.6, 0.45, 1.0) if amount < 0.75 else RUN
+		if sprinting:
+			spd = SPRINT
 		var horiz := wish.normalized() * spd if amount > 0.12 else Vector3.ZERO
 		velocity.x = horiz.x
 		velocity.z = horiz.z
-		velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
+		if is_on_floor():
+			velocity.y = JUMP_V if _jump_req else 0.0
+		else:
+			velocity.y -= GRAVITY * delta
+		_jump_req = false
 		move_and_slide()
+		# knees come up in the air and drop on landing
+		air_w = move_toward(air_w, 0.0 if is_on_floor() else 0.55, delta * (8.0 if is_on_floor() else 5.0))
+		body.sit_w = air_w
 		# Azadi plaza podium (0.8 m, |x|<34, |z|<44 around the tower): walk on its top, not through it
 		# (phone test: the player sank to the waist there). Tower base sits at the origin.
 		if absf(global_position.x) < 34.0 and absf(global_position.z) < 44.0 and global_position.y < 0.8:
@@ -119,7 +138,7 @@ func _physics_process(delta: float) -> void:
 		var v := horiz.length()
 		var anim := 0.0
 		if v > 0.1:
-			anim = clampf(v / CLIP_WALK, 0.5, 1.35) if amount < 0.75 else 2.0 * clampf(v / CLIP_RUN, 0.8, 1.3)
+			anim = clampf(v / CLIP_WALK, 0.5, 1.35) if amount < 0.75 and not sprinting else 2.0 * clampf(v / CLIP_RUN, 0.8, 1.6)
 		body.animate(delta, anim, aim_timer > 0.0)
 		# Footsteps (v8, owner's pack v2): quiet, one per stride (longer strides when running), asphalt
 		# or grass under the feet, a random variant and a slight pitch jitter. One pooled player.

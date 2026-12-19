@@ -85,6 +85,7 @@ func _ready() -> void:
 	player.global_position = START_POS
 	player.yaw = _yaw_to(START_POS, MILAD_POS)
 	_spawn_cars()
+	_spawn_street_traffic()
 	_spawn_people()
 	_make_marker()
 	_make_garage()
@@ -305,6 +306,91 @@ func _spawn_cars() -> void:
 			traffic.append(c)
 			_set_range(c, 160.0)
 
+# ---- v9.4 street traffic: STREET_CARS cars on the real streets round the player. A car more than
+# 450 m away is moved to a street point 180-380 m from him with a fresh route; at a route's end the
+# car gets the next one from where it is.
+const STREET_CARS := 14
+const STREET_LANE := 999.0
+var street_cars: Array[Car] = []
+var _street_ids := PackedInt64Array()
+var _street_t := 0.0
+var _srng := RandomNumberGenerator.new()
+
+func _spawn_street_traffic() -> void:
+	_srng.seed = 9413
+	var models := CarModels.model_names()
+	for k in STREET_CARS:
+		var c := Car.new()
+		add_child(c)
+		var mdl: String = models[_srng.randi() % models.size()]
+		var taxi := _srng.randf() < 0.3 and mdl != "tara"
+		c.setup(mdl, CarModels.TAXI_YELLOW if taxi else CarModels.PAINTS[_srng.randi() % CarModels.PAINTS.size()], taxi)
+		c.mode = Car.Mode.TRAFFIC
+		c.world = self
+		c.damaged.connect(_on_damaged.bind(c))
+		c.lane_grow = STREET_LANE
+		c.cruise = _srng.randf_range(9.0, 14.0)
+		c.speed = c.cruise
+		c.global_position = Vector3(0, -50, 0)   # parked under the world until placed
+		traffic.append(c)
+		street_cars.append(c)
+		_set_range(c, 160.0)
+
+func _street_points() -> PackedInt64Array:
+	if _street_ids.is_empty() and ui.map.astar:
+		_street_ids = ui.map.astar.get_point_ids()
+	return _street_ids
+
+## A graph point between lo and hi metres from p (ten tries), or -1.
+func _street_point_near(p: Vector3, lo: float, hi: float) -> int:
+	var ids := _street_points()
+	if ids.is_empty():
+		return -1
+	for t in 24:
+		var id := ids[_srng.randi() % ids.size()]
+		var q: Vector3 = ui.map.astar.get_point_position(id)
+		var d := Vector2(q.x - p.x, q.z - p.z).length()
+		if d > lo and d < hi:
+			return id
+	return -1
+
+func _give_route(c: Car, from_id: int) -> bool:
+	var to := _street_point_near(ui.map.astar.get_point_position(from_id), 250.0, 700.0)
+	if to < 0:
+		return false
+	var route: PackedVector3Array = ui.map.astar.get_point_path(from_id, to)
+	if route.size() < 2:
+		return false
+	c.path = route
+	c.path_i = 0
+	c.path_s = 0.0
+	return true
+
+## Car: called at the end of a route.
+func next_route(c: Car) -> void:
+	var from := ui.map.astar.get_closest_point(c.global_position)
+	if not _give_route(c, from):
+		c.path = PackedVector3Array()
+
+func _update_street_traffic(delta: float) -> void:
+	_street_t -= delta
+	if _street_t > 0.0 or street_cars.is_empty() or ui.map.astar == null:
+		return
+	_street_t = 0.5
+	var pp := player.global_position
+	var moved := 0
+	for c in street_cars:
+		if c.mode != Car.Mode.TRAFFIC or c.knock != Vector3.ZERO:
+			continue
+		var far := Vector2(c.global_position.x - pp.x, c.global_position.z - pp.z).length() > 450.0
+		if (far or c.path.size() < 2) and moved < 2:   # two a tick: no hitch
+			var id := _street_point_near(pp, 180.0, 380.0)
+			if id >= 0 and _give_route(c, id):
+				c.global_position = c.path[0]
+				c.speed = c.cruise
+				c.rejoin = 1.0
+				moved += 1
+
 func _look(rng2: RandomNumberGenerator) -> Dictionary:
 	# everyday Tehran passers-by; the red hoodie is kept for the suspect and his look-alike
 	# the businessman and the elder are heavier meshes, so they are rarer
@@ -447,6 +533,7 @@ var _clock_s := -1
 
 func _process(delta: float) -> void:
 	_dynamic_scale(delta)
+	_update_street_traffic(delta)
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		Car.focus = cam.global_position
@@ -1720,6 +1807,20 @@ func _gate3_test() -> String:
 	var an := streamer.area_at(START_POS)
 	var rn := streamer.road_at(Vector3(missions.points["chase_start"].x, 0, missions.points["chase_start"].z))
 	print("FURNITURE trees and lamps on streamed streets: %d" % streamer.furniture_total)
+	for i in 4:
+		_street_t = 0.0
+		_update_street_traffic(0.1)
+	var placed := 0
+	for c in street_cars:
+		if c.path.size() >= 2:
+			placed += 1
+	var c0: Car = street_cars[0]
+	var p0 := c0.global_position
+	for i in 60:
+		c0._traffic(1.0 / 30.0)
+	print("STREET traffic: %d of %d cars on routes; first moved %.1f m in 2 s" % [placed, street_cars.size(), p0.distance_to(c0.global_position)])
+	if placed < 4:
+		return "street traffic: only %d cars on routes" % placed
 	print("AREA at the start: %s; street at the chase start: %s" % [an, rn])
 	if an != "میدان آزادی":
 		return "area name at the start is '%s'" % an

@@ -19,6 +19,11 @@ var roll := 0.0
 var lane_grow := 8.0
 var lane_angle := 0.0
 var cruise := 11.0
+# v9.4 street traffic: a car on the real streets follows a route of graph points (right-hand lane)
+var path := PackedVector3Array()
+var path_i := 0
+var path_s := 0.0
+const LANE_OFF := 2.6
 var world: Node  # main, for obstacle queries
 
 const MAX_SPEED := 24.0
@@ -712,6 +717,42 @@ func _physics_process(delta: float) -> void:
 	_traffic(_acc, d2 < WHEEL_M * WHEEL_M)
 	_acc = 0.0
 
+## Street traffic (v9.4): along the route, kept LANE_OFF to the right of its centre line, turning
+## smoothly at corners; at the end the world hands out the next route (or recycles the car).
+func _follow_path(delta: float, wheels: bool) -> void:
+	path_s += speed * delta
+	while path_i < path.size() - 1:
+		var L := path[path_i].distance_to(path[path_i + 1])
+		if path_s < L:
+			break
+		path_s -= L
+		path_i += 1
+	if path_i >= path.size() - 1:
+		if world and world.has_method("next_route"):
+			world.next_route(self)
+		if path.size() < 2:
+			return
+		path_i = mini(path_i, path.size() - 2)
+	var a := path[path_i]
+	var b := path[path_i + 1]
+	var d := b - a
+	d.y = 0.0
+	if d.length() < 0.01:
+		return
+	d = d.normalized()
+	var p := a.lerp(b, clampf(path_s / maxf(a.distance_to(b), 0.01), 0.0, 1.0)) + Vector3(-d.z, 0, d.x) * LANE_OFF
+	p.y = 0.0
+	var goal := Basis.looking_at(d, Vector3.UP)
+	var k := clampf(delta * (2.0 + rejoin * 4.0), 0.0, 1.0)
+	if rejoin < 1.0:
+		rejoin = minf(rejoin + delta * 0.5, 1.0)
+		speed = minf(speed, 3.0 + rejoin * cruise)
+		global_transform = Transform3D(global_transform.basis.orthonormalized().slerp(goal, k), global_position.lerp(p, k))
+	else:
+		global_transform = Transform3D(global_transform.basis.orthonormalized().slerp(goal, clampf(delta * 5.0, 0.0, 1.0)), p)
+	if wheels:
+		_spin(delta)
+
 func _traffic(delta: float, wheels := true) -> void:
 	var target := cruise
 	if world and world.blocked_ahead(self):
@@ -723,6 +764,9 @@ func _traffic(delta: float, wheels := true) -> void:
 			if randf() < 0.45 and global_position.distance_squared_to(focus) < NEAR_M * NEAR_M:
 				honk()
 	speed = move_toward(speed, target, (ACCEL if target > speed else BRAKE) * delta)
+	if path.size() >= 2:
+		_follow_path(delta, wheels)
+		return
 	if rejoin < 1.0:
 		# after a shove: continue from where the car ended up, then ease back into the lane
 		if rejoin == 0.0:

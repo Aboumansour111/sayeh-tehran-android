@@ -8,7 +8,7 @@ extends RefCounted
 ## The Compatibility renderer counts shadow-pass draws in the colour pass (shadow= stays 0); the
 ## sun_shadow figure (sun shadows switched off for two frames) is the shadow pass's real cost.
 
-const GROUPS := ["cars", "people", "player", "trees", "blocks", "ground", "lamps", "flowers", "landmarks", "sky_far"]
+const GROUPS := ["cars", "people", "player", "trees", "blocks", "ground", "lamps", "flowers", "landmarks", "sky_far", "streamed", "places"]
 
 static func _vp_info(vp: RID, kind: int, what: int) -> int:
 	return RenderingServer.viewport_get_render_info(vp, kind, what)
@@ -17,9 +17,12 @@ static func _vp_info(vp: RID, kind: int, what: int) -> int:
 static func draws(vp: Viewport) -> Array:
 	var r := vp.get_viewport_rid()
 	return [
+		# [3]: triangles of the frame (colour + shadow in Compatibility), for the per-group tris (v9.5)
+
 		_vp_info(r, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
 		_vp_info(r, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
 		_vp_info(r, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+		_vp_info(r, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME),
 	]
 
 static func _group_of(n: Node) -> String:
@@ -44,6 +47,10 @@ static func _group_of(n: Node) -> String:
 		return "landmarks"
 	if nm == "Alborz":
 		return "sky_far"
+	if nm == "Streamer":
+		return "streamed"
+	if nm == "Places":
+		return "places"
 	return ""
 
 static func _sun(main: Node) -> DirectionalLight3D:
@@ -109,14 +116,14 @@ static func report(main: Node, label: String, log_path := "", per_group := true)
 		var dg: Array = await _stable(main)
 		for c: Node3D in by_group[g]:
 			c.visible = true
-		parts.append("%s=%d+%d" % [g, base[0] - dg[0], base[1] - dg[1]])
+		parts.append("%s=%d+%d/%dk" % [g, base[0] - dg[0], base[1] - dg[1], (base[3] - dg[3]) / 1000])
 	var sun := _sun(main)
 	if sun != null and per_group:
 		var base: Array = await _stable(main)
 		sun.shadow_enabled = false
 		var ds: Array = await _stable(main)
 		sun.shadow_enabled = true
-		parts.append("sun_shadow=%d" % (base[0] + base[1] - ds[0] - ds[1]))
+		parts.append("sun_shadow=%d/%dk" % [base[0] + base[1] - ds[0] - ds[1], (base[3] - ds[3]) / 1000])
 	var ui := main.get("ui") as TouchUI
 	if ui != null and ui.root.visible:
 		var base: Array = await _stable(main)
@@ -126,7 +133,7 @@ static func report(main: Node, label: String, log_path := "", per_group := true)
 		parts.append("hud_canvas=%d" % (base[2] - du[2]))
 	main.get_tree().paused = was_paused
 	await _frames(main, 2)
-	out += "\nPROFILE %s group draws (colour+shadow): %s" % [label, " ".join(parts)]
+	out += "\nPROFILE %s group draws (colour+shadow/tris): %s" % [label, " ".join(parts)]
 	print(out)
 	if log_path != "":
 		var f := FileAccess.open(log_path, FileAccess.READ_WRITE if FileAccess.file_exists(log_path) else FileAccess.WRITE)

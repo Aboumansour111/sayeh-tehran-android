@@ -289,6 +289,13 @@ func enter(c: Car, instant := false) -> void:
 		return
 	col.disabled = true
 	arm.add_excluded_object(c.get_rid())
+	# A traffic car stops for him first. It kept driving on its rails during the whole get-in, with
+	# Arash glued to its door, and he only showed up at the wheel seconds later (owner's phone test).
+	c.mode = Car.Mode.PARKED
+	c.speed = 0.0
+	c.knock = Vector3.ZERO
+	c.knock_spin = 0.0
+	c.velocity = Vector3.ZERO
 	var side := door_side(c)
 	var d := _door(c, side)
 	var cy := c.global_rotation.y

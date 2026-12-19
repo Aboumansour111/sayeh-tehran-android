@@ -400,9 +400,9 @@ var _skid_cool := 0.0
 func _skid(intensity: float) -> void:
 	if _skid_cool > 0.0:
 		return
-	_skid_cool = 1.1
+	_skid_cool = 3.0
 	var k := 1 if intensity < 0.45 else (2 if intensity < 0.75 else 3)
-	Sfx.play3d(self, Sfx.v3("skid_%d" % k), -10.0 + intensity * 6.0, 0.05, 10.0)
+	Sfx.play3d(self, Sfx.v3("skid_%d" % k), -16.0 + intensity * 6.0, 0.05, 10.0)
 
 ## Hit something while moving at `vel`: cars get shoved and spun, both lose speed, the player
 ## car bounces back; hard hits on walls, trunks and poles also bounce. Returns nothing.
@@ -523,9 +523,16 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 	steer = lerpf(steer, steer_in, clampf(delta * 6.0, 0.0, 1.0))
 	# hard cornering or braking hard at speed: tyre skid, variant by how hard
 	if mode == Mode.PLAYER:
-		var slip := maxf(absf(steer) * absf(speed) / MAX_SPEED * 1.3, (0.9 if throttle < -0.6 and speed > 9.0 else 0.0))
-		if slip > 0.55:
-			_skid(clampf((slip - 0.55) / 0.5, 0.0, 1.0))
+		# Only a real slide: full lock above 60% of top speed, or braking hard above 14 m/s. With the
+		# steering buttons (always full lock) the old 0.55 threshold squealed on every turn, every
+		# 1.1 s, which the owner heard as a whistle.
+		var slip := 0.0
+		if absf(steer) > 0.8 and absf(speed) > MAX_SPEED * 0.6:
+			slip = absf(steer) * absf(speed) / MAX_SPEED
+		elif throttle < -0.6 and speed > 14.0:
+			slip = 0.85
+		if slip > 0.7:
+			_skid(clampf((slip - 0.7) / 0.3, 0.0, 1.0))
 	var turn := steer * clampf(absf(speed) / 6.0, 0.0, 1.0) * lerpf(1.6, 0.7, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0))
 	rotate_y(-turn * delta * signf(speed if absf(speed) > 0.01 else 1.0))
 	crash_cool = maxf(crash_cool - delta, 0.0)

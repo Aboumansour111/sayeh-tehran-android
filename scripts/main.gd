@@ -563,7 +563,8 @@ func _music_for_state() -> String:
 		return ui.station
 	if phase == Phase.CHASE:
 		return "chase"
-	return ""
+	# on foot too: the owner wants music from the moment the game starts (silence read as broken)
+	return "calm"
 
 func _update_prompts() -> void:
 	ui.set_drive_mode(player.car != null)

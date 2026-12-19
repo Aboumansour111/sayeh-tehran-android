@@ -1,0 +1,10 @@
+CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
+
+The models in this package (ut_gate, mehrabad_terminal, azadi_stadium,
+motorbike_125, bicycle — LOD0 and LOD1 GLB files and their preview renders)
+are dedicated to the public domain under CC0 1.0.
+
+You may copy, modify, distribute and use them, including in a published
+commercial game, without asking permission and without attribution.
+
+Full legal text: https://creativecommons.org/publicdomain/zero/1.0/legalcode

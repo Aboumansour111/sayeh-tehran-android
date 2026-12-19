@@ -52,7 +52,7 @@ static func variant(base: String, n: int) -> AudioStream:
 	return v3("%s_%d" % [base, k])
 
 ## One-shot positional sound from pack v3 on `parent` (pitch jitter ±`jitter`), freed when done.
-static func play3d(parent: Node3D, stream: AudioStream, db := 0.0, jitter := 0.04, unit := 10.0, bus := "Master") -> AudioStreamPlayer3D:
+static func play3d(parent: Node3D, stream: AudioStream, db := 0.0, jitter := 0.04, unit := 10.0, bus := "SFX") -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
 	p.stream = stream
 	p.volume_db = db
@@ -64,23 +64,43 @@ static func play3d(parent: Node3D, stream: AudioStream, db := 0.0, jitter := 0.0
 	p.play()
 	return p
 
-## Bus "Engine" (v9): the player's engine goes through a low-pass filter that is switched on with the
-## in-car camera, so the engine is muffled inside and open outside.
-static func engine_bus() -> String:
-	if AudioServer.get_bus_index("Engine") == -1:
+## Buses (v9.3): "Music" and "SFX" under Master, each with its own volume slider in the settings; the
+## player's engine has its own "Engine" bus under SFX with a 6 kHz low-pass that is always on (it takes
+## the whistle off the top of the loops) and a 900 Hz one that is switched on with the in-car camera.
+static func buses() -> void:
+	if AudioServer.get_bus_index("SFX") != -1:
+		return
+	for nm in ["SFX", "Music"]:
 		AudioServer.add_bus()
 		var i := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(i, "Engine")
+		AudioServer.set_bus_name(i, nm)
 		AudioServer.set_bus_send(i, "Master")
-		var lp := AudioEffectLowPassFilter.new()
-		lp.cutoff_hz = 900.0
-		AudioServer.add_bus_effect(i, lp)
-		AudioServer.set_bus_effect_enabled(i, 0, false)
+	AudioServer.add_bus()
+	var e := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(e, "Engine")
+	AudioServer.set_bus_send(e, "SFX")
+	var top := AudioEffectLowPassFilter.new()
+	top.cutoff_hz = 6000.0
+	AudioServer.add_bus_effect(e, top)
+	var inside := AudioEffectLowPassFilter.new()
+	inside.cutoff_hz = 900.0
+	AudioServer.add_bus_effect(e, inside)
+	AudioServer.set_bus_effect_enabled(e, 1, false)
+
+static func engine_bus() -> String:
+	buses()
 	return "Engine"
+
+## Volume of a bus from a 0..1 slider (0 is silent).
+static func set_volume(bus: String, v: float) -> void:
+	buses()
+	var i := AudioServer.get_bus_index(bus)
+	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))
+	AudioServer.set_bus_mute(i, v <= 0.001)
 
 static func set_inside(v: bool) -> void:
 	var i := AudioServer.get_bus_index(engine_bus())
-	AudioServer.set_bus_effect_enabled(i, 0, v)
+	AudioServer.set_bus_effect_enabled(i, 1, v)
 	AudioServer.set_bus_volume_db(i, -3.0 if v else 0.0)
 
 ## One-shot 2D sound on `parent`, freed when done.
@@ -88,6 +108,7 @@ static func play(parent: Node, name: String, db := -6.0) -> void:
 	var p := AudioStreamPlayer.new()
 	p.stream = file(name)
 	p.volume_db = db
+	p.bus = "SFX"
 	parent.add_child(p)
 	p.finished.connect(p.queue_free)
 	p.play()

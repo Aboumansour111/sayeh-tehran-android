@@ -168,6 +168,7 @@ func _dodge(delta: float) -> void:
 		p.stream = Sfx.v2("ped-gasp")
 		p.pitch_scale = randf_range(0.9, 1.12)
 		p.unit_size = 6.0
+		p.bus = "SFX"
 		add_child(p)
 		p.finished.connect(p.queue_free)
 		p.play()

@@ -77,3 +77,14 @@ assets/sfx/v3/*.ogg: provided by project owner (sound pack v3). Per its CREDITS.
 
 ## Map data (2026-12-19)
 tools/data/tehran-roads.geojson: main roads of west Tehran from OpenStreetMap, © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). Local metric coordinates, simplified 10 m, prepared by the project owner.
+
+## Music (v9.3, 2026-12-19)
+assets/music/calm.ogg, drive.ogg, chase.ogg: original loops made for this game by synthesis with
+tools/music/make_music.py (numpy/scipy oscillators, Karplus-Strong plucks, synthesised drums; no samples
+and no third-party recordings), encoded with ffmpeg (libvorbis q2). Free to use with the game.
+No CC0 or CC-BY track was taken: the loops had to be in the game's mode (Homayoun colour) and loop
+cleanly at 30+ s, so they were made instead of found.
+
+## Derived textures (v9.3)
+assets/props/chenar_near.png, chenar_far.png: made from the owner's chenar_front.png by
+tools/dev/make_chenar_far.py (leaf colour bled into the clear pixels for mipmaps; far copy 256 px).

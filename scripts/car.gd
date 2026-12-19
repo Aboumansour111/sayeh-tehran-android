@@ -55,16 +55,41 @@ static func horn_stream() -> AudioStreamWAV:
 	_horn.data = data
 	return _horn
 
-## v9: one of the three horn variants (never the same twice in a row), pitch ±4%.
+## v9.3: the three horn files are pitch variants of one recording, so on their own every press sounded
+## the same. Each press now also has its own pattern (a short tap, a double tap, a long press, never the
+## same pattern twice in a row) on top of a random variant (never twice in a row) and pitch ±4%.
+var _horn_last := -1
 func honk() -> void:
 	if horn_player == null:
 		horn_player = AudioStreamPlayer3D.new()
 		horn_player.unit_size = 12.0
 		horn_player.position = Vector3(0, 0.6, -1.5)
+		horn_player.bus = "SFX"
 		add_child(horn_player)
+	var pat := randi() % 3
+	if pat == _horn_last:
+		pat = (pat + 1) % 3
+	_horn_last = pat
 	horn_player.stream = Sfx.variant("horn", 3)
 	horn_player.pitch_scale = 1.0 + randf_range(-0.04, 0.04)
 	horn_player.play()
+	var plan: Array = [[0.28], [0.18, 0.14, 0.24], [0.85]][pat]
+	_horn_plan(plan, horn_player.stream)
+
+func _horn_plan(plan: Array, stream: AudioStream) -> void:
+	var on := true
+	for d: float in plan:
+		await get_tree().create_timer(d).timeout
+		if not is_instance_valid(horn_player):
+			return
+		on = not on
+		if on:
+			horn_player.stream = stream
+			horn_player.play(0.05)
+		else:
+			horn_player.stop()
+	if on:
+		horn_player.stop()
 
 ## Where the camera is (set by main once per frame): traffic far from it updates less often.
 static var focus := Vector3.ZERO
@@ -91,101 +116,169 @@ func _update_collision() -> void:
 	if _shape.disabled != off:
 		_shape.set_deferred("disabled", off)
 
-# ---- damage (v9 gate 1), by impact energy, not by the number of hits:
-# 0 fine, 1 scratches + small dent, 2 clear panel dent + a broken lamp, 3 grey smoke + weak engine +
-# steering pulls to one side, 4 thick dark smoke, engine dead (cranks but will not start).
+# ---- damage (v9 gate 1, v9.3 more visible), by impact energy, not by the number of hits:
+# 0 fine; 1 (first medium hit) a clear 6-10 cm dent with scratches on that panel only; 2 cracked
+# windscreen and one headlight out; 3 bonnet sprung open and loose, steady grey smoke, weak engine,
+# steering pulls; 4 a bent front wheel (it wobbles, the wheel shakes and the car pulls), thick dark
+# smoke, engine limping; health 0: the engine dies (cranks but will not start).
 var health := 100.0
 var damage_level := 0
 signal damaged(level: int)
 var _smoke: CPUParticles3D
-var _own_paint := false
 static var _scratch: Texture2D
 var pull := 0.0          # steering pull at stage 3+, toward the side that took the worst hit
 var _worst_hit := 0.0
+var _worst_side := -1.0
 var dents := 0           # vertices moved by dents so far (smoke test)
+var dent_ms := 0.0       # slowest dent so far, in milliseconds (smoke test)
+var _hits: Array = []    # last four hits for the paint shader: Vector4(model-space centre, radius)
+var cracked := 0         # windscreen triangles cracked (stage 2)
+var lamp_broken := 0     # headlight triangles broken (stage 2)
 
-const STAGE_HEALTH := [85.0, 60.0, 30.0, 0.0]
+const STAGE_HEALTH := [92.0, 60.0, 30.0, 8.0]
+static var _paint_shader: Shader
+
+var dead: bool:
+	get:
+		return health <= 0.0
 
 ## A hit with `closing` m/s at world point `at`. Loss grows with the impact energy (closing squared):
-## 6 m/s costs ~3, 10 m/s ~17, 13 m/s 35, capped at 60 per hit. A light hit (under 7 m/s) never takes
-## the car past stage 2, so scrapes and bumps never kill the engine.
+## 6 m/s costs ~3, 8 m/s ~9 (stage 1 at once), 10 m/s ~17, 13 m/s 35, capped at 60 per hit. A light hit
+## (under 7 m/s) never takes the car past stage 2, so scrapes and bumps never kill the engine.
 func take_hit(closing: float, at := Vector3.INF) -> void:
 	if closing < 4.0:
 		return
 	var loss := minf(0.35 * pow(closing - 3.0, 2.0), 60.0)
 	var floor_h := 31.0 if closing < 7.0 else 0.0
+	var was_dead := dead
 	health = maxf(minf(health, maxf(health - loss, floor_h)), 0.0)
 	if at == Vector3.INF:
 		at = global_transform * Vector3(0, 0.7, -half_l)
-	if closing >= 6.0:
+	var mi := visual.get_node_or_null("Body") as MeshInstance3D
+	var local := visual.global_transform.affine_inverse() * at
+	if closing >= 6.0 and mi:
 		var inward := global_position - at
-		var mi := visual.get_node_or_null("Body") as MeshInstance3D
-		if mi:
-			dents += CarDamage.dent(mi, at, inward, clampf(0.02 * closing, 0.05, 0.28), clampf(0.35 + closing * 0.03, 0.4, 0.8),
-				damage_level >= 1 or health <= STAGE_HEALTH[1])
+		var depth := clampf(0.06 + 0.008 * (closing - 6.0), 0.06, 0.10)
+		var radius := clampf(0.40 + closing * 0.025, 0.45, 0.75)
+		var t0 := Time.get_ticks_usec()
+		dents += CarDamage.dent(mi, at, inward, depth, radius, false)
+		dent_ms = maxf(dent_ms, (Time.get_ticks_usec() - t0) / 1000.0)
+		_hits.append(Vector4(local.x, local.y, local.z, radius * 1.5))
+		if _hits.size() > 4:
+			_hits.pop_front()
 	if closing > _worst_hit:
 		_worst_hit = closing
-		var side := (global_transform.affine_inverse() * at).x
-		pull = 0.14 * signf(side if absf(side) > 0.05 else 1.0)
+		_worst_side = signf(local.x) if absf(local.x) > 0.2 else -1.0
+		pull = 0.14 * signf(local.x if absf(local.x) > 0.05 else 1.0)
 	var lvl := 0
 	for i in STAGE_HEALTH.size():
 		if health <= STAGE_HEALTH[i]:
 			lvl = i + 1
 	if lvl > damage_level:
 		damage_level = lvl
-		_show_damage()
 		damaged.emit(lvl)
-		if lvl == 4 and mode == Mode.PLAYER:
-			Sfx.play3d(self, Sfx.v3("engine_stall"), -2.0, 0.02, 8.0)
+	_show_damage()
+	if dead and not was_dead and mode == Mode.PLAYER:
+		Sfx.play3d(self, Sfx.v3("engine_stall"), -2.0, 0.02, 8.0)
 
 func repair() -> void:
 	health = 100.0
 	damage_level = 0
 	pull = 0.0
 	_worst_hit = 0.0
+	_hits.clear()
+	cracked = 0
+	lamp_broken = 0
 	CarDamage.restore(visual.get_node_or_null("Body") as MeshInstance3D)
+	visual.remove_meta("bent")
+	CarModels.roll_wheels(visual, roll, -steer * 0.45)
 	if _smoke:
 		_smoke.queue_free()
 		_smoke = null
 	_show_damage()
 
-## Scratched, darker paint (this car's own copy of the shared paint) and engine smoke by level.
+## The damaged paint: this car's own shader copy of its paint (scratches round the hits, bonnet lift).
+func _paint_mat_for(src: BaseMaterial3D) -> ShaderMaterial:
+	if _paint_shader == null:
+		_paint_shader = load("res://shaders/car_paint.gdshader")
+	var m := ShaderMaterial.new()
+	m.shader = _paint_shader
+	m.set_meta("paint", true)
+	m.set_meta("src_paint", src)
+	m.set_shader_parameter("paint", src.albedo_color)
+	m.set_shader_parameter("use_tex", src.albedo_texture != null)
+	if src.albedo_texture:
+		m.set_shader_parameter("base_tex", src.albedo_texture)
+	m.set_shader_parameter("metal", src.metallic)
+	m.set_shader_parameter("rough", src.roughness)
+	m.set_shader_parameter("scratch_tex", _scratches())
+	return m
+
+## Shows the damage of the current stage: paint (shader) on the body and doors, glass and lamp at
+## stage 2, bonnet at 3, bent wheel at 4, engine smoke.
 func _show_damage() -> void:
-	for nm in ["Body", "BodyFar"]:
-		var mi := visual.get_node_or_null(nm) as MeshInstance3D
+	var box: AABB = visual.get_meta("box") if visual.has_meta("box") else AABB(Vector3(-half_w, 0, -half_l), Vector3(half_w * 2, 1.4, half_l * 2))
+	var hits := PackedVector4Array()
+	for i in 4:
+		hits.append(_hits[i] if i < _hits.size() else Vector4.ZERO)
+	var hood := Vector4(box.position.z + box.size.z * 0.30, box.position.z, box.position.y + box.size.y * 0.50, 0.0)
+	if damage_level >= 3:
+		hood.w = 0.10
+	var nodes := [visual.get_node_or_null("Body"), visual.get_node_or_null("DoorL/Mesh"), visual.get_node_or_null("DoorR/Mesh")]
+	for mi: MeshInstance3D in nodes:
 		if mi == null:
 			continue
 		for i in mi.get_surface_override_material_count():
-			var m := mi.get_surface_override_material(i) as StandardMaterial3D
-			if m == null or not (m.has_meta("paint") or nm == "BodyFar"):
+			var m := mi.get_surface_override_material(i)
+			if m == null or not m.has_meta("paint"):
 				continue
-			if not m.has_meta("own"):
-				m = m.duplicate()
-				m.set_meta("own", true)
-				m.set_meta("base", m.albedo_color)
+			if damage_level == 0 and _hits.is_empty():
+				if m is ShaderMaterial:
+					mi.set_surface_override_material(i, m.get_meta("src_paint"))
+				continue
+			if not (m is ShaderMaterial):
+				m = _paint_mat_for(m as BaseMaterial3D)
 				mi.set_surface_override_material(i, m)
-			var base: Color = m.get_meta("base")
-			m.albedo_color = base.darkened(0.12 * damage_level).lerp(Color(0.35, 0.34, 0.33), 0.08 * damage_level)
-			m.roughness = 0.28 + 0.22 * damage_level if nm == "Body" else m.roughness
-			if damage_level > 0 and nm == "Body":
-				m.albedo_texture = _scratches()
-				m.uv1_triplanar = true
-				m.uv1_scale = Vector3.ONE * 0.6
-			elif nm == "Body":
-				m.albedo_texture = null
+			var sm := m as ShaderMaterial
+			sm.set_shader_parameter("hits", hits)
+			sm.set_shader_parameter("wear", float(damage_level))
+			sm.set_shader_parameter("hood", hood if mi.name == "Body" else Vector4(0, 0, 99, 0))
+			sm.set_shader_parameter("hood_half_w", box.size.x * 0.36)
+	var body := visual.get_node_or_null("Body") as MeshInstance3D
+	if damage_level >= 2 and body and cracked == 0 and lamp_broken == 0:
+		cracked = CarDamage.crack_windscreen(body, box)
+		lamp_broken = CarDamage.break_headlight(body, box, _worst_side)
+		if lamp_broken == 0:
+			lamp_broken = CarDamage.break_headlight(body, box, -_worst_side)
+	if damage_level >= 4 and not visual.has_meta("bent"):
+		visual.set_meta("bent", {"side": _worst_side, "camber": 0.16})
+		CarModels.roll_wheels(visual, roll, -steer * 0.45)
 	if damage_level == 0:
 		return
 	if _smoke == null:
 		_smoke = _make_smoke()
 		_smoke.position = Vector3(0, 0.95, -half_l * 0.72)
 		add_child(_smoke)
-	# smoke only from stage 3: grey and steady, then thick and dark when the engine dies
+	# smoke from stage 3: grey and steady, then thick and dark (stage 4 and a dead engine)
 	# (CPU particles: the GPU ones did not show in the CI renderer and cost a shader compile on phones)
 	_smoke.emitting = damage_level >= 3
 	_smoke.amount = [1, 1, 1, 24, 40][damage_level]
 	_smoke.color = [Color.WHITE, Color.WHITE, Color.WHITE, Color(0.6, 0.6, 0.6, 0.6), Color(0.12, 0.12, 0.12, 0.85)][damage_level]
 	_smoke.initial_velocity_max = 1.4 if damage_level < 4 else 2.4
 	_smoke.scale_amount_max = 1.6 if damage_level < 4 else 2.4
+
+var _shake_last := -1.0
+func _hood_shake(v: float) -> void:
+	if absf(v - _shake_last) < 0.05:
+		return
+	_shake_last = v
+	var mi := visual.get_node_or_null("Body") as MeshInstance3D
+	if mi == null:
+		return
+	for i in mi.get_surface_override_material_count():
+		var m := mi.get_surface_override_material(i)
+		if m is ShaderMaterial:
+			(m as ShaderMaterial).set_shader_parameter("hood_shake", v)
 
 static func _scratches() -> Texture2D:
 	if _scratch:
@@ -248,10 +341,11 @@ func reset_to_road() -> void:
 	knock_spin = 0.0
 	visual.position.y = 0.0
 
-func setup(p_model: String, paint: Color, taxi := false) -> void:
+func setup(p_model: String, paint: Color, p_taxi := false) -> void:
+	taxi = p_taxi
 	model = p_model
 	model_fa = CarModels.MODELS[model]["fa"]
-	visual = CarModels.build(model, paint, taxi)
+	visual = CarModels.build(model, paint, p_taxi)
 	add_child(visual)
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
@@ -395,7 +489,7 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 		collision_mask = 1 | 2 | City.LAYER_KERB   # driven (also by the smoke test while PARKED)
 	_skid_cool = maxf(_skid_cool - delta, 0.0)
 	_crank_cool = maxf(_crank_cool - delta, 0.0)
-	if damage_level >= 4:
+	if dead:
 		if throttle > 0.3 and _crank_cool <= 0.0 and mode == Mode.PLAYER:
 			_crank_cool = 2.6
 			Sfx.play3d(self, Sfx.v3("engine_crank_fail"), -3.0, 0.03, 8.0)
@@ -404,10 +498,15 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 		_start_t -= delta
 		throttle = minf(throttle, 0.0)   # starter still turning
 	_thr = throttle
-	var acc_k := 0.55 if damage_level == 3 else 1.0
-	var top := MAX_SPEED * (0.7 if damage_level == 3 else 1.0)
+	var acc_k: float = [1.0, 1.0, 1.0, 0.55, 0.4][damage_level]
+	var top: float = MAX_SPEED * float([1.0, 1.0, 1.0, 0.7, 0.55][damage_level])
 	if damage_level >= 3 and absf(speed) > 2.0:
 		steer_in = clampf(steer_in + pull, -1.0, 1.0)   # bent suspension pulls to one side
+	if damage_level >= 3:
+		_hood_shake(clampf(absf(speed) / 10.0, 0.0, 1.0))
+	if damage_level >= 4 and absf(speed) > 1.0:
+		# bent front wheel: the steering shakes with every turn of the wheel
+		steer_in = clampf(steer_in + sin(roll * 1.0) * 0.10 * clampf(absf(speed) / 8.0, 0.0, 1.0), -1.0, 1.0)
 	# throttle: +1 forward, -1 brake/reverse
 	if throttle > 0.05:
 		if speed < 0.0:
@@ -472,29 +571,75 @@ func _spin(delta: float) -> void:
 	# fought it and twisted Tara's borrowed wheels)
 	CarModels.roll_wheels(visual, roll, -steer * 0.45)
 
-## Engine sound (v9, pack v3): three loops (engine_idle, engine_mid, engine_high) crossfaded by a
-## virtual rev counter that climbs through five gears; each layer's pitch moves at most ±15%. Under load
-## (throttle) the sound is a little louder and harsher; off the throttle at speed the exhaust drops.
-## The loops go through the "Engine" bus, muffled by a low-pass filter with the in-car camera.
+## Engine sound (v9.3, pack v3): a real rev counter (800 rpm idle, five gears, a 200 rpm dip over 150 ms
+## at each upshift), smoothed so the sound never jumps, and three loops mixed by a table of rpm points:
+## 800 idle only; 1500 idle with a little mid; 2500 mid; 3500 mid and high; 4500 and up high. Layer
+## volumes follow the table through a 300 ms crossfade. Pitch moves only in narrow bands (idle 0.90..1.15,
+## mid 0.95..1.20); engine_high keeps its pitch and comes in by volume only. Each model has its own base
+## pitch (CarModels.MODELS "pitch"; a taxi sounds like a Pride). Under throttle the engine is 15% louder.
+## The "Engine" bus always has a 6 kHz low-pass (whistle); the 900 Hz one is for the in-car camera only.
 var _eng: Array[AudioStreamPlayer3D] = []
 var _thr := 0.0
-var rpm := 0.0
+var rpm := 800.0
+var gear := 1
+var _rpm_s := 800.0
+var _dip := 0.0
+var _lay := [0.0, 0.0, 0.0]
 var _start_t := 0.0
 var _crank_cool := 0.0
+var taxi := false
 const GEARS := [0.0, 6.0, 11.0, 16.0, 21.0, 26.0]
-const LAYER_RPM := [0.12, 0.5, 0.88]
+const RPM_IDLE := 800.0
+const RPM_MAX := 5600.0
+## rpm -> [idle, mid, high] layer gain (linear)
+const RPM_TABLE := [[800.0, [1.0, 0.0, 0.0]], [1500.0, [0.75, 0.30, 0.0]], [2500.0, [0.15, 1.0, 0.0]],
+	[3500.0, [0.0, 0.70, 0.55]], [4500.0, [0.0, 0.25, 1.0]], [6000.0, [0.0, 0.15, 1.0]]]
+const HIGH_DB := -4.0   # engine_high is the Porsche flat-six: kept lower (its 2-6 kHz whine)
+
+static func layer_gains(r: float) -> Array:
+	if r <= RPM_TABLE[0][0]:
+		return (RPM_TABLE[0][1] as Array).duplicate()
+	for i in range(1, RPM_TABLE.size()):
+		if r <= RPM_TABLE[i][0]:
+			var k: float = (r - RPM_TABLE[i - 1][0]) / (RPM_TABLE[i][0] - RPM_TABLE[i - 1][0])
+			var a: Array = RPM_TABLE[i - 1][1]
+			var b: Array = RPM_TABLE[i][1]
+			return [lerpf(a[0], b[0], k), lerpf(a[1], b[1], k), lerpf(a[2], b[2], k)]
+	return (RPM_TABLE[-1][1] as Array).duplicate()
+
+## Target rpm for road speed `v` (m/s) and throttle `load`; also returns the gear in `gear`.
+func _target_rpm(v: float, load: float) -> float:
+	if v < 0.3:
+		gear = 1
+		return RPM_IDLE + load * 2200.0   # revving at a standstill
+	var g := GEARS.size() - 1
+	for i in range(1, GEARS.size()):
+		if v <= GEARS[i]:
+			g = i
+			break
+	if g > gear:
+		_dip = 0.15   # upshift: short drop of 200 rpm
+	gear = g
+	var lo: float = GEARS[g - 1]
+	var hi: float = GEARS[g]
+	var k := clampf((v - lo) / maxf(hi - lo, 0.1), 0.0, 1.2)
+	var base := 1200.0 if g == 1 else 2300.0
+	return clampf(base + k * (4800.0 - base) + load * 250.0, RPM_IDLE, RPM_MAX)
+
+func base_pitch() -> float:
+	return float(CarModels.MODELS["pride" if taxi else model].get("pitch", 1.0))
 
 ## Turning the key when the player gets in: engine_start, or a failed crank if the engine is dead.
 func start_engine() -> void:
-	if damage_level >= 4:
+	if dead:
 		Sfx.play3d(self, Sfx.v3("engine_crank_fail"), -3.0, 0.03, 8.0)
 		_crank_cool = 2.6
 		return
 	Sfx.play3d(self, Sfx.v3("engine_start"), -4.0, 0.02, 8.0, Sfx.engine_bus())
 	_start_t = 0.6
 
-func _engine_sound() -> void:
-	if mode != Mode.PLAYER or damage_level >= 4 or _start_t > 0.0:
+func _engine_sound(delta: float = 1.0 / 60.0) -> void:
+	if mode != Mode.PLAYER or dead or _start_t > 0.0:
 		_engine_stop()
 		return
 	if _eng.is_empty():
@@ -507,28 +652,28 @@ func _engine_sound() -> void:
 			p.position = Vector3(0, 0.6, -half_l * 0.6)
 			add_child(p)
 			_eng.append(p)
-	var v := absf(speed)
-	var gear_rpm := 0.0
-	if v > 0.3:
-		for g in range(1, GEARS.size()):
-			if v <= GEARS[g] or g == GEARS.size() - 1:
-				var lo: float = GEARS[g - 1]
-				var hi: float = GEARS[g]
-				gear_rpm = 0.3 + 0.65 * clampf((v - lo) / maxf(hi - lo, 0.1), 0.0, 1.0)
-				break
 	var load := maxf(_thr, 0.0)
-	var target := clampf(gear_rpm + load * 0.12, 0.0, 1.0)
-	if v < 0.3:
-		target = 0.05 + load * 0.35   # revving at a standstill
-	rpm = lerpf(rpm, target, 0.12)
-	var gain := 2.0 * load if load > 0.1 else (-3.0 if v > 5.0 else 0.0)
+	var target := _target_rpm(absf(speed), load)
+	# smoothed (time constant 0.15 s) and rate-limited to 5000 rpm/s, so the sound never jumps
+	var nxt := lerpf(_rpm_s, target, 1.0 - exp(-delta / 0.15))
+	_rpm_s = move_toward(_rpm_s, nxt, 5000.0 * delta)
+	var dip := 0.0
+	if _dip > 0.0:
+		_dip = maxf(_dip - delta, 0.0)
+		dip = 200.0 * sin(PI * (1.0 - _dip / 0.15))
+	rpm = _rpm_s - dip
+	var want := layer_gains(rpm)
+	var bp := base_pitch()
+	var loud := 1.15 if load > 0.1 else (0.8 if absf(speed) > 5.0 else 1.0)
 	for i in 3:
+		_lay[i] = move_toward(_lay[i], want[i], delta / 0.3)   # 300 ms crossfade
 		var p := _eng[i]
-		var w := clampf(1.0 - absf(rpm - LAYER_RPM[i]) / 0.42, 0.0, 1.0)
 		if not p.playing:
 			p.play(randf() * 3.0)
-		p.volume_db = linear_to_db(maxf(w, 0.0001)) - 7.0 + gain
-		p.pitch_scale = clampf(1.0 + (rpm - LAYER_RPM[i]) * 0.36 + load * 0.03, 0.85, 1.15)
+		p.volume_db = linear_to_db(maxf(_lay[i] * loud, 0.0001)) - 7.0 + (HIGH_DB if i == 2 else 0.0)
+	_eng[0].pitch_scale = bp * clampf(0.90 + (rpm - RPM_IDLE) / (2500.0 - RPM_IDLE) * 0.25, 0.90, 1.15)
+	_eng[1].pitch_scale = bp * clampf(0.95 + (rpm - 1500.0) / (4500.0 - 1500.0) * 0.25, 0.95, 1.20)
+	_eng[2].pitch_scale = bp
 
 func _engine_stop() -> void:
 	for p in _eng:
@@ -537,7 +682,7 @@ func _engine_stop() -> void:
 
 func _physics_process(delta: float) -> void:
 	if mode == Mode.PLAYER:
-		_engine_sound()
+		_engine_sound(delta)
 		return
 	if not _eng.is_empty() and _eng[0].playing:
 		_engine_stop()

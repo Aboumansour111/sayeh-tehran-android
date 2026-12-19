@@ -39,6 +39,9 @@ var steer_sens := 1.0
 var look_sens := 1.0
 var left_handed := false   # drive mode: pedals on the left, steering on the right
 var btn_scale := 1.0
+var music_vol := 0.8
+var sfx_vol := 1.0
+var station := "drive"     # radio station in the car (Music.STATIONS), saved
 var settings_box: Control
 const SETTINGS_PATH := "user://settings.cfg"
 
@@ -94,10 +97,13 @@ func _ready() -> void:
 	_add_button("cam", "دوربین", Vector2(110, -270), 84, true)
 	_add_button("reset", "برگرداندن\nماشین", Vector2(230, -270), 96, true)
 	_add_button("settings", "تنظیمات", Vector2.ZERO, 84, true)
+	_add_button("radio", "رادیو", Vector2(-430, -250), 84)
 	for id in DRIVE:
 		buttons[id].visible = false
 	set_button_visible("action", false)
 	_load_settings()
+	Sfx.set_volume("Music", music_vol)
+	Sfx.set_volume("SFX", sfx_vol)
 	_build_settings()
 	_apply_layout()
 	_build_title()
@@ -117,7 +123,7 @@ func _label(f: Font, size: int, align: HorizontalAlignment) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
-const DRIVE := ["steer_l", "steer_r", "gas", "brake", "horn", "cam", "reset"]
+const DRIVE := ["steer_l", "steer_r", "gas", "brake", "horn", "cam", "reset", "radio"]
 var drive_mode := false
 
 ## In a car: GTA-style steering arrows bottom-left, gas and brake pedals bottom-right.
@@ -212,6 +218,7 @@ Sounds: engine idle/mid/start "Kia Ceed - engine and exhaust sound" by Digital C
   engine high "2006 Porsche Cayman S engine sound", CC BY-SA 3.0 (both via Wikimedia Commons).
 CC0: people and cap from Grab3D (grab3d.com); textures, sky and street lamp from Poly Haven;
   horns "Car Horn.wav" by 15HPanska_Ruttner_Jan (Wikimedia Commons).
+Music: calm, drive and chase loops made for this game by synthesis (no samples).
 Font: Vazirmatn (SIL OFL 1.1). Muse images and textures: the game's owner."""
 
 ## Title-screen credits for the CC-BY models (the licence asks for visible attribution).
@@ -295,9 +302,11 @@ func _process(_d: float) -> void:
 				RenderingServer.viewport_set_measure_render_time(vp, true)
 				_measuring = true
 			var d := Profiler.draws(get_viewport())
-			fps_lbl.text = "FPS %d  %.1f ms  draw %d (3D+shadow %d, HUD %d)\ncpu: script %.1f  physics %.1f  render %.1f ms" % [
+			fps_lbl.text = "FPS %d  %.1f ms  draw %d (3D+shadow %d, HUD %d)  tris %dk  res %.2f\ncpu: script %.1f  physics %.1f  render %.1f ms" % [
 				Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), d[0] + d[1], d[2],
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000,
+				get_viewport().scaling_3d_scale,
 				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 				RenderingServer.viewport_get_measured_render_time_cpu(vp)]
@@ -461,6 +470,11 @@ func _load_settings() -> void:
 	look_sens = cf.get_value("controls", "look_sens", 1.0)
 	left_handed = cf.get_value("controls", "left_handed", false)
 	btn_scale = cf.get_value("controls", "btn_scale", 1.0)
+	music_vol = cf.get_value("audio", "music", 0.8)
+	sfx_vol = cf.get_value("audio", "sfx", 1.0)
+	station = cf.get_value("audio", "station", "drive")
+	if not station in Music.STATIONS:
+		station = "drive"
 
 func _save_settings() -> void:
 	var cf := ConfigFile.new()
@@ -469,6 +483,9 @@ func _save_settings() -> void:
 	cf.set_value("controls", "look_sens", look_sens)
 	cf.set_value("controls", "left_handed", left_handed)
 	cf.set_value("controls", "btn_scale", btn_scale)
+	cf.set_value("audio", "music", music_vol)
+	cf.set_value("audio", "sfx", sfx_vol)
+	cf.set_value("audio", "station", station)
 	cf.save(SETTINGS_PATH)
 
 func show_settings(v: bool) -> void:
@@ -496,6 +513,12 @@ func _build_settings() -> void:
 	_slider_row(box, "اندازهٔ دکمه‌ها", btn_scale, 0.8, 1.3, func(v): btn_scale = v)
 	_toggle_row(box, "فرمان", ["لغزنده (آنالوگ)", "دکمهٔ چپ و راست"], 0 if steer_slider else 1, func(i): steer_slider = i == 0)
 	_toggle_row(box, "چیدمان رانندگی", ["فرمان چپ، پدال راست", "فرمان راست، پدال چپ"], 1 if left_handed else 0, func(i): left_handed = i == 1)
+	_slider_row(box, "بلندی موسیقی", music_vol, 0.0, 1.0, func(v):
+		music_vol = v
+		Sfx.set_volume("Music", v))
+	_slider_row(box, "بلندی افکت‌ها", sfx_vol, 0.0, 1.0, func(v):
+		sfx_vol = v
+		Sfx.set_volume("SFX", v))
 	var close := Button.new()
 	close.text = "ذخیره و بازگشت"
 	close.add_theme_font_override("font", font_b)

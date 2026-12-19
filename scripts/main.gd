@@ -1393,7 +1393,7 @@ func _shots_map(dir: String) -> void:
 	player.leave(true)
 	var views := [["33_univ_gate", Vector3(1026, 0.1, -48), Vector3(1026, 10, -86)],
 		["34_milad", Vector3(560, 0.1, -760), Vector3(674, 120, -995)],
-		["35_airport", Vector3(-648, 0.1, 92), Vector3(-600, 6, 224)],
+		["35_airport", Vector3(-648, 0.1, 140), Vector3(-648, 9, 224)],
 		["36_stadium", Vector3(-1129, 0.1, -400), Vector3(-1129, 10, -548)],
 		["37_edge_wall", Vector3(-1380, 0.1, -60), Vector3(-1440, 4, -60)]]
 	for v in views:

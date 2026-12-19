@@ -53,6 +53,7 @@ var _tap_start := Vector2.ZERO
 var _tap_moved := false
 var _pinch_d := 0.0
 var _redraw_t := 0.0
+var _idx := -1                     # place among the HUD nodes before the full map opened
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -402,7 +403,11 @@ func open_full(v: bool) -> void:
 	full_open = v
 	_touches.clear()
 	if v:
+		_idx = get_index()
 		move_to_front()   # above the touch buttons (the fire button showed through the full map)
+	elif _idx >= 0:
+		get_parent().move_child(self, _idx)   # back under the settings and credits screens
+		_idx = -1
 	if v:
 		_pan = Vector2(player_pos.x, player_pos.z)
 	queue_redraw()

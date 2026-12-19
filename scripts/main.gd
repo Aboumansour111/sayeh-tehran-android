@@ -24,6 +24,8 @@ var focus_npc: Npc = null
 const MARKER_ANGLE := deg_to_rad(62.0)
 const MILAD_POS := Geo.MILAD
 const START_POS := Geo.START
+var bike: Car   # v9.5 gate B
+var bicycles: Array = []
 
 var gun_sfx: AudioStreamPlayer
 var streamer: Streamer
@@ -76,6 +78,7 @@ func _ready() -> void:
 	streamer = Streamer.new()
 	add_child(streamer)
 	Places.build(self, streamer.index)
+	bicycles = ModelsV2.park_bicycles(self)   # v9.5 gate B
 	add_child(Landmarks.alborz_backdrop())
 	ui = TouchUI.new()
 	add_child(ui)
@@ -291,6 +294,16 @@ func _spawn_cars() -> void:
 		c.damaged.connect(_on_damaged.bind(c))
 		cars.append(c)
 		_set_range(c, 160.0)
+	# v9.5 gate B: a 125 motorbike parked at the end of the row
+	var bk := Car.new()
+	add_child(bk)
+	bk.setup("motorbike_125", Color.WHITE)
+	var ba := deg_to_rad(-70.0 - names.size() * 3.4)
+	bk.global_transform = Transform3D(Basis.looking_at(Geo.ring_tangent(ba, Geo.ROAD_W - 2.2), Vector3.UP), Geo.ring_point(ba, Geo.ROAD_W - 2.2))
+	bk.world = self
+	bk.damaged.connect(_on_damaged.bind(bk))
+	cars.append(bk)
+	bike = bk
 	# Traffic in three lanes
 	var models := CarModels.model_names()
 	for lane in 3:
@@ -1026,7 +1039,7 @@ func bench() -> String:
 	out.append(await _bench_view("stream_cross", 300))
 	print("BENCH stream_cross tiles_built=%d slowest_step=%.1f ms (%s, loading included) in_frame_slowest_step=%.2f ms (%s) max_build_per_frame=%.2f ms budget=%.1f (CPU, relative)" % [
 		streamer.built_total, streamer.slowest_step_ms, Streamer.STAGES[maxi(streamer.slowest_stage, 0)],
-		streamer.frame_step_ms, Streamer.STAGES[maxi(streamer.frame_step_stage, 0)], streamer.max_frame_build_ms, Streamer.BUDGET_MS])
+		streamer.frame_step_ms, ("models" if streamer.frame_step_stage == -2 else Streamer.STAGES[maxi(streamer.frame_step_stage, 0)]), streamer.max_frame_build_ms, Streamer.BUDGET_MS])
 	player.global_position = START_POS
 	Engine.max_fps = old_fps
 	return "\n".join(out)
@@ -1390,8 +1403,33 @@ func _shots_map(dir: String) -> void:
 		player.pitch = 0.05
 		ui.message.text = ""
 		await _wait(30)
+		for i in 600:   # v9.5 gate B: the landmark models load in the streamer's budget
+			if streamer.extra_steps.is_empty():
+				break
+			await get_tree().process_frame
 		await _save(dir, v[0])
+		if v[0] in ["33_univ_gate", "35_airport", "36_stadium"]:
+			await Profiler.report(self, v[0], dir.path_join("profile.txt"), false)
 	await Profiler.report(self, "34_milad", dir.path_join("profile.txt"))
+	# v9.5 gate B: riding the 125 round the square (leaning into the curve), then a parked bicycle
+	player.global_position = bike.global_position
+	streamer.stream_now(bike.global_position)
+	player.enter(bike, true)
+	for i in 150:
+		bike.drive(0.8 if bike.speed < 9.0 else 0.0, -0.45, 1.0 / 60.0)
+		await get_tree().physics_frame
+	print("BIKE speed %.1f lean %.1f deg" % [bike.speed, rad_to_deg(bike.lean)])
+	await _wait(2)
+	await _save(dir, "38_motorbike_ride")
+	player.leave(true)
+	if not bicycles.is_empty():
+		var bc: Node3D = bicycles[0]
+		var at := bc.global_position + bc.global_transform.basis.x * 3.2 + Vector3(0, 0.1, 0)
+		player.global_position = at
+		player.yaw = _yaw_to(at, bc.global_position)
+		player.pitch = -0.25
+		await _wait(20)
+		await _save(dir, "39_bicycle_parked")
 	player.global_position = START_POS
 	streamer.stream_now(START_POS)
 
@@ -1516,7 +1554,7 @@ func _drive_test() -> String:
 		for i in 240:
 			c.drive(1.0, 0.0, dt)
 		var d := Vector2(c.global_position.x - tp.x, c.global_position.z - tp.z).length()
-		var need: float = CarModels.MODELS[c.model]["len"] * 0.5
+		var need: float = CarModels.spec(c.model)["len"] * 0.5
 		print("DRIVE %s: stopped %.2f m from it (half length %.2f)" % [n, d, need])
 		if d < need or d > need + 1.0:
 			return "%s: stopped at %.2f m, expected just in front of it" % [n, d]
@@ -1775,6 +1813,70 @@ func _engine_test() -> String:
 
 ## v9.3 gate 3: tiles load and free with the focus, the route graph reaches every mission, the edge wall
 ## stops a car, and each of the four jobs can be won (the chase suspect really drives its route).
+## v9.5 gate B: the three landmark models load (no build step over the budget is checked by BENCH),
+## the city is cleared round them, the motorbike is got on with the animation, rolls its wheels, turns
+## its handlebar and leans in a turn, the rider sits on the seat, and gets off again.
+func _gate_b_test() -> String:
+	for i in 900:
+		if streamer.extra_steps.is_empty():
+			break
+		await get_tree().process_frame
+	for id in ["ut_gate", "mehrabad_terminal", "azadi_stadium"]:
+		var m := find_child("Model_" + id, true, false) as ModelsV2
+		if m == null or not m.loaded:
+			return "model %s not loaded" % id
+		if m.get_node_or_null("LOD0") == null or m.get_node_or_null("LOD1") == null:
+			return "model %s has no LOD0/LOD1" % id
+		if not is_equal_approx(m.scale.x, 1.0):
+			return "model %s scale %.2f" % [id, m.scale.x]
+	if Streamer.clear_zones.size() != 3:
+		return "clear zones %d" % Streamer.clear_zones.size()
+	if bicycles.size() < 8:
+		return "bicycles %d" % bicycles.size()
+	var bk := bike
+	player.global_position = bk.global_transform * Vector3(-2.5, 0.1, 0.0)
+	await _wait(2)
+	player.enter(bk)
+	for i in 600:
+		if player.car == bk:
+			break
+		await get_tree().physics_frame
+	if player.car != bk:
+		return "did not get on the motorbike"
+	if not player.body.visible:
+		return "rider hidden on the motorbike"
+	var wf := bk.visual.find_child("wheel_front", true, false) as Node3D
+	var hb := bk.visual.find_child("handlebar", true, false) as Node3D
+	var w0 := wf.transform
+	var h0 := hb.transform
+	var maxlean := 0.0
+	for i in 180:
+		bk.drive(0.8 if bk.speed < 9.0 else 0.0, 0.6, 1.0 / 60.0)
+		await get_tree().physics_frame
+		maxlean = maxf(maxlean, absf(bk.lean))
+	if wf.transform.is_equal_approx(w0):
+		return "motorbike wheel did not roll"
+	if hb.transform.is_equal_approx(h0):
+		return "handlebar did not turn"
+	if maxlean < deg_to_rad(5.0) or maxlean > deg_to_rad(21.0):
+		return "motorbike lean %.1f deg" % rad_to_deg(maxlean)
+	var hips := player.body.bone_world("Hips")
+	var seat := bk.global_transform * Vector3(0, float(CarModels.spec(bk.model)["seat_y"]), 0)
+	print("BIKE lean max %.1f deg, hips %.2f m over the ground (seat %.2f), speed %.1f" % [rad_to_deg(maxlean), hips.y - bk.global_position.y, seat.y - bk.global_position.y, bk.speed])
+	if hips.y < seat.y:
+		return "rider sinks into the motorbike (hips %.2f, seat %.2f)" % [hips.y, seat.y]
+	for i in 120:
+		bk.drive(-1.0, 0.0, 1.0 / 60.0)
+		await get_tree().physics_frame
+	player.leave()
+	for i in 600:
+		if player.busy <= 0.0:
+			break
+		await get_tree().physics_frame
+	if player.car != null or not player.body.visible:
+		return "did not get off the motorbike"
+	return ""
+
 func _gate3_test() -> String:
 	var near0 := streamer.ready_count()
 	var blocks := 0
@@ -1997,6 +2099,11 @@ func _smoke() -> void:
 	var g3_err: String = await _gate3_test()
 	if g3_err != "":
 		push_error("SMOKE FAIL: " + g3_err)
+		get_tree().quit(1)
+		return
+	var gb_err: String = await _gate_b_test()
+	if gb_err != "":
+		push_error("SMOKE FAIL: " + gb_err)
 		get_tree().quit(1)
 		return
 	var people_ok := player.body.ok

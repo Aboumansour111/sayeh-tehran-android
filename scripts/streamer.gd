@@ -63,6 +63,12 @@ var _bake_file := ""
 var bake_count := 0
 var road_names: Array = [] # [name, a: Vector2, b: Vector2, half width, file] for loaded tiles (area banner)
 
+## v9.5 gate B: [centre: Vector2, half size: Vector2, yaw] round each model of ModelsV2; no procedural
+## building whose box reaches into one is built (the 20 m margin is in the half size).
+static var clear_zones: Array = []
+## v9.5 gate B: other work in the same build budget (ModelsV2.step: 0 waiting, 1 worked, 2 done).
+var extra_steps: Array = []
+
 static var _road_mat: Material
 static var _walk_mat: Material
 static var _paint_mat: Material
@@ -108,6 +114,17 @@ func _process(delta: float) -> void:
 	var first := true
 	while first or Time.get_ticks_usec() - t0 + int(_step_avg_us) < budget:
 		first = false
+		if not extra_steps.is_empty():
+			var es0 := Time.get_ticks_usec()
+			var r: int = (extra_steps[0] as Callable).call()
+			if r == 2:
+				extra_steps.pop_front()
+			var ems := (Time.get_ticks_usec() - es0) / 1000.0
+			if ems > frame_step_ms:
+				frame_step_ms = ems
+				frame_step_stage = -2
+			if r != 0:
+				continue
 		if _job.is_empty():
 			if _queue.is_empty():
 				break
@@ -834,6 +851,8 @@ func _blocks_plan(j: Dictionary) -> void:
 	var b: Array = j["data"]["bld"]
 	var cells := {}
 	for i in b.size() / 7:
+		if cleared(b, i):
+			continue
 		var key := Vector2i(floori(b[i * 7] / BLOCK_CELL), floori(b[i * 7 + 1] / BLOCK_CELL))
 		if not cells.has(key):
 			cells[key] = PackedInt32Array()
@@ -848,6 +867,20 @@ func _blocks_plan(j: Dictionary) -> void:
 	var body := StaticBody3D.new()
 	body.name = "BlockBodies"
 	node.add_child(body)
+
+## True when building i of a tile's "bld" list reaches into a model's clear zone.
+static func cleared(b: Array, i: int) -> bool:
+	if clear_zones.is_empty():
+		return false
+	var k := i * 7
+	var c := Vector2(b[k], b[k + 1])
+	var r := 0.5 * Vector2(b[k + 2], b[k + 3]).length()   # the box's corner radius
+	for z in clear_zones:
+		var q: Vector2 = (c - (z[0] as Vector2)).rotated(float(z[2]))
+		var h: Vector2 = z[1]
+		if absf(q.x) < h.x + r and absf(q.y) < h.y + r:
+			return true
+	return false
 
 func _blocks_cell(j: Dictionary) -> bool:
 	var cells: Array = j["bcells"]
@@ -894,6 +927,8 @@ func _shapes(j: Dictionary) -> bool:
 	if i0 < n:
 		var i1 := mini(i0 + SHAPES_PER_STEP, n)
 		for i in range(i0, i1):
+			if cleared(b, i):
+				continue
 			var k := i * 7
 			var h: float = b[k + 4]
 			var cs := CollisionShape3D.new()

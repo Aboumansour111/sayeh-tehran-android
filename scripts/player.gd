@@ -87,6 +87,8 @@ func _physics_process(delta: float) -> void:
 			steer += float(ui.is_held("steer_r")) - float(ui.is_held("steer_l"))
 		car.drive(clampf(thr, -1.0, 1.0), clampf(steer, -1.0, 1.0), delta)
 		global_position = car.global_position
+		if car.is_bike:
+			_ride_pose(delta)
 		# camera eases behind the car unless the player is looking around
 		if look == Vector2.ZERO and absf(car.speed) > 2.0:
 			var car_yaw := car.global_rotation.y
@@ -97,7 +99,7 @@ func _physics_process(delta: float) -> void:
 			if look == Vector2.ZERO:
 				look_off = lerpf(look_off, 0.0, clampf(delta * 1.2, 0.0, 1.0))
 			yaw = car.global_rotation.y + look_off
-			var L: float = CarModels.MODELS[car.model]["len"]
+			var L: float = CarModels.spec(car.model)["len"]
 			rig.global_position = car.global_transform * Vector3(0.0, EYE_Y, -L * 0.27)
 			arm.spring_length = 0.0
 		else:
@@ -315,6 +317,9 @@ func enter(c: Car, instant := false) -> void:
 	c.knock = Vector3.ZERO
 	c.knock_spin = 0.0
 	c.velocity = Vector3.ZERO
+	if c.is_bike:
+		_enter_bike(c)
+		return
 	var side := door_side(c)
 	var d := _door(c, side)
 	var cy := c.global_rotation.y
@@ -341,14 +346,69 @@ func enter(c: Car, instant := false) -> void:
 	busy = 1.0
 	Sfx.play3d(c, Sfx.v3("door_open"), -4.0, 0.04, 8.0)
 
+## v9.5 gate B: getting on a motorbike from its left: walk to it, face forward, swing a leg over (the
+## hips come down onto the seat with the knees apart), slide onto the seat. No doors.
+func _bike_seat(c: Car) -> Dictionary:
+	var m := CarModels.spec(c.model)
+	var sz: float = m["seat_z"]
+	return {"wait": Vector3(-0.85, 0.0, sz + 0.2), "stand": Vector3(-0.42, 0.0, sz), "seat": Vector3(0.0, 0.0, sz),
+		"sink": _hip_height() - float(m["seat_y"]) - 0.12}   # the hip joint sits above the seat
+
+func _enter_bike(c: Car) -> void:
+	var d := _bike_seat(c)
+	var cy := c.global_rotation.y
+	var p0 := c.global_transform.affine_inverse() * global_position
+	p0.y = 0.0
+	_steps = [
+		{"k": "walk", "t": maxf(p0.distance_to(d["wait"]) / WALK_SPEED, 0.12), "a": p0, "b": d["wait"]},
+		{"k": "walk", "t": 0.4, "a": d["wait"], "b": d["stand"]},
+		{"k": "turn", "t": T_TURN, "yaw": cy},
+		{"k": "sit", "t": T_SIT, "sink": d["sink"], "at": d["stand"]},
+		{"k": "slide", "t": 0.45, "a": d["stand"], "b": d["seat"], "yaw0": cy, "yaw1": cy, "sink": d["sink"]},
+	]
+	_tr = {"car": c, "kind": "in", "side": "L", "i": 0, "t": 0.0, "door": 0.0}
+	busy = 1.0
+	body.straddle = 1.0
+
+func _leave_bike(c: Car) -> void:
+	var d := _bike_seat(c)
+	var cy := c.global_rotation.y
+	_steps = [
+		{"k": "slide", "t": 0.45, "a": d["seat"], "b": d["stand"], "yaw0": cy, "yaw1": cy, "sink": d["sink"]},
+		{"k": "stand", "t": T_SIT, "sink": d["sink"], "at": d["stand"]},
+		{"k": "walk", "t": 0.5, "a": d["stand"], "b": d["wait"]},
+	]
+	_tr = {"car": c, "kind": "out", "side": "L", "i": 0, "t": 0.0, "door": 0.0}
+	busy = 1.0
+	global_position = c.global_transform * d["seat"]
+	global_position.y = 0.0
+	body.visible = true
+	body.straddle = 1.0
+	body.sit_w = 1.0
+	body.lean_w = 0.0
+	body.position = Vector3(0, -float(d["sink"]), 0)
+	body.rotation = Vector3(0, cy, 0)
+
+## Each frame on the motorbike: the rider sits on the seat, leans with the bike and a little forward.
+func _ride_pose(delta: float) -> void:
+	var lp := car.visual.get_node_or_null("Lean") as Node3D
+	if lp == null:
+		return
+	var d := _bike_seat(car)
+	body.global_transform = lp.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -float(d["sink"]), float(d["seat"].z)))
+	body.sit_w = 1.0
+	body.straddle = 1.0
+	body.lean_w = 0.35
+	body.animate(delta, 0.0)
+
 func _attach(c: Car) -> void:
 	car = c
 	c.mode = Car.Mode.PLAYER
 	if not c.crashed.is_connected(_on_crash):
 		c.crashed.connect(_on_crash)
-	body.visible = false
+	body.visible = c.is_bike   # the rider shows on a motorbike
 	body.position = Vector3.ZERO
-	body.sit_w = 0.0
+	body.sit_w = 1.0 if c.is_bike else 0.0
 	body.lean_w = 0.0
 	col.disabled = true
 	arm.add_excluded_object(c.get_rid())
@@ -374,6 +434,9 @@ func leave(instant := false) -> void:
 	if instant:
 		global_position = out
 		_free_from(c)
+		return
+	if c.is_bike:
+		_leave_bike(c)
 		return
 	var side := door_side(c)
 	var d := _door(c, side)
@@ -407,6 +470,8 @@ func leave(instant := false) -> void:
 
 func _free_from(c: Car) -> void:
 	body.visible = true
+	body.straddle = 0.0
+	body.rotation = Vector3(0, body.rotation.y, 0)
 	body.position = Vector3.ZERO
 	body.sit_w = 0.0
 	body.lean_w = 0.0

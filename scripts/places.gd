@@ -6,29 +6,37 @@ extends RefCounted
 ## map and the HUD; Ekbatan's tall blocks come from tools/build_map.py.
 
 const GRASS := Color(0.55, 0.68, 0.45)
+## v9.5 gate B, the owner's positions (x east, z south)
+const UNIV_GATE := Vector3(1026, 0, -108)
+const TERMINAL := Vector3(-648, 0, 224)
+const STADIUM := Vector3(-1129, 0, -548)
+## the courier's drop, in front of the gate on the Enghelab Street side
+const UNIV_DROP := Vector3(1026, 0, -92)
 
 static func build(root: Node3D, index: Dictionary) -> Node3D:
 	var all := Node3D.new()
 	all.name = "Places"
 	root.add_child(all)
+	var streamer: Node = root.get("streamer")
 	for l in index["landmarks"]:
 		var p := Vector3(l["x"], 0, l["z"])
 		var n: Node3D = null
 		match String(l["id"]):
 			"laleh_park": n = _park(80.0, 40)
 			"eram_park": n = _park(105.0, 60)
-			"univ_tehran": n = _gate("دانشگاه تهران", 34.0)
+			# v9.5 gate B: the owner's models replace the code-built gate, stadium and terminal
+			"univ_tehran": ModelsV2.place(all, streamer, "ut_gate", UNIV_GATE, PI)   # front (-Z) turned to Enghelab St.
 			"science_research": n = _gate("دانشگاه علوم و تحقیقات", 30.0)
 			"enghelab_sq": n = _square()
-			"azadi_stadium": n = _stadium()
-			"mehrabad_airport": n = _airport(index["airport"])
+			"azadi_stadium": ModelsV2.place(all, streamer, "azadi_stadium", STADIUM, 0.0, true)
+			"mehrabad_airport":
+				n = _airport(index["airport"])
+				ModelsV2.place(all, streamer, "mehrabad_terminal", TERMINAL, 0.0)
 			_: pass
 		if n:
 			n.name = "Place_" + String(l["id"])
 			all.add_child(n)
 			n.global_position = p if String(l["id"]) != "mehrabad_airport" else Vector3.ZERO
-			if String(l["id"]) == "univ_tehran":
-				n.global_position = p + Vector3(0, 0, 22.0)   # the gate on Enghelab Street, south of the campus
 			_range(n, 700.0)
 	return all
 
@@ -186,8 +194,7 @@ static func _airport(a: Array) -> Node3D:
 	while x < cx + hx - 50.0:
 		MeshKit.quad(st, Vector3(x, y + 0.02, cz - 0.6), Vector3(x + 18, y + 0.02, cz - 0.6), Vector3(x + 18, y + 0.02, cz + 0.6), Vector3(x, y + 0.02, cz + 0.6), Vector3.UP, Color(0.95, 0.95, 0.95))
 		x += 40.0
-	# terminal on the north side
-	MeshKit.box(st, Vector3(cx - 90, 0, cz - hz + 10), Vector3(cx + 90, 14, cz - hz + 40), Color(0.85, 0.86, 0.88))
+	# (v9.5 gate B: the terminal is the owner's model, ModelsV2 "mehrabad_terminal")
 	var field := MeshKit.mesh_instance(st, MeshKit.material(0.8))
 	n.add_child(field)
 	Streamer.map_twin(field, Color(0.26, 0.28, 0.26))

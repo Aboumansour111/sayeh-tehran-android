@@ -250,6 +250,8 @@ func animate(delta: float, amount: float, aiming := false) -> void:
 # forward by `lean_w` (ducking under the door frame). No external animation is used.
 var sit_w := 0.0
 var lean_w := 0.0
+## v9.5 gate B: astride a motorbike: knees apart round the tank, thighs down along it
+var straddle := 0.0
 var _to_person := Basis()
 var _to_person_ok := false
 
@@ -293,8 +295,9 @@ func _pose_sit() -> void:
 		var up_g := hips_g * skel.get_bone_pose(up)
 		var knee_g := up_g * skel.get_bone_pose(knee)
 		var cur := (knee_g.origin - up_g.origin).normalized()
-		var spread := right * (0.10 if side == "Right" else -0.10)
-		var q1 := Quaternion(cur, (fwd * 0.97 + down * 0.10 + spread).normalized())
+		var sp := 0.10 + 0.42 * straddle
+		var spread := right * (sp if side == "Right" else -sp)
+		var q1 := Quaternion(cur, (fwd * (0.97 - 0.30 * straddle) + down * (0.10 + 0.55 * straddle) + spread).normalized())
 		up_g = _turn(up, hips_g, q1, sit_w)
 		knee_g = up_g * skel.get_bone_pose(knee)
 		var foot_g := knee_g * skel.get_bone_pose(foot)

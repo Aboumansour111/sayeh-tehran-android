@@ -51,6 +51,7 @@ func setup(p_main: Node, index: Dictionary) -> void:
 		var v = index["missions"][k]
 		if v is Array:
 			points[k] = Vector3(v[0], 0, v[1])
+	points["courier_drop"] = Places.UNIV_DROP   # v9.5 gate B: in front of the university gate model
 	for d in DEFS:
 		var m := _column(Color(0.35, 0.85, 1.0, 0.30), 3.0)
 		add_child(m)

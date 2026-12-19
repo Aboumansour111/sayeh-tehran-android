@@ -136,6 +136,13 @@ func _build_graph() -> void:
 		astar.add_point(i, Vector3(pts[i][0], 0, pts[i][1]))
 	for e in g["edges"]:
 		astar.connect_points(int(e[0]), int(e[1]))
+	# v9.5 gate B: the graph stops short of the university gate model; one link from the nearest
+	# street node to the courier's drop in front of the gate, so the GPS route ends there
+	var drop := Places.UNIV_DROP
+	var near := astar.get_closest_point(drop)
+	var id := pts.size()
+	astar.add_point(id, drop)
+	astar.connect_points(near, id)
 	var idx: Dictionary = JSON.parse_string(FileAccess.open("res://assets/map/index.json", FileAccess.READ).get_as_text())
 	for l in idx["labels"]:
 		map_labels.append([l["name"], l["x"], l["z"], 18])

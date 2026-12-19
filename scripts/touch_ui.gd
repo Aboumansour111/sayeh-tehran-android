@@ -259,6 +259,8 @@ Sounds: engine idle/mid/start "Kia Ceed - engine and exhaust sound" by Digital C
   engine high "2006 Porsche Cayman S engine sound", CC BY-SA 3.0 (both via Wikimedia Commons).
 CC0: people and cap from Grab3D (grab3d.com); textures, sky and street lamp from Poly Haven;
   horns "Car Horn.wav" by 15HPanska_Ruttner_Jan (Wikimedia Commons).
+مدل‌های سه‌بعدی تهران (CC0): University of Tehran gate, Mehrabad terminal, Azadi Stadium, 125 motorbike, bicycle
+  (assets/models_v2, made for this game by its owner).
 Music: calm, drive and chase loops made for this game by synthesis (no samples).
 Map data (streets of west Tehran, places): (c) OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright).
 Font: Vazirmatn (SIL OFL 1.1). Muse images and textures: the game's owner."""

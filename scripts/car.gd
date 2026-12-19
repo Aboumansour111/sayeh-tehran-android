@@ -353,14 +353,15 @@ func setup(p_model: String, paint: Color, p_taxi := false) -> void:
 	_stagger = (_stagger + 7) % FAR_EVERY
 	taxi = p_taxi
 	model = p_model
-	model_fa = CarModels.MODELS[model]["fa"]
+	model_fa = CarModels.spec(model)["fa"]
+	is_bike = CarModels.BIKES.has(model)
 	visual = CarModels.build(model, paint, p_taxi)
 	add_child(visual)
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	var L: float = CarModels.MODELS[model]["len"]
-	var W: float = CarModels.MODELS[model]["wid"]
-	box.size = Vector3(W, 1.2, L)
+	var L: float = CarModels.spec(model)["len"]
+	var W: float = CarModels.spec(model)["wid"]
+	box.size = Vector3(W, 1.0 if is_bike else 1.2, L)
 	cs.shape = box
 	cs.position.y = 0.75
 	add_child(cs)
@@ -580,9 +581,22 @@ func _surface(delta: float) -> void:
 		speed = move_toward(speed, signf(speed) * cap, 14.0 * delta)
 	visual.position.y = move_toward(visual.position.y, 0.15 if s == 1 else 0.0, delta * 2.0)
 
+## v9.5 gate B: a motorbike leans into a turn, at most about 20 degrees (from speed and turn rate).
+var is_bike := false
+var lean := 0.0
+var _yaw_last := 0.0
+
 func _spin(delta: float) -> void:
-	var r: float = CarModels.MODELS[model]["wheel_r"]
+	var r: float = CarModels.spec(model)["wheel_r"]
 	roll -= speed / r * delta
+	if is_bike and delta > 0.0:
+		var yr := wrapf(global_rotation.y - _yaw_last, -PI, PI) / delta
+		_yaw_last = global_rotation.y
+		var want := clampf(atan(speed * yr / 9.8), -0.35, 0.35)
+		lean = lerpf(lean, want, clampf(delta * 6.0, 0.0, 1.0))
+		var lp := visual.get_node_or_null("Lean") as Node3D
+		if lp:
+			lp.rotation.z = lean
 	# roll_wheels sets each wheel's whole transform (the old per-node rotation on top of it
 	# fought it and twisted Tara's borrowed wheels)
 	CarModels.roll_wheels(visual, roll, -steer * 0.45)
@@ -643,7 +657,7 @@ func _target_rpm(v: float, load: float) -> float:
 	return clampf(base + k * (4800.0 - base) + load * 250.0, RPM_IDLE, RPM_MAX)
 
 func base_pitch() -> float:
-	return float(CarModels.MODELS["pride" if taxi else model].get("pitch", 1.0))
+	return float(CarModels.spec("pride" if taxi else model).get("pitch", 1.0))
 
 ## Turning the key when the player gets in: engine_start, or a failed crank if the engine is dead.
 func start_engine() -> void:

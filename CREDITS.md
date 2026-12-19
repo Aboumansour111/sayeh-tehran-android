@@ -93,3 +93,6 @@ tools/dev/make_chenar_far.py (leaf colour bled into the clear pixels for mipmaps
 - Streets of west Tehran and the 15 key places (tools/data/tehran-roads.geojson, tools/data/tehran-landmarks.geojson;
   the game files in assets/map/ are made from them by tools/build_map.py): © OpenStreetMap contributors,
   Open Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright
+
+## مدل‌های سه‌بعدی تهران (CC0) — v9.5
+سردر دانشگاه تهران، ترمینال مهرآباد، ورزشگاه آزادی، موتور ۱۲۵ و دوچرخه (assets/models_v2، مجوز CC0؛ متن کامل در assets/models_v2/LICENSE.txt).

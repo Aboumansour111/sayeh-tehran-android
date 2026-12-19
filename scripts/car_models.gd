@@ -16,6 +16,48 @@ const MODELS := {
 		"clearance": 0.20, "axles": [-1.342, 1.231], "track": 0.71, "tyre_w": 0.20},
 	"dena": {"fa": "دنا", "len": 4.50, "wid": 1.76, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"], "pitch": 1.0},
 }
+## v9.5 gate B: two-wheelers from assets/models_v2 (ModelsV2 materials); kept out of MODELS so traffic
+## and the parked rows never pick one. spec() reads either table.
+const BIKES := {
+	"motorbike_125": {"fa": "موتور ۱۲۵", "len": 1.95, "wid": 0.70, "wheel_r": 0.30, "pitch": 1.15, "bike": true,
+		"seat_y": 0.80, "seat_z": 0.12},
+}
+const BIKE_LOD0_END := 35.0
+const BIKE_LOD1_END := 250.0
+
+static func spec(model: String) -> Dictionary:
+	return BIKES[model] if BIKES.has(model) else MODELS[model]
+
+## Motorbike: LOD0 near, LOD1 far, both in a "Lean" pivot at the ground (the body leans in turns);
+## wheel_front and wheel_rear roll about their own axle (local Y of the GLB node), handlebar turns about
+## its own (raked) local Y with the steering. Both LODs share ModelsV2's materials and textures.
+static func _build_bike(model: String) -> Node3D:
+	var root := Node3D.new()
+	var lean := Node3D.new()
+	lean.name = "Lean"
+	root.add_child(lean)
+	var spin: Array = []
+	var bars: Array = []
+	for lod in 2:
+		var inst: Node3D = load("%s%s_LOD%d.glb" % [ModelsV2.DIR, model, lod]).instantiate()
+		inst.name = "LOD%d" % lod
+		lean.add_child(inst)
+		ModelsV2.apply_materials(inst, model)
+		ModelsV2._ranges(inst, 0.0 if lod == 0 else BIKE_LOD0_END, BIKE_LOD0_END if lod == 0 else BIKE_LOD1_END, lod == 0)
+		for w in ["wheel_front", "wheel_rear"]:
+			var n := inst.get_node_or_null(w) as Node3D
+			if n:
+				spin.append({"node": n, "base": n.transform, "centre": Vector3.ZERO, "axis": Vector3.UP,
+					"front": w == "wheel_front", "up": Vector3.UP})
+		var h := inst.get_node_or_null("handlebar") as Node3D
+		if h:
+			bars.append({"node": h, "base": h.transform})
+	root.set_meta("spin", spin)
+	root.set_meta("bars", bars)
+	var m: Dictionary = BIKES[model]
+	root.set_meta("box", AABB(Vector3(-m["wid"] * 0.5, 0, -m["len"] * 0.5), Vector3(m["wid"], 1.2, m["len"])))
+	return root
+
 ## Helper meshes some models ship with that must not be drawn.
 const HIDDEN := ["Collision", "ShadowCaster"]
 ## Interior parts never seen (opaque windows, the in-car view is a bonnet camera): not drawn.
@@ -249,6 +291,8 @@ static func _rel_xform(n: Node3D, root: Node3D) -> Transform3D:
 ## Returns a Node3D holding the car model. Front is -Z, wheels on y = 0.
 ## The models carry their own wheels, so no Wheel nodes are returned.
 static func build(model: String, paint: Color, taxi := false) -> Node3D:
+	if BIKES.has(model):
+		return _build_bike(model)
 	var m: Dictionary = MODELS[model]
 	var root := Node3D.new()
 	var pivot := Node3D.new()
@@ -701,6 +745,9 @@ static func roll_wheels(visual: Node3D, angle: float, steer_angle := 0.0) -> voi
 				var lean := Basis(fwd, float(bent["camber"]) * signf(side_x)) * Basis(up, 0.07 * sin(angle))
 				t = Transform3D(lean, pc - lean * pc) * t
 		(w["node"] as Node3D).transform = t
+	if visual.has_meta("bars"):
+		for b: Dictionary in visual.get_meta("bars"):
+			(b["node"] as Node3D).transform = (b["base"] as Transform3D) * Transform3D(Basis(Vector3.UP, steer_angle), Vector3.ZERO)
 
 static func _is_wheel(n: Node) -> bool:
 	var low := String(n.name).to_lower()

@@ -1,0 +1,223 @@
+class_name ModelsV2
+extends Node3D
+## v9.5 gate B: the owner's CC0 models (assets/models_v2) at scale 1.0, LOD0 near and LOD1 far.
+## The GLBs are imported without their embedded pictures; both LODs take the one shared, downsized base
+## colour texture per material from assets/models_v2/tex (tools/dev/models_v2_tex.py), VRAM-compressed.
+## Loading goes through Streamer.extra_steps: threaded loads, then one small step a frame inside the
+## streamer's 2.5 ms build budget (no single-frame stall).
+
+const DIR := "res://assets/models_v2/"
+const LOD0_END := 120.0
+const LOD1_END := 450.0
+const MARGIN := 10.0
+
+## id -> [footprint centre offset (x, z) in the model's frame, half size (x, z)]; procedural buildings
+## inside the footprint and 20 m round it are not built (Streamer.clear_zones).
+const FOOTPRINT := {
+	"ut_gate": [Vector2(0, 0), Vector2(20, 4.5)],
+	"mehrabad_terminal": [Vector2(0, -4), Vector2(95, 26)],
+	"azadi_stadium": [Vector2(0, 0), Vector2(148, 153)],
+}
+
+static var _mats := {}   # material name -> shared StandardMaterial3D with the shared texture
+
+var model := ""
+var far_lod1 := false     # the stadium: past LOD1_END still drawn with LOD1, without shadows
+var collide := true
+var loaded := false       # smoke test and shots
+var _state := 0
+var _paths: Array = []
+var _lod1: Node3D
+var _scenes := {}
+
+## Puts a model at (x, z) facing yaw (the model's front is -Z) and clears the city round it.
+static func place(parent: Node3D, streamer: Node, id: String, at: Vector3, yaw: float, far := false) -> ModelsV2:
+	var m := ModelsV2.new()
+	m.name = "Model_" + id
+	m.model = id
+	m.far_lod1 = far
+	parent.add_child(m)
+	m.global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	if FOOTPRINT.has(id):
+		var fp: Array = FOOTPRINT[id]
+		var c := Vector2(at.x, at.z) + (fp[0] as Vector2).rotated(-yaw)
+		Streamer.clear_zones.append([c, (fp[1] as Vector2) + Vector2(20, 20), yaw])
+	if streamer != null:
+		streamer.extra_steps.append(m.step)
+	else:
+		m.load_now()
+	return m
+
+## Blocking load (tests and tools only).
+func load_now() -> void:
+	while step() != 2:
+		pass
+
+## One build step: 0 = waiting for the loader thread, 1 = did some work, 2 = finished.
+func step() -> int:
+	match _state:
+		0:
+			_paths = [DIR + model + "_LOD0.glb", DIR + model + "_LOD1.glb"]
+			for p in _paths:
+				ResourceLoader.load_threaded_request(p)
+			_state = 1
+			return 1
+		1:
+			for p in _paths:
+				var s := ResourceLoader.load_threaded_get_status(p)
+				if s == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+					return 0
+				if s != ResourceLoader.THREAD_LOAD_LOADED:
+					push_error("ModelsV2: cannot load " + p)
+					_state = 9
+					return 2
+			for p in _paths:
+				_scenes[p] = ResourceLoader.load_threaded_get(p)
+			_state = 2
+			return 1
+		2:
+			var n := _inst(_paths[0])
+			_ranges(n, 0.0, LOD0_END, true)
+			_state = 3
+			return 1
+		3:
+			_lod1 = _inst(_paths[1])
+			_ranges(_lod1, LOD0_END, LOD1_END, true)
+			if far_lod1:
+				var f := _inst(_paths[1])
+				f.name = "LOD1_far"
+				_ranges(f, LOD1_END, 0.0, false)
+			_state = 4
+			return 1
+		4:
+			if collide:
+				_collision(_lod1)
+			loaded = true
+			_state = 9
+			return 2
+	return 2
+
+func _inst(path: String) -> Node3D:
+	var ps: PackedScene = _scenes[path]
+	var n: Node3D = ps.instantiate()
+	n.name = "LOD0" if path.ends_with("LOD0.glb") else "LOD1"
+	add_child(n)
+	apply_materials(n, model)
+	return n
+
+## Every surface takes the shared material of its name: imported settings (transparency, colour factor)
+## kept, the shared base colour texture put on.
+static func apply_materials(n: Node, id: String) -> void:
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		for s in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(s)
+			if m != null:
+				mi.set_surface_override_material(s, _shared(m, id))
+	for c in n.get_children():
+		apply_materials(c, id)
+
+static func _shared(m: Material, id: String) -> Material:
+	var key := id + "/" + m.resource_name
+	if _mats.has(key):
+		return _mats[key]
+	var out := m
+	if m is BaseMaterial3D:
+		var sm := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
+		var base := m.resource_name.trim_suffix("_baked")
+		for p in [DIR + "tex/" + id + "_" + base + "_base.png", DIR + "tex/" + base + "_base.png"]:
+			if ResourceLoader.exists(p):
+				sm.albedo_texture = load(p)
+				break
+		sm.normal_enabled = false
+		sm.normal_texture = null
+		sm.orm_texture = null
+		sm.roughness_texture = null
+		sm.metallic_texture = null
+		sm.metallic = 0.0
+		sm.roughness = 0.8 if sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED else 0.15
+		sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		out = sm
+	_mats[key] = out
+	return out
+
+static func _ranges(n: Node, begin: float, end: float, shadow: bool) -> void:
+	if n is GeometryInstance3D:
+		var g := n as GeometryInstance3D
+		g.visibility_range_begin = begin
+		g.visibility_range_begin_margin = MARGIN if begin > 0.0 else 0.0
+		g.visibility_range_end = end
+		g.visibility_range_end_margin = MARGIN if end > 0.0 else 0.0
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in n.get_children():
+		_ranges(c, begin, end, shadow)
+
+## Box collision in the model's frame (the headless smoke test has no mesh data for trimeshes):
+## the gate's two halves leave its 13 m middle passage open for people on foot; the terminal is one
+## block; the stadium's outer wall is a ring of boxes.
+const BOXES := {
+	"ut_gate": [[Vector3(-12, 7.15, 0), Vector3(11, 14.3, 8)], [Vector3(12, 7.15, 0), Vector3(11, 14.3, 8)]],
+	"mehrabad_terminal": [[Vector3(0, 7.5, 1.5), Vector3(180, 15, 37)]],
+}
+
+func _collision(_lod: Node3D) -> void:
+	var body := StaticBody3D.new()
+	body.name = "Body"
+	add_child(body)
+	var boxes: Array = BOXES.get(model, [])
+	if model == "azadi_stadium":
+		const N := 40
+		for k in N:
+			var a0 := TAU * k / N
+			var a1 := TAU * (k + 1) / N
+			var o0 := Vector3(cos(a0) * 141.0, 0, sin(a0) * 113.5)
+			var o1 := Vector3(cos(a1) * 141.0, 0, sin(a1) * 113.5)
+			boxes.append([(o0 + o1) * 0.5 + Vector3(0, 15, 0), Vector3(2.5, 30, o0.distance_to(o1) + 1.0), atan2(o1.x - o0.x, o1.z - o0.z)])
+	for bx in boxes:
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = bx[1]
+		cs.shape = sh
+		cs.transform = Transform3D(Basis(Vector3.UP, bx[2] if bx.size() > 2 else 0.0), bx[0])
+		body.add_child(cs)
+
+## v9.5 gate B: a bicycle parked on its stand (LOD0 to 30 m, LOD1 to 150 m) with one box to bump into.
+static func bicycle(parent: Node3D, at: Vector3, yaw: float) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Bicycle"
+	parent.add_child(n)
+	n.global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	for lod in 2:
+		var inst: Node3D = load("%sbicycle_LOD%d.glb" % [DIR, lod]).instantiate()
+		inst.name = "LOD%d" % lod
+		n.add_child(inst)
+		apply_materials(inst, "bicycle")
+		_ranges(inst, 0.0 if lod == 0 else 30.0, 30.0 if lod == 0 else 150.0, lod == 0)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(0.6, 1.1, 1.8)
+	cs.shape = sh
+	cs.position.y = 0.55
+	body.add_child(cs)
+	n.add_child(body)
+	return n
+
+## Bicycles at the kerb round the square's sidewalk and at the edges of the two parks.
+static func park_bicycles(root: Node3D) -> Array:
+	var out: Array = []
+	var all := Node3D.new()
+	all.name = "Bicycles"
+	root.add_child(all)
+	for i in 5:
+		var a := deg_to_rad(-120.0 + i * 7.0)
+		var p := Geo.ring_point(a, Geo.ROAD_W + 3.0)
+		var t := Geo.ring_tangent(a, Geo.ROAD_W + 3.0)
+		out.append(bicycle(all, Vector3(p.x, 0, p.z), atan2(-t.x, -t.z) + PI * 0.5))
+	for park in [[Vector3(993, 0, -260), 82.0], [Vector3(-876, 0, -516), 107.0]]:
+		for i in 4:
+			var a := PI * 0.5 + i * 0.09
+			var c: Vector3 = park[0]
+			var p := c + Vector3(cos(a), 0, sin(a)) * float(park[1])
+			out.append(bicycle(all, p, a))
+	return out

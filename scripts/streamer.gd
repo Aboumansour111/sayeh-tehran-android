@@ -341,6 +341,31 @@ static func _inside_cross(segs: PackedFloat32Array, grid: Dictionary, q: Vector2
 			return true
 	return false
 
+## True when p lies on the asphalt of another road, crossing or running alongside. A road that only
+## continues this one end to end does not count: p must project inside that segment, not past its ends.
+func _on_other_asphalt(j: Dictionary, p: Vector3, ri: int) -> bool:
+	var grid: Dictionary = j["grid"]
+	var q := Vector2(p.x, p.z)
+	var k := Vector2i(floori(q.x / JGRID), floori(q.y / JGRID))
+	if not grid.has(k):
+		return false
+	var segs: PackedFloat32Array = j["segs"]
+	for si in (grid[k] as PackedInt32Array):
+		var o := si * 6
+		if int(segs[o + 5]) == ri:
+			continue
+		var a := Vector2(segs[o], segs[o + 1])
+		var ab := Vector2(segs[o + 2], segs[o + 3]) - a
+		var L2 := ab.length_squared()
+		if L2 < 0.01:
+			continue
+		var t := (q - a).dot(ab) / L2
+		if t <= 0.0 or t >= 1.0:
+			continue
+		if q.distance_to(a + ab * t) < segs[o + 4] - 0.1:
+			return true
+	return false
+
 func _paint_st(j: Dictionary, p: Vector3) -> SurfaceTool:
 	var key := Vector2i(floori(p.x / PAINT_CELL), floori(p.z / PAINT_CELL))
 	var cells: Dictionary = j["paint"]
@@ -424,6 +449,11 @@ func _roads(j: Dictionary) -> bool:
 			if not _crossing(j, m, ri, d):
 				for sg in [-1.0, 1.0]:
 					var o: Vector3 = side * (hw - 0.35) * sg
+					# v9.5 A: no edge line on any other road's asphalt, a parallel carriageway included
+					# (OSM draws a dual carriageway as two ways side by side; their edge lines fell mid-road)
+					if _on_other_asphalt(j, a + d * k + o, ri) or _on_other_asphalt(j, m + o, ri) \
+							or _on_other_asphalt(j, a + d * k1 + o, ri):
+						continue
 					_paint_quad(j, a + d * k + o, a + d * k1 + o, 0.06, py, PAINT_GREY)
 					j["n_paint"] += 1
 			k = k1

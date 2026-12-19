@@ -54,8 +54,8 @@ var settings_box: Control
 const SETTINGS_PATH := "user://settings.cfg"
 
 func _ready() -> void:
-	font_b = load("res://fonts/Vazirmatn-Bold.ttf")
-	font_r = load("res://fonts/Vazirmatn-Regular.ttf")
+	font_b = msdf(load("res://fonts/Vazirmatn-Bold.ttf"))
+	font_r = msdf(load("res://fonts/Vazirmatn-Regular.ttf"))
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -132,6 +132,17 @@ func _ready() -> void:
 	_apply_layout()
 	_build_title()
 	_build_credits()
+
+## v9.5 A: HUD draw calls. A plain font keeps one glyph texture per size and another per outline size,
+## so every outlined label drew its outline and its fill from two textures and nothing batched
+## (about two draw calls per label). A multichannel SDF font draws every size and the outline from
+## one texture, so the labels batch. pixel_range covers the widest outline (size / 6, at most 7 px).
+static func msdf(f: FontFile) -> FontFile:
+	if f != null and not f.multichannel_signed_distance_field:
+		f.multichannel_signed_distance_field = true
+		f.msdf_pixel_range = 16
+		f.msdf_size = 48
+	return f
 
 func _label(f: Font, size: int, align: HorizontalAlignment) -> Label:
 	var l := Label.new()

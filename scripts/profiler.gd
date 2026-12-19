@@ -131,6 +131,17 @@ static func report(main: Node, label: String, log_path := "", per_group := true)
 		var du: Array = await _stable(main)
 		ui.root.visible = true
 		parts.append("hud_canvas=%d" % (base[2] - du[2]))
+		# v9.5 A: what each visible HUD child costs (hide it alone, measure, show it again)
+		var hud: Array = []
+		for c in ui.root.get_children():
+			if c is CanvasItem and (c as CanvasItem).visible:
+				var b0: Array = await _stable(main)
+				(c as CanvasItem).visible = false
+				var b1: Array = await _stable(main)
+				(c as CanvasItem).visible = true
+				if b0[2] != b1[2]:
+					hud.append("%s=%d" % [c.name, b0[2] - b1[2]])
+		out += "\nPROFILE %s hud children: %s" % [label, " ".join(hud)]
 	main.get_tree().paused = was_paused
 	await _frames(main, 2)
 	out += "\nPROFILE %s group draws (colour+shadow/tris): %s" % [label, " ".join(parts)]

@@ -55,7 +55,7 @@ func setup(p_ui: TouchUI) -> void:
 
 func _physics_process(delta: float) -> void:
 	if busy > 0.0:
-		_transition(delta)
+		_transition(0.0 if hold else delta)
 		return
 	var look := ui.take_look() if ui else Vector2.ZERO
 	yaw -= look.x * 0.0055
@@ -131,6 +131,7 @@ func _physics_process(delta: float) -> void:
 				var kind := "grass" if e < 1.0 and (absf(gp.x) > 36.0 or absf(gp.z) > 46.0) else "asphalt"
 				if step_sfx == null:
 					step_sfx = AudioStreamPlayer.new()
+					step_sfx.bus = "SFX"
 					add_child(step_sfx)
 				# v9: pack v3, six step variants, never the same twice in a row, pitch ±5%; softer on grass
 				step_sfx.stream = Sfx.variant("step", 6)
@@ -174,25 +175,112 @@ func toggle_cam() -> void:
 func aim() -> void:
 	aim_timer = 0.8
 
-# ---- getting in and out (v9): walk to the driver's door, the door opens, Arash slides down into the
-# seat, the door shuts and the engine starts; getting out is the same backwards. No jump cuts.
-# (The car models have no separate door meshes, so the door itself is heard, not seen.)
+# ---- getting in and out (v9.3). Getting in: walk to a spot just behind the door's swing, the door
+# opens on its hinge, step into the opening standing upright, turn the back to the seat and sit down
+# (hips lowered to seat height, thighs forward), then slide sideways into the cabin while the legs swing
+# in and the head ducks under the frame, and the door shuts. Getting out is the same backwards. If the
+# driver's side is blocked (wall, another car) Arash uses the passenger door and slides across.
+# Every step is a move of the root along a path that stays outside the shell or inside the opening/cabin.
 var busy := 0.0
+var hold := false   # screenshots: keep the getting-in pose still
 var _tr := {}
-const T_WALK := 0.5
-const T_SIT := 0.55
-const SINK := 0.45
+var _steps: Array = []
+const WALK_SPEED := 2.0
+const T_DOOR := 0.45
+const T_TURN := 0.35
+const T_SIT := 0.5
+const T_SLIDE := 0.7
+## Hip height of Arash standing (metres above his feet), measured from the skeleton at first use.
+var _hip_h := 0.0
 
-## The spot beside the driver's door (left side; cars here are left-hand drive).
-func _door_spot(c: Car) -> Vector3:
-	var p := c.global_transform * Vector3(-(c.half_w + 0.5), 0.0, -0.15)
-	p.y = 0.0
-	return p
+func _hip_height() -> float:
+	if _hip_h <= 0.0:
+		_hip_h = 0.95
+		if body and body.skel and body.skel.find_bone("Hips") >= 0:
+			var y := body.bone_world("Hips").y - body.global_position.y
+			if y > 0.5 and y < 1.3:
+				_hip_h = y
+	return _hip_h
 
-func _seat_spot(c: Car) -> Vector3:
-	var p := c.global_transform * Vector3(-0.35, 0.0, -0.15)
+## Door geometry of `c` on `side` ("L" driver, "R" passenger) in the car's own frame.
+func _door(c: Car, side: String) -> Dictionary:
+	var sx := -1.0 if side == "L" else 1.0
+	var h := c.visual.get_node_or_null("Door" + side) as Node3D
+	var box: AABB = c.visual.get_meta("box") if c.visual.has_meta("box") else AABB(Vector3(-c.half_w, 0, -c.half_l), Vector3(c.half_w * 2, 1.4, c.half_l * 2))
+	var z0 := -c.half_l * 0.44
+	var z1 := c.half_l * 0.08
+	if h and h.has_meta("box"):
+		var db: AABB = h.get_meta("box")
+		z0 = db.position.z
+		z1 = db.end.z
+	var seat_z := z1 - 0.34
+	var seat_h := box.position.y + box.size.y * 0.36
+	return {"sx": sx, "z0": z0, "z1": z1, "seat_z": seat_z, "seat_h": seat_h, "len": z1 - z0,
+		"edge": sx * (c.half_w + 0.02),
+		"wait": Vector3(sx * (c.half_w + 0.5), 0.0, z1 + 0.25),
+		"stand": Vector3(sx * (c.half_w + 0.36), 0.0, seat_z + 0.02),
+		"seat": Vector3(-c.half_w * 0.40, 0.0, seat_z)}
+
+## Whether a standing person fits at the car-frame point `local` (same query as stepping out).
+func _free_at(c: Car, local: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var sh := CapsuleShape3D.new()
+	sh.radius = 0.3
+	sh.height = 1.7
+	q.shape = sh
+	q.collision_mask = 1 | 2
+	q.exclude = [c.get_rid(), get_rid()]
+	var p := c.global_transform * local
 	p.y = 0.0
-	return p
+	q.transform = Transform3D(Basis.IDENTITY, p + Vector3(0, 0.95, 0))
+	return space.intersect_shape(q, 1).is_empty()
+
+## The door to use: the driver's unless a wall or another car blocks its opening.
+func door_side(c: Car) -> String:
+	for side in ["L", "R"]:
+		var d := _door(c, side)
+		if _free_at(c, d["stand"]) and _free_at(c, d["wait"]):
+			return side
+	return "L"
+
+## Walking path in the car's frame from `a` to `b` that keeps clear of the body: straight if the line
+## misses the car (grown by 0.55 m), else round the nearer end through its two corners.
+func _walk_path(c: Car, a: Vector3, b: Vector3) -> Array:
+	var hx := c.half_w + 0.55
+	var hz := c.half_l + 0.55
+	var rx := c.half_w + 0.22
+	var rz := c.half_l + 0.22
+	if not _seg_hits_rect(a, b, rx, rz):
+		return [a, b]
+	var best: Array = []
+	var best_len := INF
+	for ez in [-1.0, 1.0]:
+		var ca := Vector3(signf(a.x if absf(a.x) > 0.01 else 1.0) * hx, 0.0, ez * hz)
+		var cb := Vector3(signf(b.x if absf(b.x) > 0.01 else -1.0) * hx, 0.0, ez * hz)
+		var path := [a, ca, cb, b] if ca != cb else [a, ca, b]
+		if absf(a.z) > rz and signf(a.z) == ez:
+			path = [a, cb, b]
+		var ok := true
+		var n := 0.0
+		for i in path.size() - 1:
+			n += (path[i] as Vector3).distance_to(path[i + 1])
+			if _seg_hits_rect(path[i], path[i + 1], rx, rz):
+				ok = false
+		if ok and n < best_len:
+			best_len = n
+			best = path
+	return best if not best.is_empty() else [a, b]
+
+static func _seg_hits_rect(a: Vector3, b: Vector3, hx: float, hz: float) -> bool:
+	for i in 21:
+		var p := a.lerp(b, i / 20.0)
+		if absf(p.x) < hx and absf(p.z) < hz:
+			return true
+	return false
+
+func _yaw_of(dir: Vector3) -> float:
+	return atan2(-dir.x, -dir.z)
 
 func enter(c: Car, instant := false) -> void:
 	if instant:
@@ -200,8 +288,31 @@ func enter(c: Car, instant := false) -> void:
 		return
 	col.disabled = true
 	arm.add_excluded_object(c.get_rid())
-	_tr = {"car": c, "kind": "in", "t": 0.0, "from": global_position, "door": _door_spot(c), "opened": false}
-	busy = T_WALK + T_SIT
+	var side := door_side(c)
+	var d := _door(c, side)
+	var cy := c.global_rotation.y
+	var out_yaw := cy + (PI * 0.5 if side == "L" else -PI * 0.5)    # facing away from the car
+	var sink := _hip_height() - float(d["seat_h"])
+	var p0 := c.global_transform.affine_inverse() * global_position
+	p0.y = 0.0
+	_steps = []
+	var pts := _walk_path(c, p0, d["wait"])
+	for i in pts.size() - 1:
+		_steps.append({"k": "walk", "t": maxf((pts[i] as Vector3).distance_to(pts[i + 1]) / WALK_SPEED, 0.12), "a": pts[i], "b": pts[i + 1]})
+	_steps.append_array([
+		{"k": "door", "t": T_DOOR, "open": 1.0},
+		{"k": "walk", "t": maxf((d["wait"] as Vector3).distance_to(d["stand"]) / 1.2, 0.3), "a": d["wait"], "b": d["stand"]},
+		{"k": "turn", "t": T_TURN, "yaw": out_yaw},
+		{"k": "sit", "t": T_SIT, "sink": sink, "at": d["stand"]},
+		{"k": "slide", "t": T_SLIDE, "a": d["stand"], "b": Vector3(d["edge"] * 0.55 + float(d["sx"]) * -0.0, 0.0, d["seat_z"]), "yaw0": out_yaw, "yaw1": cy, "sink": sink},
+		{"k": "slide", "t": 0.35 if side == "L" else 0.75, "a": Vector3(d["edge"] * 0.55, 0.0, d["seat_z"]), "b": d["seat"], "yaw0": cy, "yaw1": cy, "sink": sink},
+		{"k": "door", "t": T_DOOR * 0.8, "open": 0.0},
+	])
+	_tr = {"car": c, "kind": "in", "side": side, "i": 0, "t": 0.0, "door": 0.0}
+	if OS.has_environment("SAYEH_DEBUG"):
+		print("ENTER PLAN ", c.model, " side ", side, " from ", p0, " path ", pts)
+	busy = 1.0
+	Sfx.play3d(c, Sfx.v3("door_open"), -4.0, 0.04, 8.0)
 
 func _attach(c: Car) -> void:
 	car = c
@@ -209,10 +320,14 @@ func _attach(c: Car) -> void:
 	if not c.crashed.is_connected(_on_crash):
 		c.crashed.connect(_on_crash)
 	body.visible = false
-	body.position.y = 0.0
+	body.position = Vector3.ZERO
+	body.sit_w = 0.0
+	body.lean_w = 0.0
 	col.disabled = true
 	arm.add_excluded_object(c.get_rid())
 	yaw = c.global_rotation.y
+	CarModels.set_door(c.visual, "L", 0.0)
+	CarModels.set_door(c.visual, "R", 0.0)
 	Sfx.play3d(c, Sfx.v3("door_close"), -4.0, 0.04, 8.0)
 	c.start_engine()
 
@@ -233,70 +348,110 @@ func leave(instant := false) -> void:
 		global_position = out
 		_free_from(c)
 		return
-	Sfx.play3d(c, Sfx.v3("door_open"), -4.0, 0.04, 8.0)
-	global_position = _seat_spot(c)
+	var side := door_side(c)
+	var d := _door(c, side)
+	var cy := c.global_rotation.y
+	var out_yaw := cy + (PI * 0.5 if side == "L" else -PI * 0.5)
+	var sink := _hip_height() - float(d["seat_h"])
+	var mid := Vector3(d["edge"] * 0.55, 0.0, d["seat_z"])
+	var away: Vector3 = c.global_transform.affine_inverse() * out
+	away.y = 0.0
+	if (away.x < 0.0) != (side == "L"):
+		away = d["wait"]
+	_steps = [
+		{"k": "door", "t": T_DOOR, "open": 1.0},
+		{"k": "slide", "t": 0.35 if side == "L" else 0.75, "a": d["seat"], "b": mid, "yaw0": cy, "yaw1": cy, "sink": sink},
+		{"k": "slide", "t": T_SLIDE, "a": mid, "b": d["stand"], "yaw0": cy, "yaw1": out_yaw, "sink": sink},
+		{"k": "stand", "t": T_SIT, "sink": sink, "at": d["stand"]},
+		{"k": "walk", "t": maxf((d["stand"] as Vector3).distance_to(d["wait"]) / 1.2, 0.3), "a": d["stand"], "b": d["wait"]},
+		{"k": "door", "t": T_DOOR * 0.8, "open": 0.0},
+		{"k": "walk", "t": maxf((d["wait"] as Vector3).distance_to(away) / WALK_SPEED, 0.05), "a": d["wait"], "b": away},
+	]
+	_tr = {"car": c, "kind": "out", "side": side, "i": 0, "t": 0.0, "door": 0.0}
+	busy = 1.0
+	global_position = c.global_transform * d["seat"]
+	global_position.y = 0.0
 	body.visible = true
-	body.position.y = -SINK
-	body.rotation.y = c.global_rotation.y
-	_tr = {"car": c, "kind": "out", "t": 0.0, "door": _door_spot(c), "to": out, "closed": false}
-	busy = T_SIT + T_WALK
+	body.sit_w = 1.0
+	body.lean_w = 0.0
+	body.position.y = -sink
+	body.rotation.y = cy
+	Sfx.play3d(c, Sfx.v3("door_open"), -4.0, 0.04, 8.0)
 
 func _free_from(c: Car) -> void:
 	body.visible = true
-	body.position.y = 0.0
+	body.position = Vector3.ZERO
+	body.sit_w = 0.0
+	body.lean_w = 0.0
 	col.disabled = false
 	arm.clear_excluded_objects()
+	CarModels.set_door(c.visual, "L", 0.0)
+	CarModels.set_door(c.visual, "R", 0.0)
 
+## One frame of the getting-in/out sequence: runs the current step, moves on when it is done.
 func _transition(delta: float) -> void:
 	var c: Car = _tr["car"]
+	var cx := c.global_transform
+	var cy := c.global_rotation.y
 	_tr["t"] += delta
-	var t: float = _tr["t"]
-	busy = maxf(busy - delta, 0.0)
-	var walk_dir := Vector3.ZERO
-	if _tr["kind"] == "in":
-		if t < T_WALK:
-			var k := t / T_WALK
-			var a: Vector3 = _tr["from"]
-			var d: Vector3 = _tr["door"]
-			global_position = a.lerp(d, k)
-			walk_dir = d - a
-			body.animate(delta, 1.0)
-		else:
-			if not _tr["opened"]:
-				_tr["opened"] = true
-				Sfx.play3d(c, Sfx.v3("door_open"), -4.0, 0.04, 8.0)
-			var k := clampf((t - T_WALK) / T_SIT, 0.0, 1.0)
-			var s := k * k * (3.0 - 2.0 * k)
-			global_position = (_tr["door"] as Vector3).lerp(_seat_spot(c), s)
-			body.position.y = -SINK * s
-			body.rotation.y = lerp_angle(body.rotation.y, c.global_rotation.y, clampf(delta * 10.0, 0.0, 1.0))
-			body.animate(delta, 0.0)
-		if busy <= 0.0:
-			_attach(c)
-	else:
-		if t < T_SIT:
-			var k := t / T_SIT
-			var s := k * k * (3.0 - 2.0 * k)
-			global_position = _seat_spot(c).lerp(_tr["door"], s)
-			body.position.y = -SINK * (1.0 - s)
-			body.animate(delta, 0.0)
-		else:
-			if not _tr["closed"]:
-				_tr["closed"] = true
-				body.position.y = 0.0
-				Sfx.play3d(c, Sfx.v3("door_close"), -4.0, 0.04, 8.0)
-			var k := clampf((t - T_SIT) / T_WALK, 0.0, 1.0)
-			var d: Vector3 = _tr["door"]
-			var e: Vector3 = _tr["to"]
-			global_position = d.lerp(e, k)
-			walk_dir = e - d
-			body.animate(delta, 1.0)
-		if busy <= 0.0:
-			_free_from(c)
-	if walk_dir.length() > 0.05:
-		body.rotation.y = lerp_angle(body.rotation.y, atan2(-walk_dir.x, -walk_dir.z), clampf(delta * 12.0, 0.0, 1.0))
-	rig.global_position = global_position + Vector3(0, 1.65, 0) + Basis(Vector3.UP, yaw) * Vector3(0.45, 0, 0)
-	arm.spring_length = lerpf(arm.spring_length, 5.0, clampf(delta * 3.0, 0.0, 1.0))
+	var st: Dictionary = _steps[_tr["i"]]
+	var k := clampf(float(_tr["t"]) / float(st["t"]), 0.0, 1.0)
+	var s := k * k * (3.0 - 2.0 * k)
+	var anim := 0.0
+	match st["k"]:
+		"walk":
+			var a: Vector3 = st["a"]
+			var b: Vector3 = st["b"]
+			global_position = cx * a.lerp(b, k)
+			global_position.y = 0.0
+			var dir := cx.basis * (b - a)
+			if dir.length() > 0.05:
+				body.rotation.y = lerp_angle(body.rotation.y, _yaw_of(dir), clampf(delta * 12.0, 0.0, 1.0))
+			anim = 1.0
+		"door":
+			var from: float = _tr["door"]
+			CarModels.set_door(c.visual, _tr["side"], lerpf(from, float(st["open"]), s))
+			if k >= 1.0:
+				_tr["door"] = st["open"]
+				if float(st["open"]) == 0.0:
+					Sfx.play3d(c, Sfx.v3("door_close"), -4.0, 0.04, 8.0)
+		"turn":
+			body.rotation.y = lerp_angle(body.rotation.y, float(st["yaw"]), clampf(delta * 14.0, 0.0, 1.0))
+		"sit", "stand":
+			var w := s if st["k"] == "sit" else 1.0 - s
+			body.sit_w = w
+			body.position.y = -float(st["sink"]) * w
+			# back toward the seat edge a little while the hips go down
+			var at: Vector3 = st["at"]
+			var sx := signf(at.x)
+			global_position = cx * (at + Vector3(-sx * 0.12 * w, 0.0, 0.0))
+			global_position.y = 0.0
+		"slide":
+			var a2: Vector3 = st["a"]
+			var b2: Vector3 = st["b"]
+			var sx2 := signf(a2.x if absf(a2.x) > absf(b2.x) else b2.x)
+			var off := Vector3(-sx2 * 0.12, 0.0, 0.0) if absf(a2.x) > c.half_w else Vector3.ZERO
+			global_position = cx * (a2 + off).lerp(b2, s)
+			global_position.y = 0.0
+			body.sit_w = 1.0
+			body.position.y = -float(st["sink"])
+			body.rotation.y = lerp_angle(float(st["yaw0"]), float(st["yaw1"]), s)
+			# duck under the door frame while crossing the sill
+			var x_here := absf((cx.affine_inverse() * global_position).x)
+			body.lean_w = clampf(1.0 - absf(x_here - c.half_w * 0.85) / 0.45, 0.0, 1.0)
+	body.animate(delta, anim)
+	if k >= 1.0:
+		_tr["i"] += 1
+		_tr["t"] = 0.0
+		if _tr["i"] >= _steps.size():
+			busy = 0.0
+			if _tr["kind"] == "in":
+				_attach(c)
+			else:
+				_free_from(c)
+	# camera a little back and up so the whole move is seen
+	rig.global_position = global_position + Vector3(0, 2.0, 0) + Basis(Vector3.UP, yaw) * Vector3(0.45, 0, 0)
+	arm.spring_length = lerpf(arm.spring_length, 5.6, clampf(delta * 3.0, 0.0, 1.0))
 	rig.rotation = Vector3(pitch, yaw, 0)
 
 ## A free spot beside the car to step out to: driver's side, then passenger side, behind, in front.
@@ -321,3 +476,25 @@ func _exit_spot(c: Car) -> Vector3:
 	var f: Vector3 = c.global_position + tries[0]
 	f.y = 0.0
 	return f
+
+## Smoke test (v9.3): how many of the head and thigh joints are inside the car's shell right now, outside
+## the cabin and outside the open door's aperture (0 means nothing passes through the body).
+func through_body(c: Car) -> int:
+	if not body.visible:
+		return 0
+	var box: AABB = c.visual.get_meta("box")
+	var inv := c.global_transform.affine_inverse()
+	var dl := _door(c, "L")
+	var n := 0
+	for b in ["Head", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"]:
+		var p := inv * body.bone_world(b)
+		var shell := box.grow(-0.03).has_point(p)
+		var cabin := absf(p.x) < c.half_w - 0.14 and p.y > box.position.y + 0.22 and p.y < box.end.y - 0.04 \
+			and p.z > float(dl["z0"]) - 0.05 and p.z < c.half_l * 0.55
+		var aperture := absf(p.x) > c.half_w - 0.35 and p.z > float(dl["z0"]) and p.z < float(dl["z1"]) \
+			and p.y > box.position.y + box.size.y * 0.18 and p.y < box.position.y + box.size.y * 0.93
+		if shell and not cabin and not aperture:
+			n += 1
+			if OS.has_environment("SAYEH_DEBUG"):
+				print("THROUGH step=%s/%d bone=%s p=%s box=%s z0=%.2f z1=%.2f" % [_steps[_tr.get("i", 0)]["k"] if _tr.get("i", 0) < _steps.size() else "-", _tr.get("i", 0), b, p, box, dl["z0"], dl["z1"]])
+	return n

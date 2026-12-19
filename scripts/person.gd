@@ -223,6 +223,76 @@ func animate(delta: float, amount: float, aiming := false) -> void:
 		skel.set_bone_pose_rotation(_arm_bone, rest.slerp(want, aim_w))
 	if gun:
 		gun.visible = aim_w > 0.5
+	if sit_w > 0.0 or lean_w > 0.0:
+		_pose_sit()
+
+# ---- sitting (v9.3): Arash has only walk/run clips, so the seated pose is made here on top of the idle
+# pose: thighs swing forward to the horizontal, shins hang down from the knee, the upper body leans
+# forward by `lean_w` (ducking under the door frame). No external animation is used.
+var sit_w := 0.0
+var lean_w := 0.0
+var _to_person := Basis()
+var _to_person_ok := false
+
+func _skel_basis() -> Basis:
+	if not _to_person_ok:
+		var t := Transform3D.IDENTITY
+		var n: Node = skel
+		while n != null and n != self:
+			if n is Node3D:
+				t = (n as Node3D).transform * t
+			n = n.get_parent()
+		_to_person = t.basis.orthonormalized()
+		_to_person_ok = true
+	return _to_person
+
+## Turns bone `b` (by a global-space rotation q applied at weight w) given its parent's global pose.
+func _turn(b: int, parent_g: Transform3D, q: Quaternion, w: float) -> Transform3D:
+	var local := skel.get_bone_pose(b)
+	var g := parent_g * local
+	var want := Basis(q) * g.basis
+	var nl := (parent_g.basis.inverse() * want).get_rotation_quaternion()
+	var r := local.basis.get_rotation_quaternion().slerp(nl, w)
+	skel.set_bone_pose_rotation(b, r)
+	return parent_g * Transform3D(Basis(r).scaled(local.basis.get_scale()), local.origin)
+
+func _pose_sit() -> void:
+	var inv := _skel_basis().inverse()
+	var fwd := (inv * Vector3(0, 0, -1)).normalized()
+	var down := (inv * Vector3(0, -1, 0)).normalized()
+	var right := (inv * Vector3(1, 0, 0)).normalized()
+	var hips := skel.find_bone("Hips")
+	if hips < 0:
+		return
+	var hips_g := skel.get_bone_global_pose(skel.get_bone_parent(hips)) * skel.get_bone_pose(hips) if skel.get_bone_parent(hips) >= 0 else skel.get_bone_pose(hips)
+	for side in ["Left", "Right"]:
+		var up := skel.find_bone(side + "UpLeg")
+		var knee := skel.find_bone(side + "Leg")
+		var foot := skel.find_bone(side + "Foot")
+		if up < 0 or knee < 0 or foot < 0:
+			continue
+		var up_g := hips_g * skel.get_bone_pose(up)
+		var knee_g := up_g * skel.get_bone_pose(knee)
+		var cur := (knee_g.origin - up_g.origin).normalized()
+		var spread := right * (0.10 if side == "Right" else -0.10)
+		var q1 := Quaternion(cur, (fwd * 0.97 + down * 0.10 + spread).normalized())
+		up_g = _turn(up, hips_g, q1, sit_w)
+		knee_g = up_g * skel.get_bone_pose(knee)
+		var foot_g := knee_g * skel.get_bone_pose(foot)
+		var cur2 := (foot_g.origin - knee_g.origin).normalized()
+		var q2 := Quaternion(cur2, (down * 0.94 + fwd * 0.30).normalized())
+		_turn(knee, up_g, q2, sit_w)
+	var spine := skel.find_bone("Spine")
+	if spine >= 0 and lean_w > 0.0:
+		_turn(spine, hips_g, Quaternion(right, -0.55), lean_w)
+
+## World position of a bone (smoke test: nothing of the body may pass through a car's shell).
+func bone_world(name: String) -> Vector3:
+	var b := skel.find_bone(name)
+	if b < 0:
+		return global_position
+	skel.force_update_all_bone_transforms()
+	return skel.global_transform * skel.get_bone_global_pose(b).origin
 
 func pose_arrested() -> void:
 	_play("idle")

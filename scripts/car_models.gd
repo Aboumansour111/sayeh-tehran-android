@@ -5,15 +5,16 @@ extends RefCounted
 ## faces -Z, centred on X/Z and set on the ground.
 
 const MODELS := {
-	"pride": {"fa": "پراید", "len": 3.90, "wid": 1.60, "wheel_r": 0.27, "file": "pride", "front_pos_z": true, "paint": ["Pride_Body"]},
-	"405": {"fa": "پژو ۴۰۵", "len": 4.41, "wid": 1.70, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"]},
-	"pars": {"fa": "پژو پارس", "len": 4.48, "wid": 1.72, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"]},
-	"samand": {"fa": "سمند", "len": 4.50, "wid": 1.74, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"]},
-	"tara": {"fa": "تارا", "len": 4.45, "wid": 1.78, "wheel_r": 0.31, "file": "tara", "front_pos_z": true, "paint": ["paint1"],
+	"pride": {"fa": "پراید", "len": 3.90, "wid": 1.60, "wheel_r": 0.27, "file": "pride", "front_pos_z": true, "paint": ["Pride_Body"],
+		"door_nodes": {"L": ["Door_Left", "Glass_FL"], "R": ["Door_Right", "Glass_FR"]}, "pitch": 0.95},
+	"405": {"fa": "پژو ۴۰۵", "len": 4.41, "wid": 1.70, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
+	"pars": {"fa": "پژو پارس", "len": 4.48, "wid": 1.72, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
+	"samand": {"fa": "سمند", "len": 4.50, "wid": 1.74, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"], "pitch": 1.0},
+	"tara": {"fa": "تارا", "len": 4.45, "wid": 1.78, "wheel_r": 0.31, "file": "tara", "front_pos_z": true, "paint": ["paint1"], "pitch": 1.02, "door_side": 0.13,
 		# No wheels in the model: body lifted by its ground clearance, borrowed wheels set in the
 		# wheel arches measured from the mesh (axle z in metres from the body centre, front first).
 		"clearance": 0.20, "axles": [-1.342, 1.231], "track": 0.71, "tyre_w": 0.20},
-	"dena": {"fa": "دنا", "len": 4.50, "wid": 1.76, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"]},
+	"dena": {"fa": "دنا", "len": 4.50, "wid": 1.76, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"], "pitch": 1.0},
 }
 ## Helper meshes some models ship with that must not be drawn.
 const HIDDEN := ["Collision", "ShadowCaster"]
@@ -169,7 +170,9 @@ static func _is_flat(mat: Material) -> bool:
 ## Four finishes are enough at game distance: lamp (glowing, unshaded), chrome, gloss and matte.
 static func _flat_key(b: StandardMaterial3D) -> String:
 	var kind := "matte"
-	if b.emission_enabled and b.emission_energy_multiplier > 0.0 and b.emission != Color.BLACK:
+	if b.resource_name.to_lower().contains("headl"):
+		kind = "headl"   # v9.3: kept apart so a headlight can break (Tara's lamps are plain materials)
+	elif b.emission_enabled and b.emission_energy_multiplier > 0.0 and b.emission != Color.BLACK:
 		kind = "lamp"
 	elif b.metallic >= 0.5:
 		kind = "chrome"
@@ -197,7 +200,7 @@ static func _flat_mat(b: StandardMaterial3D) -> StandardMaterial3D:
 			"chrome":
 				f.metallic = 0.9
 				f.roughness = 0.2
-			"gloss":
+			"gloss", "headl":
 				f.roughness = 0.3
 			_:
 				f.roughness = 0.8
@@ -388,13 +391,33 @@ static func _merge_body(root: Node3D, pivot: Node3D, spin: Array, model: String,
 	if done.is_empty():
 		return
 	if not _bodies.has(model):
-		var tools := {}   # key -> SurfaceTool
-		var mats := {}    # key -> Material
-		var paint_keys := {}
+		# v9.3 doors: the driver's and passenger's front doors leave the merged body as their own meshes
+		# on a hinge. The Pride ships separate door nodes (Door_Left/Door_Right and their glass); the
+		# other models are one shell, so the triangles inside a side box at the front door are split off.
+		var cfg: Dictionary = MODELS[model]
+		var bb := AABB()
+		var bfirst := true
+		for mi: MeshInstance3D in done:
+			var b := (pivot.transform * _rel_xform(mi, pivot)) * mi.get_aabb()
+			bb = b if bfirst else bb.merge(b)
+			bfirst = false
+		var dz: Array = cfg.get("door", [-0.22, 0.04])
+		var zone := {"z0": dz[0] * bb.size.z, "z1": dz[1] * bb.size.z,
+			"y0": bb.position.y + bb.size.y * float(cfg.get("door_y0", 0.18)), "y1": bb.position.y + bb.size.y * float(cfg.get("door_y1", 0.93)),
+			"xl": bb.position.x + bb.size.x * float(cfg.get("door_side", DOOR_SIDE)), "xr": bb.end.x - bb.size.x * float(cfg.get("door_side", DOOR_SIDE))}
+		var names: Dictionary = cfg.get("door_nodes", {})
+		zone["names_only"] = not names.is_empty()
+		var groups := {"": [{}, {}, {}], "L": [{}, {}, {}], "R": [{}, {}, {}]}   # tools, mats, paint keys
+		var dbox := {"L": [], "R": []}
 		var shadow := SurfaceTool.new()
 		shadow.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for mi: MeshInstance3D in done:
 			var xf := pivot.transform * _rel_xform(mi, pivot)
+			var whole := ""
+			for side in names:
+				for n: String in names[side]:
+					if String(mi.name).begins_with(n):
+						whole = side
 			for s in mi.mesh.get_surface_count():
 				if mi.mesh.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
 					continue
@@ -404,6 +427,7 @@ static func _merge_body(root: Node3D, pivot: Node3D, spin: Array, model: String,
 				var key := ""
 				var src: Mesh = mi.mesh
 				var ss := s
+				var is_paint := false
 				if _is_flat(mat):
 					key = "flat_" + _flat_key(mat as StandardMaterial3D)
 					src = _coloured(mi.mesh, s, _flat_colour(mat as StandardMaterial3D))
@@ -412,13 +436,16 @@ static func _merge_body(root: Node3D, pivot: Node3D, spin: Array, model: String,
 				else:
 					var fmt: int = mi.mesh.surface_get_format(s) & (Mesh.ARRAY_FORMAT_NORMAL | Mesh.ARRAY_FORMAT_TANGENT | Mesh.ARRAY_FORMAT_COLOR | Mesh.ARRAY_FORMAT_TEX_UV | Mesh.ARRAY_FORMAT_TEX_UV2)
 					key = "%d_%d" % [mat.get_instance_id() if mat else 0, fmt]
-					if mat != null and mat.has_meta("paint"):
-						paint_keys[key] = true
-				if not tools.has(key):
-					var st := SurfaceTool.new()
-					tools[key] = st
-					mats[key] = mat
-				(tools[key] as SurfaceTool).append_from(src, ss, xf)
+					is_paint = mat != null and mat.has_meta("paint")
+				var parts := _split_doors(src, ss, xf, zone, whole, dbox)
+				for side in parts:
+					var g: Array = groups[side]
+					if not g[0].has(key):
+						g[0][key] = SurfaceTool.new()
+						g[1][key] = mat
+					if is_paint:
+						g[2][key] = true
+					(g[0][key] as SurfaceTool).append_from(parts[side], 0, xf)
 				var opaque: bool = not (mat is BaseMaterial3D) or (mat as BaseMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
 				if opaque:
 					var pa := mi.mesh.surface_get_arrays(s)
@@ -429,16 +456,21 @@ static func _merge_body(root: Node3D, pivot: Node3D, spin: Array, model: String,
 					var pm := ArrayMesh.new()
 					pm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, po)
 					shadow.append_from(pm, 0, xf)
-		var merged := ArrayMesh.new()
-		var paint_ids: Array = []
-		for k in tools.keys():
-			var st: SurfaceTool = tools[k]
-			merged = st.commit(merged)
-			merged.surface_set_material(merged.get_surface_count() - 1, mats[k])
-			if paint_keys.has(k):
-				paint_ids.append([merged.get_surface_count() - 1, (mats[k] as Material).get_meta("src")])
-		_bodies[model] = {"mesh": merged, "shadow": shadow.commit(), "paint": paint_ids,
-			"far": _far_mesh(root, done, spin)}
+		var body_g: Array = _commit_group(groups[""])
+		var entry0 := {"mesh": body_g[0], "shadow": shadow.commit(), "paint": body_g[1],
+			"far": _far_mesh(root, done, spin), "box": bb, "zone": zone}
+		for side in ["L", "R"]:
+			var pts: Array = dbox[side]
+			if pts.is_empty():
+				continue
+			var db := AABB(pts[0], Vector3.ZERO)
+			for p: Vector3 in pts:
+				db = db.expand(p)
+			var g2: Array = _commit_group(groups[side])
+			# hinge on the door's front edge, at its outer face
+			var hinge := Vector3(db.position.x if side == "L" else db.end.x, 0.0, db.position.z)
+			entry0["door_" + side] = {"mesh": g2[0], "paint": g2[1], "hinge": hinge, "box": db}
+		_bodies[model] = entry0
 	var entry: Dictionary = _bodies[model]
 	var body := MeshInstance3D.new()
 	body.name = "Body"
@@ -447,6 +479,26 @@ static func _merge_body(root: Node3D, pivot: Node3D, spin: Array, model: String,
 	for p: Array in entry["paint"]:
 		body.set_surface_override_material(p[0], _paint_mat(p[1], col, two_sided))
 	root.add_child(body)
+	root.set_meta("box", entry["box"])
+	for side in ["L", "R"]:
+		if not entry.has("door_" + side):
+			continue
+		var d: Dictionary = entry["door_" + side]
+		var hinge := Node3D.new()
+		hinge.name = "Door" + side
+		hinge.position = d["hinge"]
+		var dm := MeshInstance3D.new()
+		dm.name = "Mesh"
+		dm.mesh = d["mesh"]
+		dm.position = -(d["hinge"] as Vector3)
+		dm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		dm.visibility_range_end = FAR_FROM
+		dm.visibility_range_end_margin = 10.0
+		for p: Array in d["paint"]:
+			dm.set_surface_override_material(p[0], _paint_mat(p[1], col, two_sided))
+		hinge.add_child(dm)
+		hinge.set_meta("box", d["box"])
+		root.add_child(hinge)
 	# Beyond FAR_FROM metres the car is one painted surface and one vertex-coloured surface, wheels included.
 	body.visibility_range_end = FAR_FROM
 	body.visibility_range_end_margin = 10.0
@@ -485,6 +537,79 @@ static func _prune(n: Node, keep: Dictionary) -> bool:
 			n.remove_child(c)
 			c.free()
 	return need
+
+## Fraction of the car's width, from each side, that counts as the door skin when splitting a shell.
+const DOOR_SIDE := 0.24
+
+## Splits surface `ss` of `src` into body and door parts by each triangle's centre (in root space through
+## `xf`): returns {"": mesh, "L": mesh, "R": mesh} (only the parts that got triangles). `whole` sends
+## every triangle to one side (the Pride's own door nodes). Door vertices (root space) go to `dbox`.
+static func _split_doors(src: Mesh, ss: int, xf: Transform3D, zone: Dictionary, whole: String, dbox: Dictionary) -> Dictionary:
+	var a := src.surface_get_arrays(ss)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	if idx.is_empty():
+		idx.resize(v.size())
+		for i in v.size():
+			idx[i] = i
+	var lists := {"": PackedInt32Array(), "L": PackedInt32Array(), "R": PackedInt32Array()}
+	var z0: float = zone["z0"]
+	var z1: float = zone["z1"]
+	var y0: float = zone["y0"]
+	var y1: float = zone["y1"]
+	var xl: float = zone["xl"]
+	var xr: float = zone["xr"]
+	for t in range(0, idx.size() - 2, 3):
+		var side := whole
+		if side == "" and not zone.get("names_only", false):
+			var c := xf * ((v[idx[t]] + v[idx[t + 1]] + v[idx[t + 2]]) / 3.0)
+			if c.z > z0 and c.z < z1 and c.y > y0 and c.y < y1:
+				if c.x < xl:
+					side = "L"
+				elif c.x > xr:
+					side = "R"
+		var l: PackedInt32Array = lists[side]
+		l.append(idx[t]); l.append(idx[t + 1]); l.append(idx[t + 2])
+		lists[side] = l
+		if side != "":
+			for k in 3:
+				(dbox[side] as Array).append(xf * v[idx[t + k]])
+	var out := {}
+	for side in lists:
+		var l: PackedInt32Array = lists[side]
+		if l.is_empty():
+			continue
+		if side == "" and lists["L"].is_empty() and lists["R"].is_empty():
+			var am0 := ArrayMesh.new()
+			am0.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			out[""] = am0
+			continue
+		var b := a.duplicate()
+		b[Mesh.ARRAY_INDEX] = l
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b)
+		out[side] = am
+	return out
+
+## [ArrayMesh, paint ids] from a group of [SurfaceTools by key, materials by key, paint keys].
+static func _commit_group(g: Array) -> Array:
+	var merged := ArrayMesh.new()
+	var paint_ids: Array = []
+	for k in (g[0] as Dictionary).keys():
+		var st: SurfaceTool = g[0][k]
+		merged = st.commit(merged)
+		merged.surface_set_material(merged.get_surface_count() - 1, g[1][k])
+		if (g[2] as Dictionary).has(k):
+			paint_ids.append([merged.get_surface_count() - 1, (g[1][k] as Material).get_meta("src")])
+	return [merged, paint_ids]
+
+## Opens the car's front door on `side` ("L" driver, "R" passenger) by `amount` 0..1 (about 65 degrees).
+static func set_door(visual: Node3D, side: String, amount: float) -> void:
+	var h := visual.get_node_or_null("Door" + side) as Node3D
+	if h:
+		h.rotation.y = (-1.0 if side == "L" else 1.0) * DOOR_OPEN * clampf(amount, 0.0, 1.0)
+
+const DOOR_OPEN := 1.13
 
 static var _wheel_src: Node3D
 
@@ -549,19 +674,32 @@ static func _borrow_wheels(root: Node3D, m: Dictionary, spin: Array) -> void:
 
 ## Turns the model's own wheels by `angle` radians (accumulated roll).
 ## `steer_angle` (radians about the car's up axis) turns the front wheels.
+## v9.3: a car at damage stage 4 has meta "bent" {side, camber}: that front wheel leans (camber, about
+## the car's forward axis) and wobbles about its up axis once per turn.
 static func roll_wheels(visual: Node3D, angle: float, steer_angle := 0.0) -> void:
 	if visual == null or not visual.has_meta("spin"):
 		return
+	var bent: Dictionary = visual.get_meta("bent") if visual.has_meta("bent") else {}
 	for w: Dictionary in visual.get_meta("spin"):
 		var base: Transform3D = w["base"]
 		var c: Vector3 = w["centre"]
 		var b := Basis(w["axis"], angle)
 		var t := base * Transform3D(b, c - b * c)
+		var pc := base * c
 		if w.get("front", false) and absf(steer_angle) > 0.0001:
 			# steer about the up axis in the parent frame, through the wheel centre
-			var pc := base * c
 			var s := Basis(w["up"], steer_angle)
 			t = Transform3D(s, pc - s * pc) * t
+		if not bent.is_empty() and w.get("front", false):
+			var node := w["node"] as Node3D
+			var to_root := _rel_xform(node.get_parent() as Node3D, visual) if node.get_parent() is Node3D else Transform3D.IDENTITY
+			var side_x := (to_root * pc).x
+			if signf(side_x) == signf(float(bent["side"])):
+				var up: Vector3 = w["up"]
+				var axle := (base.basis * (w["axis"] as Vector3)).normalized()
+				var fwd := axle.cross(up).normalized()
+				var lean := Basis(fwd, float(bent["camber"]) * signf(side_x)) * Basis(up, 0.07 * sin(angle))
+				t = Transform3D(lean, pc - lean * pc) * t
 		(w["node"] as Node3D).transform = t
 
 static func _is_wheel(n: Node) -> bool:

@@ -773,8 +773,8 @@ func _shots(dir: String) -> void:
 	await _save(dir, "17_minimap")
 	await Profiler.report(self, "17_minimap", dir.path_join("profile.txt"))
 	ui.map.open_full(true)
-	ui.map._zoom = 0.9
-	ui.map._pan = Vector2(60, -60)
+	ui.map._zoom = 0.5
+	ui.map._pan = Vector2(80, 0)
 	await _wait(2)
 	ui.map.tap(ui.map._w2s(Geo.ring_point(0.0, Geo.ROAD_W + 300.0)))
 	await _wait(10)

@@ -59,7 +59,7 @@ var _pinch_d := 0.0
 var _redraw_t := 0.0
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	font = load("res://fonts/Vazirmatn-Bold.ttf")
 	tex = ImageTexture.create_from_image(bake())
@@ -264,15 +264,20 @@ static func _clip(a: Vector2, b: Vector2, R: float) -> PackedVector2Array:
 		return PackedVector2Array()
 	return PackedVector2Array([a + d * t0, a + d * t1])
 
+## The canvas size (1280x720 base, wider on long phones). Read from the viewport so the full map never
+## depends on this Control's own layout (CI shot 18 drew into a 0x0 rect).
+func _vs() -> Vector2:
+	return get_viewport_rect().size
+
 func _w2s(p: Vector3) -> Vector2:
-	return size * 0.5 + (Vector2(p.x, p.z) - _pan) * _zoom
+	return _vs() * 0.5 + (Vector2(p.x, p.z) - _pan) * _zoom
 
 func _s2w(s: Vector2) -> Vector3:
-	var v := (s - size * 0.5) / _zoom + _pan
+	var v := (s - _vs() * 0.5) / _zoom + _pan
 	return Vector3(v.x, 0, v.y)
 
 func _draw_full() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.07, 0.07, 0.96))
+	draw_rect(Rect2(Vector2.ZERO, _vs()), Color(0.06, 0.07, 0.07, 0.96))
 	var tl := _w2s(Vector3(-EXT, 0, -EXT))
 	draw_texture_rect(tex, Rect2(tl, Vector2.ONE * EXT * 2.0 * _zoom), false)
 	if route.size() >= 2:
@@ -296,14 +301,14 @@ func _draw_full() -> void:
 		tri[i] = pc + tri[i].rotated(-heading)
 	draw_colored_polygon(tri, Color(1, 1, 1))
 	var hint := "کشیدن: جابه‌جایی  •  دو انگشت: زوم  •  لمس: نقطهٔ مسیر  •  دکمهٔ بستن"
-	draw_string_outline(font, Vector2(0, size.y - 24), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, 5, Color(0, 0, 0, 0.8))
-	draw_string(font, Vector2(0, size.y - 24), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, Color(1, 1, 1, 0.85))
+	draw_string_outline(font, Vector2(0, _vs().y - 24), hint, HORIZONTAL_ALIGNMENT_CENTER, _vs().x, 20, 5, Color(0, 0, 0, 0.8))
+	draw_string(font, Vector2(0, _vs().y - 24), hint, HORIZONTAL_ALIGNMENT_CENTER, _vs().x, 20, Color(1, 1, 1, 0.85))
 	draw_rect(close_rect(), Color(0.08, 0.10, 0.12, 0.85))
 	draw_rect(close_rect(), Color(1, 1, 1, 0.6), false, 2.0)
 	draw_string(font, close_rect().position + Vector2(0, 40), "بستن", HORIZONTAL_ALIGNMENT_CENTER, close_rect().size.x, 26, Color(1, 1, 1))
 
 func close_rect() -> Rect2:
-	return Rect2(Vector2(size.x - 150, 24), Vector2(120, 60))
+	return Rect2(Vector2(_vs().x - 150, 24), Vector2(120, 60))
 
 # ---------------------------------------------------------------- full map input (from TouchUI)
 

@@ -946,7 +946,8 @@ func _shots(dir: String) -> void:
 	# v8 damage: the same 405 after two hard hits (scratched paint, heavy smoke)
 	cars[3].take_hit(13.0, cars[3].global_transform * Vector3(-0.7, 0.7, -cars[3].half_l))
 	cars[3].take_hit(13.0, cars[3].global_transform * Vector3(0.8, 0.7, -cars[3].half_l + 0.4))
-	title_cam.global_position = kc - kt * 6.0 + kn * 3.0 + Vector3(0, 2.2, 0)
+	var cf := cars[3].global_transform
+	title_cam.global_position = cf * Vector3(-2.6, 1.6, -cars[3].half_l - 3.2)   # front-left: dents, broken lamp, smoke
 	title_cam.look_at(kc + Vector3(0, 0.8, 0), Vector3.UP)
 	await _wait(60)
 	await _save(dir, "16_damaged")
@@ -997,7 +998,7 @@ func _shots(dir: String) -> void:
 	player.pitch = -0.2
 	await _wait(5)
 	player.enter(ec)
-	for i in 50:
+	for i in 34:
 		await get_tree().physics_frame
 	await _save(dir, "19_enter")
 	while player.busy > 0.0:

@@ -97,7 +97,7 @@ func _update_collision() -> void:
 var health := 100.0
 var damage_level := 0
 signal damaged(level: int)
-var _smoke: GPUParticles3D
+var _smoke: CPUParticles3D
 var _own_paint := false
 static var _scratch: Texture2D
 var pull := 0.0          # steering pull at stage 3+, toward the side that took the worst hit
@@ -179,13 +179,13 @@ func _show_damage() -> void:
 		_smoke = _make_smoke()
 		_smoke.position = Vector3(0, 0.95, -half_l * 0.72)
 		add_child(_smoke)
-	var pm := _smoke.process_material as ParticleProcessMaterial
 	# smoke only from stage 3: grey and steady, then thick and dark when the engine dies
+	# (CPU particles: the GPU ones did not show in the CI renderer and cost a shader compile on phones)
 	_smoke.emitting = damage_level >= 3
 	_smoke.amount = [1, 1, 1, 24, 40][damage_level]
-	pm.color = [Color.WHITE, Color.WHITE, Color.WHITE, Color(0.55, 0.55, 0.55, 0.55), Color(0.10, 0.10, 0.10, 0.8)][damage_level]
-	pm.initial_velocity_max = 1.4 if damage_level < 4 else 2.4
-	pm.scale_max = 1.6 if damage_level < 4 else 2.4
+	_smoke.color = [Color.WHITE, Color.WHITE, Color.WHITE, Color(0.6, 0.6, 0.6, 0.6), Color(0.12, 0.12, 0.12, 0.85)][damage_level]
+	_smoke.initial_velocity_max = 1.4 if damage_level < 4 else 2.4
+	_smoke.scale_amount_max = 1.6 if damage_level < 4 else 2.4
 
 static func _scratches() -> Texture2D:
 	if _scratch:
@@ -204,24 +204,20 @@ static func _scratches() -> Texture2D:
 	_scratch = ImageTexture.create_from_image(img)
 	return _scratch
 
-static func _make_smoke() -> GPUParticles3D:
-	var p := GPUParticles3D.new()
+static func _make_smoke() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
 	p.lifetime = 1.6
 	p.local_coords = false
-	var pm := ParticleProcessMaterial.new()
-	pm.direction = Vector3(0, 1, 0)
-	pm.spread = 20.0
-	pm.gravity = Vector3(0, 0.8, 0)
-	pm.initial_velocity_min = 0.6
-	pm.scale_min = 0.8
-	pm.scale_max = 1.6
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 20.0
+	p.gravity = Vector3(0, 0.8, 0)
+	p.initial_velocity_min = 0.6
+	p.scale_amount_min = 0.8
+	p.scale_amount_max = 1.6
 	var fade := Gradient.new()
 	fade.set_color(0, Color(1, 1, 1, 1))
 	fade.set_color(1, Color(1, 1, 1, 0))
-	var ft := GradientTexture1D.new()
-	ft.gradient = fade
-	pm.color_ramp = ft
-	p.process_material = pm
+	p.color_ramp = fade
 	var q := QuadMesh.new()
 	q.size = Vector2(0.7, 0.7)
 	var m := StandardMaterial3D.new()
@@ -239,7 +235,7 @@ static func _make_smoke() -> GPUParticles3D:
 	soft.gradient = g
 	m.albedo_texture = soft
 	q.material = m
-	p.draw_pass_1 = q
+	p.mesh = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return p
 

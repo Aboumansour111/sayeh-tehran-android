@@ -485,10 +485,10 @@ func _build_settings() -> void:
 	bg.visible = false
 	settings_box = bg
 	var box := VBoxContainer.new()
-	box.anchor_left = 0.2; box.anchor_right = 0.8; box.anchor_top = 0.08; box.anchor_bottom = 0.95
-	box.add_theme_constant_override("separation", 14)
+	box.anchor_left = 0.2; box.anchor_right = 0.8; box.anchor_top = 0.04; box.anchor_bottom = 0.98
+	box.add_theme_constant_override("separation", 4)
 	bg.add_child(box)
-	var h := _label(font_b, 34, HORIZONTAL_ALIGNMENT_CENTER)
+	var h := _label(font_b, 30, HORIZONTAL_ALIGNMENT_CENTER)
 	h.text = "تنظیمات کنترل"
 	box.add_child(h)
 	_slider_row(box, "حساسیت فرمان", steer_sens, 0.5, 2.0, func(v): steer_sens = v)
@@ -500,13 +500,13 @@ func _build_settings() -> void:
 	close.text = "ذخیره و بازگشت"
 	close.add_theme_font_override("font", font_b)
 	close.add_theme_font_size_override("font_size", 26)
-	close.custom_minimum_size = Vector2(0, 64)
+	close.custom_minimum_size = Vector2(0, 54)
 	close.pressed.connect(func(): show_settings(false))
 	box.add_child(close)
 	root.add_child(bg)
 
 func _slider_row(box: Control, title: String, value: float, lo: float, hi: float, set_fn: Callable) -> void:
-	var l := _label(font_b, 24, HORIZONTAL_ALIGNMENT_RIGHT)
+	var l := _label(font_b, 22, HORIZONTAL_ALIGNMENT_RIGHT)
 	l.text = "%s: %.1f" % [title, value]
 	box.add_child(l)
 	var sl := HSlider.new()
@@ -514,14 +514,19 @@ func _slider_row(box: Control, title: String, value: float, lo: float, hi: float
 	sl.max_value = hi
 	sl.step = 0.1
 	sl.value = value
-	sl.custom_minimum_size = Vector2(0, 44)
+	sl.custom_minimum_size = Vector2(0, 40)
+	var track := StyleBoxFlat.new()   # the empty part of the track was invisible on the dark panel
+	track.bg_color = Color(1, 1, 1, 0.25)
+	track.content_margin_top = 3
+	track.content_margin_bottom = 3
+	sl.add_theme_stylebox_override("slider", track)
 	sl.value_changed.connect(func(v):
 		set_fn.call(v)
 		l.text = "%s: %.1f" % [title, v])
 	box.add_child(sl)
 
 func _toggle_row(box: Control, title: String, options: Array, current: int, set_fn: Callable) -> void:
-	var l := _label(font_b, 24, HORIZONTAL_ALIGNMENT_RIGHT)
+	var l := _label(font_b, 22, HORIZONTAL_ALIGNMENT_RIGHT)
 	l.text = title
 	box.add_child(l)
 	var row := HBoxContainer.new()
@@ -535,7 +540,7 @@ func _toggle_row(box: Control, title: String, options: Array, current: int, set_
 		b.button_pressed = i == current
 		b.add_theme_font_override("font", font_r)
 		b.add_theme_font_size_override("font_size", 22)
-		b.custom_minimum_size = Vector2(0, 56)
+		b.custom_minimum_size = Vector2(0, 50)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var idx := i
 		b.pressed.connect(func(): set_fn.call(idx))

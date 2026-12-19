@@ -31,6 +31,16 @@ var credits_btn: Control
 var font_b: FontFile
 var font_r: FontFile
 var map: Minimap
+var specs := {}            # id -> [offset, size, left, height] as first laid out
+
+# ---- v9 controls settings (saved in user://settings.cfg)
+var steer_slider := true   # analog steering slider (true) or the old arrow buttons
+var steer_sens := 1.0
+var look_sens := 1.0
+var left_handed := false   # drive mode: pedals on the left, steering on the right
+var btn_scale := 1.0
+var settings_box: Control
+const SETTINGS_PATH := "user://settings.cfg"
 
 func _ready() -> void:
 	font_b = load("res://fonts/Vazirmatn-Bold.ttf")
@@ -83,9 +93,13 @@ func _ready() -> void:
 	_add_button("horn", "بوق", Vector2(-300, -250), 84)
 	_add_button("cam", "دوربین", Vector2(110, -270), 84, true)
 	_add_button("reset", "برگرداندن\nماشین", Vector2(230, -270), 96, true)
+	_add_button("settings", "تنظیمات", Vector2.ZERO, 84, true)
 	for id in DRIVE:
 		buttons[id].visible = false
 	set_button_visible("action", false)
+	_load_settings()
+	_build_settings()
+	_apply_layout()
 	_build_title()
 	_build_credits()
 
@@ -112,7 +126,7 @@ func set_drive_mode(v: bool) -> void:
 		return
 	drive_mode = v
 	for id in DRIVE:
-		buttons[id].visible = v
+		buttons[id].visible = v and not (steer_slider and id in ["steer_l", "steer_r"])
 	buttons["fire"].visible = not v
 
 func is_held(id: String) -> bool:
@@ -122,6 +136,7 @@ func is_held(id: String) -> bool:
 	return false
 
 func _add_button(id: String, text: String, from_bottom_right: Vector2, size: float, left := false, height := 0.0) -> void:
+	specs[id] = [from_bottom_right, size, left, height]
 	var p := Panel.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.08, 0.10, 0.12, 0.55)
@@ -193,7 +208,10 @@ Azadi Tower - Chenzoss
 Milad Tower - MHKstudio (mhkstudio)
   sketchfab.com/3d-models/54a1f6ff78214735afc77daffd919701
 
-CC0: people and cap from Grab3D (grab3d.com); textures, sky and street lamp from Poly Haven.
+Sounds: engine idle/mid/start "Kia Ceed - engine and exhaust sound" by Digital Car Promotion, CC BY 3.0;
+  engine high "2006 Porsche Cayman S engine sound", CC BY-SA 3.0 (both via Wikimedia Commons).
+CC0: people and cap from Grab3D (grab3d.com); textures, sky and street lamp from Poly Haven;
+  horns "Car Horn.wav" by 15HPanska_Ruttner_Jan (Wikimedia Commons).
 Font: Vazirmatn (SIL OFL 1.1). Muse images and textures: the game's owner."""
 
 ## Title-screen credits for the CC-BY models (the licence asks for visible attribution).
@@ -298,6 +316,8 @@ func _input(event: InputEvent) -> void:
 	if map.full_open:
 		map.full_input(event)
 		return
+	if settings_box and settings_box.visible:
+		return   # the panel's own sliders and buttons take the touches
 	if event is InputEventScreenTouch:
 		var e := event as InputEventScreenTouch
 		if e.pressed:
@@ -308,11 +328,14 @@ func _input(event: InputEvent) -> void:
 				_title_tap(e.position)
 				return
 			var b := _hit_button(e.position)
+			if b == "settings":
+				show_settings(true)
+				return
 			if b != "":
 				held[e.index] = b
 				button.emit(b)
 				(buttons[b] as Control).modulate = Color(1.3, 1.3, 1.3)
-			elif e.position.x < get_viewport().get_visible_rect().size.x * 0.45 and joy_index == -1:
+			elif _in_stick_zone(e.position) and joy_index == -1:
 				joy_index = e.index
 				joy_origin = e.position
 				joy_pos = e.position
@@ -333,13 +356,17 @@ func _input(event: InputEvent) -> void:
 		var d := event as InputEventScreenDrag
 		if d.index == joy_index:
 			joy_pos = d.position
-			var v := (joy_pos - joy_origin) / JOY_R
-			if v.length() > 1.0:
-				v = v.normalized()
-			move = v
+			if drive_mode and steer_slider:
+				# analog steering slider: sideways only, sensitivity from the settings
+				move = Vector2(clampf((joy_pos.x - joy_origin.x) / (JOY_R * 1.2) * steer_sens, -1.0, 1.0), 0.0)
+			else:
+				var v := (joy_pos - joy_origin) / JOY_R
+				if v.length() > 1.0:
+					v = v.normalized()
+				move = v
 			joy_draw.queue_redraw()
 		elif d.index == look_index:
-			look += d.position - look_last
+			look += (d.position - look_last) * look_sens
 			look_last = d.position
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
@@ -373,6 +400,144 @@ func take_look() -> Vector2:
 func _draw_joy() -> void:
 	if joy_index == -1:
 		return
+	if drive_mode and steer_slider:
+		var w := JOY_R * 1.2
+		joy_draw.draw_rect(Rect2(joy_origin + Vector2(-w, -16), Vector2(w * 2.0, 32)), Color(1, 1, 1, 0.12))
+		joy_draw.draw_rect(Rect2(joy_origin + Vector2(-w, -16), Vector2(w * 2.0, 32)), Color(1, 1, 1, 0.5), false, 2.0)
+		joy_draw.draw_line(joy_origin + Vector2(0, -22), joy_origin + Vector2(0, 22), Color(1, 1, 1, 0.4), 2.0)
+		joy_draw.draw_circle(joy_origin + Vector2(move.x * w / steer_sens if steer_sens > 0.0 else 0.0, 0), 30, Color(1, 1, 1, 0.5))
+		return
 	joy_draw.draw_circle(joy_origin, JOY_R, Color(1, 1, 1, 0.12))
 	joy_draw.draw_arc(joy_origin, JOY_R, 0, TAU, 40, Color(1, 1, 1, 0.5), 2.0)
 	joy_draw.draw_circle(joy_origin + move * JOY_R, 34, Color(1, 1, 1, 0.45))
+
+
+# ---------------------------------------------------------------- v9 controls and settings
+
+## Where a touch starts the stick: on foot the left part of the screen; driving, the steering side
+## (left, or right when left-handed); the other side drags the camera.
+func _in_stick_zone(p: Vector2) -> bool:
+	var w := get_viewport().get_visible_rect().size.x
+	if drive_mode and left_handed:
+		return p.x > w * 0.55
+	return p.x < w * 0.45
+
+## Lay the buttons out again: size from the settings, and in left-handed mode the drive buttons swap sides.
+func _apply_layout() -> void:
+	for id in specs:
+		var sp: Array = specs[id]
+		var p: Control = buttons[id]
+		if id == "settings":   # bottom centre, fixed size
+			p.anchor_left = 0.5; p.anchor_right = 0.5; p.anchor_top = 1.0; p.anchor_bottom = 1.0
+			p.offset_left = -65; p.offset_right = 65; p.offset_top = -78; p.offset_bottom = -22
+			continue
+		var off: Vector2 = sp[0]
+		var size: float = sp[1] * btn_scale
+		var left: bool = sp[2]
+		var hh: float = (sp[3] if sp[3] > 0.0 else sp[1]) * btn_scale
+		if left_handed and DRIVE.has(id):
+			left = not left
+			off.x = -off.x
+		off *= lerpf(1.0, btn_scale, 0.6)
+		var ax := 0.0 if left else 1.0
+		p.anchor_left = ax; p.anchor_right = ax; p.anchor_top = 1.0; p.anchor_bottom = 1.0
+		p.offset_left = off.x - size * 0.5
+		p.offset_right = off.x + size * 0.5
+		p.offset_top = off.y - hh * 0.5
+		p.offset_bottom = off.y + hh * 0.5
+	set_drive_mode_refresh()
+
+func set_drive_mode_refresh() -> void:
+	if drive_mode:
+		for id in DRIVE:
+			buttons[id].visible = not (steer_slider and id in ["steer_l", "steer_r"])
+
+func _load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS_PATH) != OK:
+		return
+	steer_slider = cf.get_value("controls", "steer_slider", true)
+	steer_sens = cf.get_value("controls", "steer_sens", 1.0)
+	look_sens = cf.get_value("controls", "look_sens", 1.0)
+	left_handed = cf.get_value("controls", "left_handed", false)
+	btn_scale = cf.get_value("controls", "btn_scale", 1.0)
+
+func _save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("controls", "steer_slider", steer_slider)
+	cf.set_value("controls", "steer_sens", steer_sens)
+	cf.set_value("controls", "look_sens", look_sens)
+	cf.set_value("controls", "left_handed", left_handed)
+	cf.set_value("controls", "btn_scale", btn_scale)
+	cf.save(SETTINGS_PATH)
+
+func show_settings(v: bool) -> void:
+	settings_box.visible = v
+	if not v:
+		_save_settings()
+		_apply_layout()
+
+func _build_settings() -> void:
+	var bg := ColorRect.new()
+	bg.color = Color(0.03, 0.04, 0.06, 0.9)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	bg.visible = false
+	settings_box = bg
+	var box := VBoxContainer.new()
+	box.anchor_left = 0.2; box.anchor_right = 0.8; box.anchor_top = 0.08; box.anchor_bottom = 0.95
+	box.add_theme_constant_override("separation", 14)
+	bg.add_child(box)
+	var h := _label(font_b, 34, HORIZONTAL_ALIGNMENT_CENTER)
+	h.text = "تنظیمات کنترل"
+	box.add_child(h)
+	_slider_row(box, "حساسیت فرمان", steer_sens, 0.5, 2.0, func(v): steer_sens = v)
+	_slider_row(box, "حساسیت دوربین", look_sens, 0.5, 2.0, func(v): look_sens = v)
+	_slider_row(box, "اندازهٔ دکمه‌ها", btn_scale, 0.8, 1.3, func(v): btn_scale = v)
+	_toggle_row(box, "فرمان", ["لغزنده (آنالوگ)", "دکمهٔ چپ و راست"], 0 if steer_slider else 1, func(i): steer_slider = i == 0)
+	_toggle_row(box, "چیدمان رانندگی", ["فرمان چپ، پدال راست", "فرمان راست، پدال چپ"], 1 if left_handed else 0, func(i): left_handed = i == 1)
+	var close := Button.new()
+	close.text = "ذخیره و بازگشت"
+	close.add_theme_font_override("font", font_b)
+	close.add_theme_font_size_override("font_size", 26)
+	close.custom_minimum_size = Vector2(0, 64)
+	close.pressed.connect(func(): show_settings(false))
+	box.add_child(close)
+	root.add_child(bg)
+
+func _slider_row(box: Control, title: String, value: float, lo: float, hi: float, set_fn: Callable) -> void:
+	var l := _label(font_b, 24, HORIZONTAL_ALIGNMENT_RIGHT)
+	l.text = "%s: %.1f" % [title, value]
+	box.add_child(l)
+	var sl := HSlider.new()
+	sl.min_value = lo
+	sl.max_value = hi
+	sl.step = 0.1
+	sl.value = value
+	sl.custom_minimum_size = Vector2(0, 44)
+	sl.value_changed.connect(func(v):
+		set_fn.call(v)
+		l.text = "%s: %.1f" % [title, v])
+	box.add_child(sl)
+
+func _toggle_row(box: Control, title: String, options: Array, current: int, set_fn: Callable) -> void:
+	var l := _label(font_b, 24, HORIZONTAL_ALIGNMENT_RIGHT)
+	l.text = title
+	box.add_child(l)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var group := ButtonGroup.new()
+	for i in options.size():
+		var b := Button.new()
+		b.text = options[i]
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = i == current
+		b.add_theme_font_override("font", font_r)
+		b.add_theme_font_size_override("font_size", 22)
+		b.custom_minimum_size = Vector2(0, 56)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var idx := i
+		b.pressed.connect(func(): set_fn.call(idx))
+		row.add_child(b)
+	box.add_child(row)

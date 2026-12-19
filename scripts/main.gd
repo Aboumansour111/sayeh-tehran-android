@@ -987,6 +987,26 @@ func _shots(dir: String) -> void:
 	title_cam.look_at(sp + Vector3(0, 1.0, 0), Vector3.UP)
 	await _wait(6)
 	await _save(dir, "10_crowd")
+	# v9: getting in, half way (Arash sliding into the seat), then the controls settings panel
+	ui.root.visible = true
+	player.cam.current = true
+	title_cam.current = false
+	var ec := cars[1]
+	player.global_position = ec.global_transform * Vector3(-(ec.half_w + 2.2), 0.0, 0.6)
+	player.yaw = ec.global_rotation.y + PI * 0.35
+	player.pitch = -0.2
+	await _wait(5)
+	player.enter(ec)
+	for i in 50:
+		await get_tree().physics_frame
+	await _save(dir, "19_enter")
+	while player.busy > 0.0:
+		await get_tree().physics_frame
+	player.leave(true)
+	ui.show_settings(true)
+	await _wait(6)
+	await _save(dir, "20_settings")
+	ui.settings_box.visible = false
 	# Credits screen (CC-BY attribution)
 	ui.root.visible = true
 	ui.show_credits(true)

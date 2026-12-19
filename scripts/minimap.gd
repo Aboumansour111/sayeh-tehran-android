@@ -20,16 +20,6 @@ const C_GOAL := Color(1.0, 0.82, 0.12)
 const C_SUSPECT := Color(0.95, 0.20, 0.18)
 const C_WAY := Color(0.35, 0.80, 1.0)
 
-## Persian labels on the full map. Avenue names follow the real square (east Azadi St, west the Karaj road,
-## north Sheikh Fazlollah Nouri, south Saeedi); the game world is a simplified copy of it.
-const LABELS := [
-	["میدان آزادی", 0.0, 0.0],
-	["خیابان آزادی", 0.0, 420.0],
-	["جادهٔ مخصوص کرج", 180.0, 420.0],
-	["بزرگراه شیخ فضل‌الله نوری", 90.0, 420.0],
-	["بزرگراه سعیدی", 270.0, 420.0],
-]
-
 var tex: Texture2D
 var astar := AStar3D.new()
 var font: Font
@@ -43,7 +33,11 @@ var goal_is_suspect := false
 var waypoint := Vector3.INF        # the player's own point from the full map
 var garage := Vector3.INF          # repair garage (wrench icon)
 var missions: Array = []           # mission starts while roaming (blue icons)
-var map_labels: Array = []         # [name, x, z] from assets/map/index.json
+var map_labels: Array = []         # [name, x, z, size] from assets/map/index.json
+var car_pos := Vector3.INF         # the player's car while he is on foot (car icon)
+var streamer: Node                 # Streamer: the baked top-down tiles (v9.3 part C)
+var _metres := MINI_M              # smoothed minimap span
+var _t := 0.0                      # clock for the pulsing target
 
 var route := PackedVector3Array()
 var _route_t := 0.0
@@ -128,6 +122,10 @@ func distance_left() -> float:
 func _process(delta: float) -> void:
 	if not visible:
 		return
+	_t += delta
+	# zoom follows speed, smoothly: 260 m across on foot, up to 560 m at 30 m/s
+	var want := MINI_M * lerpf(1.0, 2.15, clampf(absf(speed) / 30.0, 0.0, 1.0))
+	_metres = lerpf(_metres, want, 1.0 - exp(-delta * 1.8))
 	update_route(delta)
 	# the minimap needs no 60 Hz: 30 redraws a second
 	_redraw_t -= delta
@@ -150,13 +148,12 @@ func _draw_mini() -> void:
 	var r := mini_rect()
 	var c := r.get_center()
 	var R := MINI * 0.5
-	# zoom out with speed: 260 m across on foot, up to 520 m at 30 m/s
-	var metres := MINI_M * lerpf(1.0, 2.0, clampf(absf(speed) / 30.0, 0.0, 1.0))
-	var ppm := MINI / metres
+	var ppm := MINI / _metres
 	var rot := heading
-	draw_circle(c, R + 4.0, Color(0, 0, 0, 0.6))
-	# The map is one textured disc (one draw call); each rim vertex maps back to the world, rotated so
-	# that the way Arash faces is up. No clipping or stencil needed.
+	draw_circle(c, R + 5.0, Color(0, 0, 0, 0.65))
+	# Base: the whole-map image as one textured disc; each rim vertex maps back to the world, rotated
+	# so that the way Arash faces is up. Then the baked top-down renders of the tiles in view, each
+	# clipped to the disc (Geometry2D), on top.
 	var pts := PackedVector2Array()
 	var uvs := PackedVector2Array()
 	var n := 40
@@ -165,47 +162,116 @@ func _draw_mini() -> void:
 		pts.append(c + v)
 		var w := v.rotated(-rot) / ppm
 		uvs.append(_uv(player_pos.x + w.x, player_pos.z + w.y))
-	draw_polygon(pts, PackedColorArray([Color(1, 1, 1, 0.92)]), uvs, tex)
+	draw_polygon(pts, PackedColorArray([Color(1, 1, 1, 0.95)]), uvs, tex)
+	if streamer:
+		var view := Rect2(player_pos.x - R / ppm * 1.42, player_pos.z - R / ppm * 1.42, R / ppm * 2.84, R / ppm * 2.84)
+		for k in streamer.baked:
+			var b: Dictionary = streamer.baked[k]
+			var tr: Rect2 = b["rect"]
+			if not tr.intersects(view):
+				continue
+			var quad := PackedVector2Array()
+			for corner in [tr.position, Vector2(tr.end.x, tr.position.y), tr.end, Vector2(tr.position.x, tr.end.y)]:
+				quad.append(c + _mini_pt(Vector3(corner.x, 0, corner.y), ppm, rot))
+			for poly in Geometry2D.intersect_polygons(pts, quad):
+				var puv := PackedVector2Array()
+				for q in poly:
+					var w := (q - c).rotated(-rot) / ppm
+					puv.append(Vector2((player_pos.x + w.x - tr.position.x) / tr.size.x, (player_pos.z + w.y - tr.position.y) / tr.size.y))
+				draw_polygon(poly, PackedColorArray([Color(1, 1, 1, 0.95)]), puv, b["tex"])
+	# GPS route: yellow dashes along the streets
 	if route.size() >= 2:
-		var lines := PackedVector2Array()
-		for i in range(1, route.size()):
-			var a := _mini_pt(route[i - 1], ppm, rot)
-			var b := _mini_pt(route[i], ppm, rot)
-			var seg := _clip(a, b, R - 3.0)
-			if seg.size() == 2:
-				lines.append(c + seg[0]); lines.append(c + seg[1])
-		if lines.size() > 0:
-			draw_multiline(lines, C_ROUTE, 5.0)
-	draw_arc(c, R, 0, TAU, 48, Color(1, 1, 1, 0.7), 3.0)
-	# target icon (clamped to the rim when off the minimap)
+		var sp := PackedVector2Array()
+		for q in route:
+			sp.append(c + _mini_pt(q, ppm, rot))
+		_dashes(sp, c, R - 3.0, 5.0, 11.0, 7.0)
+	draw_arc(c, R, 0, TAU, 56, Color(1, 1, 1, 0.75), 3.0)
+	# north on the rim
+	var nv := Vector2(0, -1).rotated(rot) * R
+	draw_circle(c + nv, 13.0, Color(0.06, 0.07, 0.08, 0.95))
+	draw_arc(c + nv, 13.0, 0, TAU, 20, Color(1, 1, 1, 0.8), 1.5)
+	draw_string(font, c + nv + Vector2(-13, 8), "N", HORIZONTAL_ALIGNMENT_CENTER, 26, 20, Color(1, 1, 1))
+	# icons, clamped to the rim when off the map
+	for mp in missions:
+		_mission_icon(c + _rim(_mini_pt(mp, ppm, rot), R - 13.0), 1.0)
+	if garage != Vector3.INF:
+		_wrench(c + _rim(_mini_pt(garage, ppm, rot), R - 13.0), 1.0)
+	if car_pos != Vector3.INF:
+		_car_icon(c + _rim(_mini_pt(car_pos, ppm, rot), R - 12.0), 1.0)
 	var t := target()
 	if t != Vector3.INF:
 		var v := _mini_pt(t, ppm, rot)
-		if v.length() > R - 10.0:
-			v = v.normalized() * (R - 10.0)
-		var col := C_WAY if waypoint != Vector3.INF else (C_SUSPECT if goal_is_suspect else C_GOAL)
-		draw_circle(c + v, 9.0, Color(0, 0, 0, 0.85))
-		draw_circle(c + v, 7.0, col)
-	for mp in missions:
-		var mv := _mini_pt(mp, ppm, rot)
-		if mv.length() > R - 12.0:
-			mv = mv.normalized() * (R - 12.0)
-		draw_circle(c + mv, 9.0, Color(0, 0, 0, 0.85))
-		draw_circle(c + mv, 7.0, C_WAY)
-	if garage != Vector3.INF:
-		var gv := _mini_pt(garage, ppm, rot)
-		if gv.length() > R - 12.0:
-			gv = gv.normalized() * (R - 12.0)
-		_wrench(c + gv, 1.0)
+		_goal_icon(c + _rim(v, R - 12.0), 1.0)
 	# player arrow, always pointing up
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -12), c + Vector2(8, 9), c + Vector2(0, 4), c + Vector2(-8, 9)]),
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -13), c + Vector2(9, 10), c + Vector2(0, 5), c + Vector2(-9, 10)]),
+		Color(0, 0, 0, 0.6))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -11), c + Vector2(7, 8), c + Vector2(0, 4), c + Vector2(-7, 8)]),
 		Color(1, 1, 1))
+	# distance to the target, beside the minimap
 	if t != Vector3.INF:
 		var d := distance_left()
 		var txt := ("%d متر" % int(d)) if d < 1000.0 else ("%.1f کیلومتر" % (d / 1000.0))
-		var bl := Vector2(r.position.x, r.end.y + 34)
-		draw_string_outline(font, bl, txt, HORIZONTAL_ALIGNMENT_CENTER, MINI, 22, 5, Color(0, 0, 0, 0.8))
-		draw_string(font, bl, txt, HORIZONTAL_ALIGNMENT_CENTER, MINI, 22, Color(1, 1, 1))
+		var box := Rect2(Vector2(r.end.x + 12.0, c.y - 24.0), Vector2(132, 48))
+		draw_rect(box, Color(0.05, 0.06, 0.07, 0.75))
+		_goal_icon(box.position + Vector2(20, 24), 0.8)
+		draw_string(font, box.position + Vector2(34, 33), txt, HORIZONTAL_ALIGNMENT_CENTER, 96, 22, Color(1, 1, 1))
+
+static func _rim(v: Vector2, lim: float) -> Vector2:
+	return v.normalized() * lim if v.length() > lim else v
+
+## Dashes along a screen polyline, kept inside a circle (radius R round c) when R > 0.
+func _dashes(sp: PackedVector2Array, c: Vector2, R: float, width: float, dash: float, gap: float) -> void:
+	var lines := PackedVector2Array()
+	var phase := fmod(_t * 18.0, dash + gap)   # the dashes crawl toward the target
+	var carry := -phase
+	for i in range(1, sp.size()):
+		var a := sp[i - 1]
+		var b := sp[i]
+		var L := a.distance_to(b)
+		if L < 0.01:
+			continue
+		var d := (b - a) / L
+		var s := carry
+		while s < L:
+			var s0 := maxf(s, 0.0)
+			var s1 := minf(s + dash, L)
+			if s1 > s0:
+				var p0 := a + d * s0
+				var p1 := a + d * s1
+				if R > 0.0:
+					var seg := _clip(p0 - c, p1 - c, R)
+					if seg.size() == 2:
+						lines.append(c + seg[0]); lines.append(c + seg[1])
+				else:
+					lines.append(p0); lines.append(p1)
+			s += dash + gap
+		carry = s - L
+	if lines.size() > 0:
+		draw_multiline(lines, Color(0, 0, 0, 0.55), width + 3.0)
+		draw_multiline(lines, C_ROUTE, width)
+
+## Target: yellow disc with a ring that pulses outward (red for a suspect, blue for the player's point).
+func _goal_icon(p: Vector2, k: float) -> void:
+	var col := C_WAY if waypoint != Vector3.INF else (C_SUSPECT if goal_is_suspect else C_GOAL)
+	var ph := fmod(_t * 1.3, 1.0)
+	draw_arc(p, (9.0 + ph * 12.0) * k, 0, TAU, 24, Color(col.r, col.g, col.b, 1.0 - ph), 2.5 * k)
+	draw_circle(p, 9.0 * k, Color(0, 0, 0, 0.85))
+	draw_circle(p, 7.0 * k, col)
+	draw_circle(p, 2.5 * k, Color(0, 0, 0, 0.7))
+
+## Mission start: blue disc with a white exclamation mark.
+func _mission_icon(p: Vector2, k: float) -> void:
+	draw_circle(p, 11.0 * k, Color(0, 0, 0, 0.85))
+	draw_circle(p, 9.0 * k, C_WAY)
+	draw_line(p + Vector2(0, -5) * k, p + Vector2(0, 1.5) * k, Color(1, 1, 1), 2.6 * k)
+	draw_circle(p + Vector2(0, 4.5) * k, 1.5 * k, Color(1, 1, 1))
+
+## The player's car (when on foot): a small white car seen from above on a dark disc.
+func _car_icon(p: Vector2, k: float) -> void:
+	draw_circle(p, 11.0 * k, Color(0, 0, 0, 0.85))
+	draw_circle(p, 9.0 * k, Color(0.30, 0.34, 0.40))
+	draw_rect(Rect2(p + Vector2(-3.5, -6.5) * k, Vector2(7, 13) * k), Color(1, 1, 1))
+	draw_rect(Rect2(p + Vector2(-2.5, -3.5) * k, Vector2(5, 3) * k), Color(0.30, 0.34, 0.40))
 
 ## Wrench icon (repair garage): blue disc, white handle and open jaw.
 func _wrench(p: Vector2, k: float) -> void:
@@ -250,39 +316,82 @@ func _s2w(s: Vector2) -> Vector3:
 	return Vector3(v.x, 0, v.y)
 
 func _draw_full() -> void:
-	draw_rect(Rect2(Vector2.ZERO, _vs()), Color(0.06, 0.07, 0.07, 0.96))
+	draw_rect(Rect2(Vector2.ZERO, _vs()), Color(0.06, 0.07, 0.07, 0.97))
 	var tl := _w2s(Vector3(BOX.position.x, 0, BOX.position.y))
 	draw_texture_rect(tex, Rect2(tl, BOX.size * _zoom), false)
+	if streamer:
+		for k in streamer.baked:
+			var b: Dictionary = streamer.baked[k]
+			var tr: Rect2 = b["rect"]
+			draw_texture_rect(b["tex"], Rect2(_w2s(Vector3(tr.position.x, 0, tr.position.y)), tr.size * _zoom), false)
 	if route.size() >= 2:
-		var pts := PackedVector2Array()
-		for p in route:
-			pts.append(_w2s(p))
-		draw_polyline(pts, C_ROUTE, 6.0)
-	for l in map_labels:
-		var s := _w2s(Vector3(l[1], 0, l[2])) + Vector2(-200, 8)
-		if s.x < -200 or s.y < -20 or s.x > _vs().x or s.y > _vs().y + 20:
-			continue
-		draw_string_outline(font, s, l[0], HORIZONTAL_ALIGNMENT_CENTER, 400, l[3], 6, Color(0, 0, 0, 0.85))
-		draw_string(font, s, l[0], HORIZONTAL_ALIGNMENT_CENTER, 400, l[3], Color(1, 1, 1))
+		var sp := PackedVector2Array()
+		for q in route:
+			sp.append(_w2s(q))
+		_dashes(sp, Vector2.ZERO, 0.0, 6.0, 14.0, 9.0)
+	# icons first, names last so a name is never hidden under an icon (owner's v9.2 report)
+	var icons: Array[Vector2] = []
 	for mp in missions:
-		draw_circle(_w2s(mp), 11.0, C_WAY)
-	if goal != Vector3.INF:
-		draw_circle(_w2s(goal), 11.0, C_SUSPECT if goal_is_suspect else C_GOAL)
-	if waypoint != Vector3.INF:
-		draw_circle(_w2s(waypoint), 11.0, C_WAY)
+		_mission_icon(_w2s(mp), 1.3)
+		icons.append(_w2s(mp))
 	if garage != Vector3.INF:
 		_wrench(_w2s(garage), 1.3)
+		icons.append(_w2s(garage))
+	if car_pos != Vector3.INF:
+		_car_icon(_w2s(car_pos), 1.3)
+		icons.append(_w2s(car_pos))
+	var t := target()
+	if t != Vector3.INF:
+		_goal_icon(_w2s(t), 1.3)
+		icons.append(_w2s(t))
 	var pc := _w2s(player_pos)
 	var tri := PackedVector2Array([Vector2(0, -14), Vector2(9, 10), Vector2(0, 5), Vector2(-9, 10)])
 	for i in tri.size():
 		tri[i] = pc + tri[i].rotated(-heading)
 	draw_colored_polygon(tri, Color(1, 1, 1))
-	var hint := "کشیدن: جابه‌جایی  •  دو انگشت: زوم  •  لمس: نقطهٔ مسیر  •  دکمهٔ بستن"
-	draw_string_outline(font, Vector2(0, _vs().y - 24), hint, HORIZONTAL_ALIGNMENT_CENTER, _vs().x, 20, 5, Color(0, 0, 0, 0.8))
-	draw_string(font, Vector2(0, _vs().y - 24), hint, HORIZONTAL_ALIGNMENT_CENTER, _vs().x, 20, Color(1, 1, 1, 0.85))
+	icons.append(pc)
+	var minor := _zoom < 0.45   # zoomed out: district names only
+	for l in map_labels:
+		if minor and int(l[3]) < 24:
+			continue
+		var s := _w2s(Vector3(l[1], 0, l[2]))
+		if s.x < -200 or s.y < -20 or s.x > _vs().x + 200 or s.y > _vs().y + 20:
+			continue
+		# a name that would sit on an icon moves above it
+		for ic in icons:
+			if absf(ic.x - s.x) < 90.0 and absf(ic.y - s.y) < 22.0:
+				s.y = ic.y - 26.0
+		var at := s + Vector2(-200, 8)
+		draw_string_outline(font, at, l[0], HORIZONTAL_ALIGNMENT_CENTER, 400, l[3], 6, Color(0, 0, 0, 0.9))
+		draw_string(font, at, l[0], HORIZONTAL_ALIGNMENT_CENTER, 400, l[3], Color(1, 1, 1) if l[3] >= 24 else Color(0.85, 0.87, 0.9))
+	_legend()
+	var hint := "کشیدن: جابه‌جایی  •  دو انگشت: زوم  •  لمس: نقطهٔ مسیر"
+	draw_string_outline(font, Vector2(0, _vs().y - 22), hint, HORIZONTAL_ALIGNMENT_CENTER, _vs().x, 20, 5, Color(0, 0, 0, 0.8))
+	draw_string(font, Vector2(0, _vs().y - 22), hint, HORIZONTAL_ALIGNMENT_CENTER, _vs().x, 20, Color(1, 1, 1, 0.85))
 	draw_rect(close_rect(), Color(0.08, 0.10, 0.12, 0.85))
 	draw_rect(close_rect(), Color(1, 1, 1, 0.6), false, 2.0)
 	draw_string(font, close_rect().position + Vector2(0, 40), "بستن", HORIZONTAL_ALIGNMENT_CENTER, close_rect().size.x, 26, Color(1, 1, 1))
+
+## Icon key on the full map (top left).
+func _legend() -> void:
+	var box := Rect2(Vector2(24, 24), Vector2(230, 214))
+	draw_rect(box, Color(0.05, 0.06, 0.07, 0.85))
+	draw_rect(box, Color(1, 1, 1, 0.35), false, 1.5)
+	var rows := [["شما", "you"], ["ماشین شما", "car"], ["تعمیرگاه", "garage"], ["شروع مأموریت", "mission"], ["مقصد / هدف", "goal"], ["مسیر", "route"]]
+	for i in rows.size():
+		var y := box.position.y + 22.0 + i * 33.0
+		var ip := Vector2(box.end.x - 26.0, y)
+		match rows[i][1]:
+			"you":
+				draw_colored_polygon(PackedVector2Array([ip + Vector2(0, -11), ip + Vector2(7, 8), ip + Vector2(0, 4), ip + Vector2(-7, 8)]), Color(1, 1, 1))
+			"car": _car_icon(ip, 1.0)
+			"garage": _wrench(ip, 1.0)
+			"mission": _mission_icon(ip, 1.0)
+			"goal": _goal_icon(ip, 1.0)
+			"route":
+				draw_line(ip + Vector2(-12, 0), ip + Vector2(-3, 0), C_ROUTE, 5.0)
+				draw_line(ip + Vector2(3, 0), ip + Vector2(12, 0), C_ROUTE, 5.0)
+		draw_string(font, Vector2(box.position.x + 8.0, y + 8.0), rows[i][0], HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 52.0, 20, Color(1, 1, 1))
 
 func close_rect() -> Rect2:
 	return Rect2(Vector2(_vs().x - 150, 24), Vector2(120, 60))
@@ -292,6 +401,8 @@ func close_rect() -> Rect2:
 func open_full(v: bool) -> void:
 	full_open = v
 	_touches.clear()
+	if v:
+		move_to_front()   # above the touch buttons (the fire button showed through the full map)
 	if v:
 		_pan = Vector2(player_pos.x, player_pos.z)
 	queue_redraw()

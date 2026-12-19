@@ -3,7 +3,7 @@
 
 Input  tools/data/tehran-roads.geojson, tools/data/tehran-landmarks.geojson (OpenStreetMap, ODbL)
 Output assets/map/index.json      tiles, box, landmarks, neighbourhoods, road labels, mission points
-       assets/map/t_<ix>_<iz>.json one per 640 m tile: roads (class, width, polyline) and building boxes
+       assets/map/t_<ix>_<iz>.json one per 640 m tile: roads (class, width, polyline, Persian name) and building boxes
        assets/map/graph.json      the route graph (ring road + four avenues + the real network)
        assets/map/overview.png    the whole map from the same data (full-map fallback, <= 1024 px)
 
@@ -372,11 +372,11 @@ def main():
             m = ((pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2)
             k = tkey(*m)
             if ck is not None and k != ck:
-                tiles.setdefault(ck, {"roads": [], "bld": []})["roads"].append([CLASSES.index(cls), w, [c for p in cur for c in p]])
+                tiles.setdefault(ck, {"roads": [], "bld": []})["roads"].append([CLASSES.index(cls), w, [c for p in cur for c in p], name])
                 cur = [pts[i]]
             ck = k
             cur.append(pts[i + 1])
-        tiles.setdefault(ck, {"roads": [], "bld": []})["roads"].append([CLASSES.index(cls), w, [c for p in cur for c in p]])
+        tiles.setdefault(ck, {"roads": [], "bld": []})["roads"].append([CLASSES.index(cls), w, [c for p in cur for c in p], name])
     for b in blds:
         tiles.setdefault(tkey(b[0], b[1]), {"roads": [], "bld": []})["bld"].extend(b)
     index = []
@@ -441,7 +441,7 @@ def main():
         W = BOX[1] - BOX[0]
         H = BOX[3] - BOX[2]
         k = 1024.0 / max(W, H)
-        img = Image.new("RGB", (int(W * k), int(H * k)), (24, 27, 30))
+        img = Image.new("RGB", (int(W * k), int(H * k)), (28, 31, 33))
         dr = ImageDraw.Draw(img)
 
         def px(x, z):
@@ -449,22 +449,22 @@ def main():
         for b in blds:
             r = max(b[2], b[3]) * 0.5 * k
             c = px(b[0], b[1])
-            dr.rectangle([c[0] - r, c[1] - r, c[0] + r, c[1] + r], fill=(40, 44, 48))
+            dr.rectangle([c[0] - r, c[1] - r, c[0] + r, c[1] + r], fill=(48, 51, 56))
         for idk in ("laleh_park", "eram_park"):
             c = px(lm[idk]["x"], lm[idk]["z"])
             r = CLEAR[idk] * k
-            dr.ellipse([c[0] - r, c[1] - r, c[0] + r, c[1] + r], fill=(46, 82, 50))
+            dr.ellipse([c[0] - r, c[1] - r, c[0] + r, c[1] + r], fill=(61, 107, 66))
         a0 = px(airport[0] - airport[2], airport[1] - airport[3])
         a1 = px(airport[0] + airport[2], airport[1] + airport[3])
         dr.rectangle([a0, a1], fill=(48, 50, 46))
         for (cls, w, name, pts) in sorted(lines, key=lambda l: -CLASSES.index(l[0])):
-            dr.line([px(*p) for p in pts], fill=(150, 152, 156) if cls != "secondary" else (112, 114, 118),
+            dr.line([px(*p) for p in pts], fill=(163, 166, 173),
                     width=max(1, int(round(w * k))))
         c = px(0, 0)
-        for (g, col) in ((ROAD_W + 9.0, (150, 152, 156)), (0.0, (46, 82, 50))):
+        for (g, col) in ((ROAD_W + 9.0, (163, 166, 173)), (0.0, (61, 107, 66))):
             dr.ellipse([c[0] - (PARK_RX + g) * k, c[1] - (PARK_RZ + g) * k, c[0] + (PARK_RX + g) * k, c[1] + (PARK_RZ + g) * k], fill=col)
         for e in avenue_ends:
-            dr.line([px(e[0] * 0.3, e[1] * 0.3), px(*e)], fill=(150, 152, 156), width=max(1, int(AVENUE_W * k)))
+            dr.line([px(e[0] * 0.3, e[1] * 0.3), px(*e)], fill=(163, 166, 173), width=max(1, int(AVENUE_W * k)))
         img.save(os.path.join(OUT, "overview.png"))
     except ImportError:
         print("PIL missing: overview.png not written")

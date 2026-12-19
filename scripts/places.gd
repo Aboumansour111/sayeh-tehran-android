@@ -56,7 +56,9 @@ static func _park(r: float, trees: int) -> Node3D:
 		var a0 := TAU * k / 48.0
 		var a1 := TAU * (k + 1) / 48.0
 		MeshKit.tri(st, c, c + Vector3(cos(a0), 0, -sin(a0)) * r, c + Vector3(cos(a1), 0, -sin(a1)) * r, Vector3.UP, GRASS)
-	n.add_child(MeshKit.mesh_instance(st, MeshKit.ground_mat("muse_grass", 6.0, 0.95, false)))
+	var lawn := MeshKit.mesh_instance(st, MeshKit.ground_mat("muse_grass", 6.0, 0.95, false))
+	n.add_child(lawn)
+	Streamer.map_twin(lawn, Streamer.MAP_GRASS)
 	var crown := SphereMesh.new()
 	crown.radius = 4.5
 	crown.height = 7.0
@@ -158,7 +160,9 @@ static func _stadium() -> Node3D:
 		MeshKit.tri(st, Vector3(0, 0.05, 0), i0 + Vector3(0, 0.05, 0), i1 + Vector3(0, 0.05, 0), Vector3.UP, Color(0.35, 0.60, 0.30))
 		var mid := (o0 + o1) * 0.5
 		_wall(body, Vector3(2.0, 24.0, o0.distance_to(o1) + 1.0), mid + Vector3(0, 12.0, 0), atan2(o1.x - o0.x, o1.z - o0.z))
-	n.add_child(MeshKit.mesh_instance(st, MeshKit.material(0.85)))
+	var bowl := MeshKit.mesh_instance(st, MeshKit.material(0.85))
+	n.add_child(bowl)
+	Streamer.map_twin(bowl, Streamer.MAP_WALK)
 	return n
 
 ## Mehrabad: a fenced field with a runway and a terminal; a plane takes off and lands now and then
@@ -181,7 +185,9 @@ static func _airport(a: Array) -> Node3D:
 		x += 40.0
 	# terminal on the north side
 	MeshKit.box(st, Vector3(cx - 90, 0, cz - hz + 10), Vector3(cx + 90, 14, cz - hz + 40), Color(0.85, 0.86, 0.88))
-	n.add_child(MeshKit.mesh_instance(st, MeshKit.material(0.8)))
+	var field := MeshKit.mesh_instance(st, MeshKit.material(0.8))
+	n.add_child(field)
+	Streamer.map_twin(field, Color(0.26, 0.28, 0.26))
 	# fence: car and player stop at it
 	var body := StaticBody3D.new()
 	n.add_child(body)

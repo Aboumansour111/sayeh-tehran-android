@@ -27,6 +27,9 @@ const START_POS := Geo.START
 var gun_sfx: AudioStreamPlayer
 var streamer: Streamer
 var missions: Missions
+var _last_car: Car = null
+var _area := ""
+var _area_check := 0.0
 var _free_t := -1.0   # seconds until free roam opens after the first case
 var music: Music
 
@@ -85,12 +88,14 @@ func _ready() -> void:
 	_spawn_people()
 	_make_marker()
 	_make_garage()
+	ui.map.streamer = streamer
 	missions = Missions.new()
 	add_child(missions)
 	missions.setup(self, streamer.index)
 	streamer.stream_now(START_POS)
 	title_cam = Camera3D.new()
 	title_cam.fov = 62.0
+	title_cam.cull_mask &= ~Streamer.MAP_LAYER
 	title_cam.near = 1.0
 	title_cam.far = 30000.0
 	add_child(title_cam)
@@ -499,6 +504,18 @@ func _feed_map() -> void:
 	m.player_pos = player.global_position
 	m.heading = player.car.global_rotation.y if player.car else player.yaw
 	m.speed = player.car.speed if player.car else 0.0
+	if player.car:
+		_last_car = player.car
+	m.car_pos = _last_car.global_position if _last_car and player.car == null and is_instance_valid(_last_car) else Vector3.INF
+	_area_check -= get_process_delta_time()
+	if _area_check <= 0.0:
+		_area_check = 0.5
+		var a := streamer.area_at(player.global_position)
+		if a == "":
+			a = streamer.road_at(player.global_position)
+		if a != "" and a != _area:
+			ui.show_area(a)
+		_area = a
 	m.goal_is_suspect = phase == Phase.CHASE or (phase == Phase.FREE and missions.active() and missions.def()["id"] == "chase")
 	m.missions = missions.start_icons() if phase == Phase.FREE else []
 	match phase:
@@ -1234,6 +1251,7 @@ func _shots(dir: String) -> void:
 	await _save(dir, "28_radio")
 	player.leave(true)
 	await _shots93(dir)
+	await _shots_map(dir)
 	ui.show_settings(true)
 	await _wait(6)
 	await _save(dir, "20_settings")
@@ -1244,6 +1262,65 @@ func _shots(dir: String) -> void:
 	await _wait(4)
 	await _save(dir, "11_credits")
 	get_tree().quit()
+
+## v9.3 gate 3 and part C: real streets, places, the edge wall, the minimap and the full map.
+func _shots_map(dir: String) -> void:
+	var c := cars[2]
+	_start_free()
+	var m := ui.map
+	# a street east of the square on the courier route, car facing along it
+	var path: PackedVector3Array = m.astar.get_point_path(m.astar.get_closest_point(Vector3(400, 0, 0)), m.astar.get_closest_point(missions.points["courier_drop"]))
+	var k := mini(6, path.size() - 2)
+	var p0 := path[k]
+	streamer.stream_now(p0)
+	await _wait_bakes()
+	player.global_position = c.global_position + Vector3(2, 0, 0)
+	player.enter(c, true)
+	c.global_transform = Transform3D(Basis.looking_at((path[k + 1] - p0).normalized(), Vector3.UP), p0)
+	missions.open()
+	missions.begin(0)
+	ui.message.text = ""
+	_feed_map()
+	m.update_route(0.0, true)
+	ui.show_area(streamer.road_at(p0) if streamer.road_at(p0) != "" else "خیابان آزادی")
+	await _wait(40)
+	await _save(dir, "30_street_minimap")
+	await Profiler.report(self, "30_street_minimap", dir.path_join("profile.txt"))
+	m.open_full(true)
+	m._zoom = 0.32
+	m._pan = Vector2(p0.x, p0.z)
+	await _wait(4)
+	await _save(dir, "31_fullmap_legend")
+	m._zoom = 1.2
+	await _wait(4)
+	await _save(dir, "32_fullmap_zoom")
+	m.open_full(false)
+	missions.fail("")
+	# places, on foot
+	player.leave(true)
+	var views := [["33_univ_gate", missions.points["courier_drop"] + Vector3(0, 0, 40), Vector3(1026, 10, -86)],
+		["34_milad", Vector3(560, 0.1, -760), Vector3(674, 120, -995)],
+		["35_airport", Vector3(-648, 0.1, 380), Vector3(-648, 10, 224)],
+		["36_stadium", Vector3(-1129, 0.1, -400), Vector3(-1129, 10, -548)],
+		["37_edge_wall", Vector3(-1380, 0.1, -60), Vector3(-1440, 4, -60)]]
+	for v in views:
+		streamer.stream_now(v[1])
+		player.global_position = v[1]
+		player.yaw = _yaw_to(v[1], v[2])
+		player.pitch = 0.05
+		ui.message.text = ""
+		await _wait(30)
+		await _save(dir, v[0])
+	await Profiler.report(self, "34_milad", dir.path_join("profile.txt"))
+	player.global_position = START_POS
+	streamer.stream_now(START_POS)
+
+func _wait_bakes() -> void:
+	for i in 400:
+		if streamer._bake_q.is_empty() and streamer._bake_file == "":
+			break
+		await get_tree().process_frame
+	print("SHOTS bakes done: %d tiles baked" % streamer.bake_count)
 
 ## Grow (metres beyond the park edge) of the ellipse through p, by bisection.
 func _grow_of(p: Vector3) -> float:
@@ -1637,6 +1714,11 @@ func _gate3_test() -> String:
 		near0, blocks, streamer.ready_count(), streamer.slowest_step_ms, streamer.slowest_stage, streamer.built_total])
 	if left_near > 0:
 		return "streaming: %d tiles beyond the free distance stayed loaded" % left_near
+	var an := streamer.area_at(START_POS)
+	var rn := streamer.road_at(Vector3(missions.points["chase_start"].x, 0, missions.points["chase_start"].z))
+	print("AREA at the start: %s; street at the chase start: %s" % [an, rn])
+	if an != "میدان آزادی":
+		return "area name at the start is '%s'" % an
 	# route graph: from the square to every mission point
 	var m := ui.map
 	for k in missions.points:

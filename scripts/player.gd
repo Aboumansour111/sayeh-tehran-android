@@ -51,6 +51,7 @@ func setup(p_ui: TouchUI) -> void:
 	cam.fov = 68.0
 	cam.near = 0.25
 	cam.far = 30000.0
+	cam.cull_mask &= ~Streamer.MAP_LAYER   # v9.3: the minimap twins are for the bake camera only
 	arm.add_child(cam)
 
 func _physics_process(delta: float) -> void:

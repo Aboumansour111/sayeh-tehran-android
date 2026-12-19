@@ -29,6 +29,8 @@ var title_box: Control
 var credits_box: Control
 var credits_btn: Control
 var free_btn: Control
+var area_lbl: Label   # v9.3: neighbourhood name, fades in and out at the bottom
+var _area_t := 0.0
 var font_b: FontFile
 var font_r: FontFile
 var map: Minimap
@@ -87,6 +89,13 @@ func _ready() -> void:
 	map = Minimap.new()
 	map.visible = false
 	root.add_child(map)
+	area_lbl = _label(font_b, 40, HORIZONTAL_ALIGNMENT_CENTER)
+	area_lbl.anchor_left = 0; area_lbl.anchor_right = 1; area_lbl.anchor_top = 0.80; area_lbl.anchor_bottom = 0.80
+	area_lbl.offset_bottom = 60
+	area_lbl.add_theme_constant_override("outline_size", 10)
+	area_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	area_lbl.modulate.a = 0.0
+	root.add_child(area_lbl)
 	_add_button("fire", "شلیک", Vector2(-150, -150), 120)
 	_add_button("action", "شناسایی", Vector2(-300, -110), 96)
 	_add_button("car", "سوار شو", Vector2(-150, -300), 96)
@@ -305,7 +314,15 @@ func show_title(v: bool) -> void:
 	timer_lbl.visible = not v
 	crosshair.visible = not v
 
+## Neighbourhood banner (GTA style): fades in, holds, fades out over 4 s.
+func show_area(name: String) -> void:
+	area_lbl.text = name
+	_area_t = 4.0
+
 func _process(_d: float) -> void:
+	if _area_t > 0.0:
+		_area_t = maxf(_area_t - _d, 0.0)
+		area_lbl.modulate.a = clampf(minf((4.0 - _area_t) / 0.6, _area_t / 0.9), 0.0, 1.0)
 	if fps_lbl.visible:
 		_fps_t -= _d
 		if _fps_t <= 0.0:
@@ -518,7 +535,7 @@ func _build_settings() -> void:
 	bg.visible = false
 	settings_box = bg
 	var box := VBoxContainer.new()
-	box.anchor_left = 0.2; box.anchor_right = 0.8; box.anchor_top = 0.04; box.anchor_bottom = 0.98
+	box.anchor_left = 0.2; box.anchor_right = 0.8; box.anchor_top = 0.04; box.anchor_bottom = 0.96
 	box.add_theme_constant_override("separation", 4)
 	bg.add_child(box)
 	var h := _label(font_b, 30, HORIZONTAL_ALIGNMENT_CENTER)
@@ -541,7 +558,10 @@ func _build_settings() -> void:
 	close.add_theme_font_size_override("font_size", 26)
 	close.custom_minimum_size = Vector2(0, 54)
 	close.pressed.connect(func(): show_settings(false))
-	box.add_child(close)
+	# v9.3: top right, clear of the screen edge (it sat on the bottom edge under the last slider)
+	close.anchor_left = 1.0; close.anchor_right = 1.0; close.anchor_top = 0.0; close.anchor_bottom = 0.0
+	close.offset_left = -250; close.offset_right = -24; close.offset_top = 20; close.offset_bottom = 74
+	bg.add_child(close)
 	root.add_child(bg)
 
 func _slider_row(box: Control, title: String, value: float, lo: float, hi: float, set_fn: Callable) -> void:

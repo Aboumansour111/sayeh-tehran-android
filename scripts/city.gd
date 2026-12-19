@@ -191,6 +191,10 @@ static func _ground_part(root: Node3D, st: SurfaceTool, mat: Material, nm: Strin
 	mi.name = nm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
+	# v9.3 part C: the square on the minimap render layer
+	var col := {"Road": Streamer.MAP_ROAD, "Walk": Streamer.MAP_WALK, "Grass": Streamer.MAP_GRASS}
+	if col.has(nm):
+		Streamer.map_twin(mi, col[nm])
 
 static func _disc(st: SurfaceTool, grow: float, y: float, col: Color) -> void:
 	var c := Vector3(0, y, 0)
@@ -289,6 +293,12 @@ static func _buildings(root: Node3D) -> void:
 	mmi.multimesh = mm
 	mmi.material_override = facade_mat()
 	root.add_child(mmi)
+	var tw := MultiMeshInstance3D.new()
+	tw.multimesh = mm
+	tw.layers = Streamer.MAP_LAYER
+	tw.material_override = Streamer.flat(Streamer.MAP_BLOCK)
+	tw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(tw)
 
 static var _facade: ShaderMaterial
 static var _box: BoxMesh

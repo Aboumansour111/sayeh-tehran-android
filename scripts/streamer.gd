@@ -12,6 +12,15 @@ const SHAPES_PER_STEP := 64
 const ROADS_PER_STEP := 20
 const ROAD_Y := [0.030, 0.028, 0.026, 0.024, 0.022]   # motorway, trunk, primary, secondary, link
 const WALK_EXTRA := 7.0                                # sidewalk strip beyond the asphalt (both sides)
+## v9.3 part C: the minimap is an orthographic render of the scene from above. The map look comes from
+## twins of the ground meshes (same mesh, flat colour) on this render layer, which the game cameras skip.
+const MAP_LAYER := 1 << 19
+const MAP_ROAD := Color(0.64, 0.65, 0.68)
+const MAP_WALK := Color(0.30, 0.31, 0.33)
+const MAP_BLOCK := Color(0.19, 0.20, 0.22)
+const MAP_GRASS := Color(0.24, 0.42, 0.26)
+const MAP_BG := Color(0.11, 0.12, 0.13)
+const BAKE_PX := 512   # per 640 m tile (1.25 m a pixel); the limit is 1024
 
 var index: Dictionary = {}
 var focus := Vector3.ZERO
@@ -22,6 +31,14 @@ var _check_t := 0.0
 var built_total := 0       # tiles built so far (smoke test)
 var slowest_step_ms := 0.0 # slowest single build step (smoke test, frame-spike check)
 var slowest_stage := -1    # which stage that was (0 parse, 1 roads, 2 blocks, 3 shapes)
+var baked := {}            # file -> {"tex": ImageTexture, "rect": Rect2} (kept after the tile is freed)
+var _bake_q: Array = []
+var _bake_vp: SubViewport
+var _bake_cam: Camera3D
+var _bake_wait := 0
+var _bake_file := ""
+var bake_count := 0
+var road_names: Array = [] # [name, a: Vector2, b: Vector2] for loaded tiles (area banner)
 
 static var _road_mat: Material
 static var _walk_mat: Material
@@ -55,6 +72,7 @@ func _process(delta: float) -> void:
 		_begin(_queue.pop_front())
 	if not _job.is_empty():
 		_step()
+	_bake_step()
 
 func _update_sets() -> void:
 	var want := []
@@ -78,6 +96,11 @@ func _free(file: String) -> void:
 		t["node"].queue_free()
 	tiles.erase(file)
 	_queue.erase(file)
+	var keep := []
+	for rn in road_names:
+		if rn[4] != file:
+			keep.append(rn)
+	road_names = keep
 
 ## Build everything within LOAD_M of p at once (loading screen and tests).
 func stream_now(p: Vector3) -> void:
@@ -124,6 +147,8 @@ func _step() -> void:
 			if _shapes(j):
 				tiles[j["file"]]["state"] = "ready"
 				built_total += 1
+				if not baked.has(j["file"]) and not _bake_q.has(j["file"]):
+					_bake_q.append(j["file"])
 				_job = {}
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
 	if ms > slowest_step_ms:
@@ -198,6 +223,21 @@ func _roads(j: Dictionary) -> bool:
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.add_child(mi)
+	# map twin: sidewalk dark, asphalt light, no paint
+	var tw := MeshInstance3D.new()
+	tw.mesh = mesh
+	tw.layers = MAP_LAYER
+	tw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tw.set_surface_override_material(0, flat(MAP_WALK))
+	tw.set_surface_override_material(1, flat(MAP_ROAD))
+	if mesh.get_surface_count() > 2:
+		tw.set_surface_override_material(2, flat(MAP_ROAD))
+	node.add_child(tw)
+	for r in roads:
+		if r.size() > 3 and String(r[3]) != "":
+			var pts: Array = r[2]
+			for i in range(1, pts.size() / 2):
+				road_names.append([String(r[3]), Vector2(pts[i * 2 - 2], pts[i * 2 - 1]), Vector2(pts[i * 2], pts[i * 2 + 1]), float(r[1]) * 0.5, j["file"]])
 	return true
 
 static func _strip(st: SurfaceTool, a: Vector3, b: Vector3, hw: float, y: float) -> void:
@@ -239,6 +279,12 @@ func _blocks(node: Node3D, b: Array) -> void:
 	mmi.material_override = City.facade_mat()
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.add_child(mmi)
+	var tw := MultiMeshInstance3D.new()
+	tw.multimesh = mm
+	tw.layers = MAP_LAYER
+	tw.material_override = flat(MAP_BLOCK)
+	tw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(tw)
 	var body := StaticBody3D.new()
 	body.name = "BlockBodies"
 	node.add_child(body)
@@ -322,3 +368,96 @@ func area_at(p: Vector3) -> String:
 			bd = d
 			best = a["name"]
 	return best
+
+# ---------------------------------------------------------------- map layer and bakes
+
+static var _flats := {}
+## Unshaded flat colour for the map twins (shared per colour).
+static func flat(c: Color) -> StandardMaterial3D:
+	var k := c.to_html()
+	if not _flats.has(k):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = c
+		m.disable_fog = true
+		_flats[k] = m
+	return _flats[k]
+
+## A twin of mesh instance `mi` on the map layer in a flat colour (City and Places use it too).
+static func map_twin(mi: MeshInstance3D, c: Color) -> MeshInstance3D:
+	var tw := MeshInstance3D.new()
+	tw.mesh = mi.mesh
+	tw.layers = MAP_LAYER
+	tw.material_override = flat(c)
+	tw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tw.transform = mi.transform
+	mi.get_parent().add_child(tw)   # mi must already have its parent
+	return tw
+
+## Each finished tile is rendered once from straight above (orthographic, map layer only) into a
+## BAKE_PX texture; the minimap and the full map draw these. No bakes on the headless test runner.
+func _bake_step() -> void:
+	if _bake_q.is_empty() and _bake_file == "":
+		return
+	if DisplayServer.get_name() == "headless":
+		_bake_q.clear()
+		return
+	if _bake_vp == null:
+		_bake_vp = SubViewport.new()
+		_bake_vp.size = Vector2i(BAKE_PX, BAKE_PX)
+		_bake_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_bake_vp.msaa_3d = Viewport.MSAA_DISABLED
+		_bake_vp.positional_shadow_atlas_size = 0
+		_bake_cam = Camera3D.new()
+		_bake_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		_bake_cam.size = 640.0
+		_bake_cam.near = 1.0
+		_bake_cam.far = 1000.0
+		_bake_cam.cull_mask = MAP_LAYER
+		var env := Environment.new()
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = MAP_BG
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color.WHITE
+		_bake_cam.environment = env
+		_bake_vp.add_child(_bake_cam)
+		add_child(_bake_vp)
+	if _bake_file == "":
+		_bake_file = _bake_q.pop_front()
+		if not tiles.has(_bake_file) or tiles[_bake_file]["state"] != "ready":
+			_bake_file = ""
+			return
+		var r: Array = _tile_rect(_bake_file)
+		_bake_cam.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3((r[0] + r[2]) * 0.5, 500.0, (r[1] + r[3]) * 0.5))
+		_bake_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_bake_wait = 2
+		return
+	_bake_wait -= 1
+	if _bake_wait > 0:
+		return
+	var img := _bake_vp.get_texture().get_image()
+	if img != null and not img.is_empty():
+		img.convert(Image.FORMAT_RGB8)
+		var r: Array = _tile_rect(_bake_file)
+		baked[_bake_file] = {"tex": ImageTexture.create_from_image(img), "rect": Rect2(r[0], r[1], r[2] - r[0], r[3] - r[1])}
+		bake_count += 1
+	_bake_file = ""
+
+func _tile_rect(file: String) -> Array:
+	for t in index["tiles"]:
+		if t["file"] == file:
+			return t["rect"]
+	return [0, 0, 0, 0]
+
+## The named street under p (within its half width + 4 m) among the loaded tiles, or "".
+func road_at(p: Vector3) -> String:
+	var q := Vector2(p.x, p.z)
+	for rn in road_names:
+		var a: Vector2 = rn[1]
+		var b: Vector2 = rn[2]
+		var ab := b - a
+		var L := ab.length_squared()
+		var t := 0.0 if L < 0.01 else clampf((q - a).dot(ab) / L, 0.0, 1.0)
+		if q.distance_to(a + ab * t) < rn[3] + 4.0:
+			return rn[0]
+	return ""

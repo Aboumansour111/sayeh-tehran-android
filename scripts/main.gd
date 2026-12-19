@@ -11,6 +11,7 @@ var traffic: Array[Car] = []
 var npcs: Array[Npc] = []
 var suspect: Npc
 var marker: Node3D
+var street_walkers: StreetWalkers   # v9.5 A5
 var phase := Phase.TITLE
 var mission_time := 0.0
 var penalty := 0.0
@@ -87,6 +88,9 @@ func _ready() -> void:
 	_spawn_cars()
 	_spawn_street_traffic()
 	_spawn_people()
+	street_walkers = StreetWalkers.new()
+	add_child(street_walkers)
+	street_walkers.setup(streamer, _look)
 	_make_marker()
 	_make_garage()
 	ui.map.streamer = streamer
@@ -140,6 +144,8 @@ func _loading_screen() -> CanvasLayer:
 
 ## Phones: draw the 3D world at about 720 lines and upscale it; the HUD stays at full resolution.
 ## The owner's phone (2652x1220 screen) shaded 2.9x more pixels than that per frame.
+## v9.5 A2: the 3D view is never drawn below 0.60 of the screen (the owner's phone looked blurred at 0.5).
+const MIN_SCALE := 0.60
 var _base_scale := 1.0
 var _dyn := 1.0
 var _dyn_t := 0.0
@@ -151,7 +157,7 @@ func _render_scale() -> void:
 		return
 	var h := float(DisplayServer.window_get_size().y)
 	if h > 0.0:
-		_base_scale = clampf(720.0 / h, 0.5, 1.0)
+		_base_scale = clampf(720.0 / h, MIN_SCALE, 1.0)
 		get_viewport().scaling_3d_scale = _base_scale
 
 ## v9.3 dynamic resolution (phones only): once a second, if frames took longer than 1/30 s on average
@@ -172,7 +178,7 @@ func _dynamic_scale(delta: float) -> void:
 		_dyn = maxf(_dyn - 0.05, 0.8)
 	elif avg < 1.0 / 40.0:
 		_dyn = minf(_dyn + 0.05, 1.0)
-	get_viewport().scaling_3d_scale = _base_scale * _dyn
+	get_viewport().scaling_3d_scale = maxf(_base_scale * _dyn, MIN_SCALE)
 
 ## Compile every car, walker and finish shader once while the loading screen covers the view:
 ## one of each car model and person, 6 m in front of the camera, colour and shadow pass, 3 frames.
@@ -431,26 +437,7 @@ func _spawn_people() -> void:
 			suspect = n
 
 func _make_marker() -> void:
-	marker = Node3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 2.2
-	cm.bottom_radius = 2.2
-	cm.height = 24.0
-	cm.radial_segments = 20
-	cm.rings = 1
-	cm.cap_top = false
-	cm.cap_bottom = false
-	var mi := MeshInstance3D.new()
-	mi.mesh = cm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(1.0, 0.78, 0.2, 0.28)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mi.material_override = m
-	mi.position.y = 12.0
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	marker.add_child(mi)
+	marker = GoalMarker.new(Color(1.0, 0.78, 0.2), 2.2)   # v9.5 A4 (was a 24 m see-through cylinder)
 	add_child(marker)
 	marker.global_position = Geo.ring_point(MARKER_ANGLE, Geo.ROAD_W + Geo.WALK_W * 0.5)
 	marker.visible = false
@@ -541,6 +528,7 @@ func _process(delta: float) -> void:
 	Npc.player_car = player.car if player.car else test_car
 	Npc.world = self
 	streamer.focus = player.global_position if phase != Phase.TITLE else Vector3.ZERO
+	street_walkers.focus = streamer.focus
 	if phase == Phase.TITLE:
 		title_t += delta
 		var a := 2.35 + title_t * 0.06
@@ -1806,7 +1794,12 @@ func _gate3_test() -> String:
 		return "streaming: %d tiles beyond the free distance stayed loaded" % left_near
 	var an := streamer.area_at(START_POS)
 	var rn := streamer.road_at(Vector3(missions.points["chase_start"].x, 0, missions.points["chase_start"].z))
-	print("FURNITURE trees and lamps on streamed streets: %d" % streamer.furniture_total)
+	street_walkers.focus = far
+	for i in 60:
+		street_walkers._process(0.3)
+	print("FURNITURE trees, lamps, benches and bus stops on streamed streets: %d; parked cars %d; street walkers placed %d" % [streamer.furniture_total, streamer.parked_total, street_walkers.placed_total])
+	if streamer.parked_total == 0 or street_walkers.placed_total == 0:
+		return "street props: no parked cars or no street walkers"
 	for i in 4:
 		_street_t = 0.0
 		_update_street_traffic(0.1)
@@ -1852,6 +1845,13 @@ func _gate3_test() -> String:
 				await get_tree().physics_frame
 			var moved := missions.suspect_car.global_position.distance_to(s0)
 			print("MISSION chase: suspect drove %.0f m in 4 s, route %d points" % [moved, missions._route.size()])
+			if moved < 10.0:   # v9.5: what held the suspect (one local run in six stopped at 4 m)
+				var sc: Node3D = missions.suspect_car
+				print("CHASE-HELD suspect at ", sc.global_position, " player car at ", c.global_position, " speed ", sc.get("speed"))
+				for o in cars + traffic:
+					if o != sc and o.global_position.distance_to(sc.global_position) < 10.0:
+						print("CHASE-HELD near car ", o.name, " ", o.global_position.distance_to(sc.global_position))
+
 			if moved < 25.0:
 				return "chase suspect did not drive (%.0f m)" % moved
 			for k in 260:

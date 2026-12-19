@@ -79,7 +79,10 @@ static func build(root: Node3D) -> void:
 	_ground_part(root, st, MeshKit.ground_mat("muse_sidewalk", 4.0, 0.92, false), "Ground")
 	_ground_part(root, road, MeshKit.ground_mat("muse_asphalt", 7.0, 0.9), "Road")
 	_ground_part(root, walk, MeshKit.ground_mat("muse_sidewalk", 2.4, 0.85), "Walk")
-	_ground_part(root, grass, MeshKit.ground_mat("muse_grass", 6.0, 0.95, false), "Grass")
+	var gm := MeshKit.ground_mat("muse_grass", 6.0, 0.95, false)
+	gm.set_shader_parameter("patchy", true)   # v9.5 A5: lighter, patchy park grass
+	gm.set_shader_parameter("lift", 1.18)
+	_ground_part(root, grass, gm, "Grass")
 	_ground_part(root, paint, MeshKit.material(0.7), "Paint")
 	var floor_body := StaticBody3D.new()
 	var floor_shape := CollisionShape3D.new()

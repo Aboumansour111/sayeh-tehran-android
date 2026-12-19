@@ -22,6 +22,8 @@ static var focus := Vector3.ZERO
 static var player_car: Car = null
 static var world: Node = null   # main: told when a walker is run over
 var _tick := 0
+const FAR_EVERY := 30   # v9.5 A2: beyond 85 m (out of sight) a walker moves every 30th frame
+static var _stagger := 0
 var _acc := 0.0
 var _gasp_cd := 0.0
 var _pos := Vector3.ZERO
@@ -29,6 +31,8 @@ var fixed := false        # v9.3 mission rider: stands where placed, idle
 var off := Vector3.ZERO   # sideways step out of a car's way, eases back to the path
 
 func setup(look: Dictionary, p_grow: float, p_ang: float, p_dir: float, rng: RandomNumberGenerator) -> void:
+	_tick = _stagger
+	_stagger = (_stagger + 7) % FAR_EVERY
 	body = Person.new()
 	add_child(body)
 	body.build(look)
@@ -82,7 +86,7 @@ func _perimeter_radius() -> float:
 
 func _process(delta: float) -> void:
 	# Tiered update by distance to the camera (phone profile: CPU bound). Near walkers every frame,
-	# then every 2nd/4th frame, and beyond their 80 m visibility range every 10th frame without
+	# then every 2nd/4th frame, and beyond their 80 m visibility range every 30th frame (staggered) without
 	# animation. Skipped time is added up so they keep their pace.
 	if fixed:
 		body.animate(delta, 0.0)
@@ -92,7 +96,7 @@ func _process(delta: float) -> void:
 	var d2 := _pos.distance_squared_to(focus)
 	var every := 1
 	if d2 > 85.0 * 85.0:
-		every = 10
+		every = FAR_EVERY
 	elif d2 > 55.0 * 55.0:
 		every = 4
 	elif d2 > 25.0 * 25.0:

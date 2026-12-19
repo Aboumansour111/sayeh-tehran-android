@@ -1,0 +1,113 @@
+class_name StreetWalkers
+extends Node3D
+## v9.5 A5: people walking the sidewalks of the streamed streets (the Npc walkers stay round the
+## square). COUNT walkers, each on a sidewalk line of a built tile 40-160 m from the player; one that
+## ends up more than 200 m away, or reaches the end of its line, is moved to a fresh line. Near walkers
+## step every frame, mid ones every 3rd, far ones every 30th (staggered).
+
+const COUNT := 12
+const SPEED := 1.35
+var streamer: Streamer
+var focus := Vector3.ZERO
+var walkers: Array = []     # {"body": Person, "line": PackedVector3Array, "i": int, "s": float, "dir": int, "acc": float, "tick": int}
+var placed_total := 0       # smoke test
+var _rng := RandomNumberGenerator.new()
+var _respawn_t := 0.0
+
+func setup(p_streamer: Streamer, look_fn: Callable) -> void:
+	name = "StreetWalkers"
+	streamer = p_streamer
+	_rng.seed = 9505
+	for k in COUNT:
+		var body := Person.new()
+		add_child(body)
+		body.build(look_fn.call(_rng))
+		body.visible = false
+		walkers.append({"body": body, "line": PackedVector3Array(), "i": 0, "s": 0.0, "dir": 1, "acc": 0.0, "tick": (k * 7) % 30})
+
+## A sidewalk point of a built tile between lo and hi metres from p: [line, index] or [].
+func _pick(p: Vector3, lo: float, hi: float) -> Array:
+	var lines: Array = []
+	for f in streamer.tiles:
+		var t: Dictionary = streamer.tiles[f]
+		if t["state"] == "ready" and t.has("walks"):
+			lines.append_array(t["walks"])
+	if lines.is_empty():
+		return []
+	for tries in 30:
+		var line: PackedVector3Array = lines[_rng.randi() % lines.size()]
+		if line.size() < 2:
+			continue
+		var i := _rng.randi() % (line.size() - 1)
+		var d := Vector2(line[i].x - p.x, line[i].z - p.z).length()
+		if d > lo and d < hi:
+			return [line, i]
+	return []
+
+func _place(w: Dictionary) -> bool:
+	var pk := _pick(focus, 40.0, 160.0)
+	if pk.is_empty():
+		return false
+	w["line"] = pk[0]
+	w["i"] = pk[1]
+	w["s"] = 0.0
+	w["dir"] = 1 if _rng.randf() < 0.5 else -1
+	if w["dir"] < 0:
+		w["i"] = pk[1] + 1
+	(w["body"] as Person).visible = true
+	(w["body"] as Person).global_position = (pk[0] as PackedVector3Array)[w["i"]]
+	placed_total += 1
+	return true
+
+func _process(delta: float) -> void:
+	if streamer == null:
+		return
+	_respawn_t -= delta
+	var may_place := _respawn_t <= 0.0
+	if may_place:
+		_respawn_t = 0.25
+	for w in walkers:
+		var body: Person = w["body"]
+		var line: PackedVector3Array = w["line"]
+		if line.size() < 2:
+			if may_place:
+				may_place = not _place(w)
+			continue
+		var d2 := body.global_position.distance_squared_to(focus)
+		if d2 > 200.0 * 200.0:
+			if may_place and _place(w):
+				may_place = false
+			continue
+		w["acc"] += delta
+		w["tick"] += 1
+		var every := 1 if d2 < 60.0 * 60.0 else (3 if d2 < 110.0 * 110.0 else 30)
+		if w["tick"] % every != 0:
+			continue
+		var dt: float = w["acc"]
+		w["acc"] = 0.0
+		_walk(w, dt, d2 < 110.0 * 110.0)
+
+func _walk(w: Dictionary, dt: float, animate: bool) -> void:
+	var line: PackedVector3Array = w["line"]
+	var body: Person = w["body"]
+	var i: int = w["i"]
+	var dir: int = w["dir"]
+	var j := i + dir
+	if j < 0 or j >= line.size():
+		w["line"] = PackedVector3Array()   # end of the line: placed again
+		body.visible = false
+		return
+	var a := line[i]
+	var b := line[j]
+	var L := maxf(a.distance_to(b), 0.01)
+	var s: float = w["s"] + SPEED * dt
+	if s >= L:
+		w["i"] = j
+		w["s"] = 0.0
+		return
+	w["s"] = s
+	var p := a.lerp(b, s / L)
+	var fwd := (b - a).normalized()
+	body.global_transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), p)
+	if animate:
+		body.animate(dt, 1.0)

@@ -15,7 +15,7 @@ const FREE_M := 1200.0
 const BUDGET_MS := 2.5
 const LOOK_AHEAD_S := 3.0
 const SHAPES_PER_STEP := 32
-const POINTS_PER_STEP := 12
+const POINTS_PER_STEP := 4
 const BLOCK_CELL := 160.0
 const BLOCK_RANGE := 480.0
 const FURN_CELL := 80.0
@@ -51,7 +51,9 @@ var slowest_stage := -1    # index into STAGES
 var frame_step_ms := 0.0   # slowest single step inside the per-frame budget (gameplay)
 var frame_step_stage := -1
 var max_frame_build_ms := 0.0  # most build time spent in one frame (gameplay)
+var _step_avg_us := 300.0  # running mean of one step's cost (budget planning)
 var furniture_total := 0   # trees and lamps placed on streamed streets (v9.4)
+var parked_total := 0      # parked cars on streamed main streets (v9.5)
 var baked := {}            # file -> {"tex": ImageTexture, "rect": Rect2} (kept after the tile is freed)
 var _bake_q: Array = []
 var _bake_vp: SubViewport
@@ -73,6 +75,7 @@ func _ready() -> void:
 		_road_mat = MeshKit.ground_mat("muse_asphalt", 7.0, 0.9)
 		_walk_mat = MeshKit.ground_mat("muse_sidewalk", 2.4, 0.85)
 		_paint_mat = MeshKit.material(0.7)
+	_init_fx()
 	_edge_walls()
 
 func box() -> Rect2:
@@ -101,7 +104,10 @@ func _process(delta: float) -> void:
 		_update_sets()
 	var t0 := Time.get_ticks_usec()
 	var budget := int(BUDGET_MS * 1000.0)
-	while Time.get_ticks_usec() - t0 < budget:
+	# a step is started only when the usual step still fits in what is left of the budget
+	var first := true
+	while first or Time.get_ticks_usec() - t0 + int(_step_avg_us) < budget:
+		first = false
 		if _job.is_empty():
 			if _queue.is_empty():
 				break
@@ -110,6 +116,7 @@ func _process(delta: float) -> void:
 		var stage: int = _job["stage"]
 		var moved := _step(false)
 		var ms := (Time.get_ticks_usec() - s0) / 1000.0
+		_step_avg_us = lerpf(_step_avg_us, ms * 1000.0, 0.1)
 		if ms > frame_step_ms:
 			frame_step_ms = ms
 			frame_step_stage = stage
@@ -507,6 +514,26 @@ func _commit_paint(j: Dictionary) -> bool:
 	return cells.is_empty()
 
 func _names(j: Dictionary) -> void:
+	# v9.5 A5: sidewalk lines (both sides of the primary and secondary streets) for the street walkers
+	var walks: Array = []
+	for r in j["data"]["roads"]:
+		var cls: int = int(r[0])
+		if cls < 2 or cls > 3:
+			continue
+		var off: float = float(r[1]) * 0.5 + WALK_EXTRA * 0.5 - 2.6
+		var pts: Array = r[2]
+		var n := pts.size() / 2
+		if n < 2:
+			continue
+		for sgn in [-1.0, 1.0]:
+			var line := PackedVector3Array()
+			for i in n:
+				var a := Vector3(pts[maxi(i - 1, 0) * 2], 0, pts[maxi(i - 1, 0) * 2 + 1])
+				var b := Vector3(pts[mini(i + 1, n - 1) * 2], 0, pts[mini(i + 1, n - 1) * 2 + 1])
+				var dv := (b - a).normalized()
+				line.append(Vector3(pts[i * 2], 0.05, pts[i * 2 + 1]) + Vector3(-dv.z, 0, dv.x) * off * sgn)
+			walks.append(line)
+	tiles[j["file"]]["walks"] = walks
 	for r in j["data"]["roads"]:
 		if r.size() > 3 and String(r[3]) != "":
 			var pts: Array = r[2]
@@ -520,16 +547,33 @@ func _names(j: Dictionary) -> void:
 static var _fx := {}
 const TREE_STEP := 16.0
 const LAMP_EVERY := 3
+## Street furniture meshes, made once (on the loading screen: Streamer._ready).
+static func _init_fx() -> void:
+	if not _fx.is_empty():
+		return
+	_fx["near"] = City._tree_mesh()
+	_fx["far"] = City._impostor_mesh()
+	_fx["trunk"] = City._trunk_mesh()
+	var proto := (load("res://assets/models/street_lamp_01/street_lamp_01.gltf") as PackedScene).instantiate() as Node3D
+	var parts: Array = []
+	City._collect_meshes(proto, Transform3D.IDENTITY, parts)
+	_fx["lamp"] = parts
+	proto.free()
+	_fx["bench"] = _bench_mesh()
+	_fx["stop"] = _stop_mesh()
+	var cars := {}
+	for mdl in CarModels.model_names():
+		var built := CarModels.build(mdl, Color.WHITE)
+		var far := built.find_child("BodyFar", true, false) as MeshInstance3D
+		if far and far.mesh.get_surface_count() >= 2:
+			var pm := far.mesh.duplicate() as ArrayMesh   # its own copy: paint from the instance data
+			pm.surface_set_material(0, _parked_paint())
+			cars[mdl] = pm
+		built.free()
+	_fx["cars"] = cars
+
 func _furniture_plan(j: Dictionary) -> void:
-	if _fx.is_empty():
-		_fx["near"] = City._tree_mesh()
-		_fx["far"] = City._impostor_mesh()
-		_fx["trunk"] = City._trunk_mesh()
-		var proto := (load("res://assets/models/street_lamp_01/street_lamp_01.gltf") as PackedScene).instantiate() as Node3D
-		var parts: Array = []
-		City._collect_meshes(proto, Transform3D.IDENTITY, parts)
-		_fx["lamp"] = parts
-		proto.free()
+	_init_fx()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(j["file"])
 	var cells := {}   # Vector2i -> [trees, lamps]
@@ -539,10 +583,12 @@ func _furniture_plan(j: Dictionary) -> void:
 		var cls: int = int(r[0])
 		if cls < 2 or cls > 3:   # primary and secondary only (motorways have no sidewalk trees)
 			continue
-		var off: float = float(r[1]) * 0.5 + WALK_EXTRA * 0.5 - 1.2
+		var hw: float = float(r[1]) * 0.5
+		var off: float = hw + WALK_EXTRA * 0.5 - 1.2
 		var pts: Array = r[2]
 		var carry := TREE_STEP * 0.5
 		var count := 0
+		var stop_carry := 120.0
 		for i in range(1, pts.size() / 2):
 			var a := Vector3(pts[i * 2 - 2], 0, pts[i * 2 - 1])
 			var b := Vector3(pts[i * 2], 0, pts[i * 2 + 1])
@@ -554,21 +600,55 @@ func _furniture_plan(j: Dictionary) -> void:
 			var k := carry
 			while k < L - 6.0:
 				var p := a + d * k
+				stop_carry += TREE_STEP
 				if k > 6.0:   # keep the corners clear
 					count += 1
 					for sgn in [-1.0, 1.0]:
 						var q: Vector3 = p + side * off * sgn
 						var key := Vector2i(floori(q.x / FURN_CELL), floori(q.z / FURN_CELL))
 						if not cells.has(key):
-							cells[key] = [[], []]
+							cells[key] = [[], [], [], [], {}]
+						var face := Basis.looking_at(-side * sgn, Vector3.UP)   # towards the road
 						if count % LAMP_EVERY == 0:
-							cells[key][1].append(Transform3D(Basis.looking_at(-side * sgn, Vector3.UP).scaled(Vector3.ONE * 1.25), q + Vector3(0, 0.15, 0)))
+							cells[key][1].append(Transform3D(face.scaled(Vector3.ONE * 1.25), q + Vector3(0, 0.15, 0)))
 							extra.append([q, 0.2])
+						elif cls == 2 and sgn > 0.0 and stop_carry >= 260.0 and k > 14.0 and k < L - 14.0:
+							# v9.5 A5: a bus stop on a main street every ~260 m, on the sidewalk
+							stop_carry = 0.0
+							var xf := Transform3D(face, q + side * sgn * 0.4)
+							cells[key][3].append(xf)
+							extra.append(["box", xf * Transform3D(Basis(), Vector3(0, 1.2, 0.75)), Vector3(3.6, 2.4, 0.2)])
+						elif count % 5 == 2:
+							# v9.5 A5: a bench in place of every fifth tree, facing the road
+							var xf := Transform3D(face, q)
+							cells[key][2].append(xf)
+							extra.append(["box", xf * Transform3D(Basis(), Vector3(0, 0.45, 0.0)), Vector3(1.8, 0.9, 0.6)])
 						else:
 							var s := rng.randf_range(0.5, 0.8)
 							cells[key][0].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), q))
 							extra.append([q, 0.3])
 						count_all += 1
+					# v9.5 A5: cars parked along the kerb of the main streets (both sides, about half the slots)
+					if cls == 2 and count % 3 == 1 and k > 12.0 and k < L - 12.0 and not _cars_fx().is_empty():
+						for sgn in [-1.0, 1.0]:
+							if rng.randf() < 0.5:
+								continue
+							var q: Vector3 = p + d * 6.0 + side * (hw - 1.05) * sgn
+							if _crossing(j, q, -1, d):
+								continue
+							var key := Vector2i(floori(q.x / FURN_CELL), floori(q.z / FURN_CELL))
+							if not cells.has(key):
+								cells[key] = [[], [], [], [], {}]
+							var models: Array = _cars_fx().keys()
+							var mdl: String = models[rng.randi() % models.size()]
+							var xf := Transform3D(Basis.looking_at(d * sgn, Vector3.UP), q)
+							var col: Color = CarModels.PAINTS[rng.randi() % CarModels.PAINTS.size()]
+							var bymodel: Dictionary = cells[key][4]
+							if not bymodel.has(mdl):
+								bymodel[mdl] = []
+							bymodel[mdl].append([xf, col])
+							extra.append(["box", xf * Transform3D(Basis(), Vector3(0, 0.75, 0)), Vector3(1.8, 1.5, 4.4)])
+							parked_total += 1
 				k += TREE_STEP
 			carry = k - L
 	j["furn"] = cells.values()
@@ -618,7 +698,89 @@ func _furniture_cell(j: Dictionary) -> bool:
 			mi.visibility_range_end = 190.0
 			mi.visibility_range_end_margin = 6.0
 			node.add_child(mi)
+	var props := [[cell[2], "bench", 120.0], [cell[3], "stop", 220.0]]
+	for pr in props:
+		var list: Array = pr[0]
+		if list.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _fx[pr[1]]
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+		var mi := MultiMeshInstance3D.new()
+		mi.name = "Props_" + pr[1]
+		mi.multimesh = mm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = pr[2]
+		mi.visibility_range_end_margin = 8.0
+		node.add_child(mi)
+	var bymodel: Dictionary = cell[4]
+	for mdl in bymodel:
+		var list: Array = bymodel[mdl]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = _cars_fx()[mdl]
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i][0])
+			mm.set_instance_custom_data(i, list[i][1])
+		var mi := MultiMeshInstance3D.new()
+		mi.name = "Parked"
+		mi.multimesh = mm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 170.0
+		mi.visibility_range_end_margin = 10.0
+		node.add_child(mi)
 	return cells.is_empty()
+
+static func _cars_fx() -> Dictionary:
+	return _fx.get("cars", {})
+
+## Parked cars are the far LOD of the traffic models (paint surface + vertex-coloured rest) in one
+## MultiMesh per model and cell; each car's paint comes from its instance custom data.
+static var _ppaint: ShaderMaterial
+static func _parked_paint() -> ShaderMaterial:
+	if _ppaint == null:
+		var sh := Shader.new()
+		sh.code = """shader_type spatial;
+varying vec3 paint;
+void vertex() { paint = INSTANCE_CUSTOM.rgb; }
+void fragment() { ALBEDO = paint; ROUGHNESS = 0.35; METALLIC = 0.2; }
+"""
+		_ppaint = ShaderMaterial.new()
+		_ppaint.shader = sh
+	return _ppaint
+
+## A park bench, 1.8 m: two concrete feet, a wooden seat and back.
+static func _bench_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var conc := Color(0.62, 0.61, 0.58)
+	var wood := Color(0.45, 0.30, 0.18)
+	for x in [-0.75, 0.65]:
+		MeshKit.box(st, Vector3(x, 0, -0.25), Vector3(x + 0.1, 0.45, 0.25), conc)
+	MeshKit.box(st, Vector3(-0.9, 0.42, -0.25), Vector3(0.9, 0.48, 0.22), wood)
+	MeshKit.box(st, Vector3(-0.9, 0.55, 0.20), Vector3(0.9, 0.90, 0.26), wood)
+	var m := st.commit()
+	m.surface_set_material(0, MeshKit.material(0.85))
+	return m
+
+## A bus shelter, 3.6 m: two posts, a roof, a dark glass back and a bench, the open side to the road.
+static func _stop_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var metal := Color(0.30, 0.33, 0.36)
+	for x in [-1.75, 1.65]:
+		MeshKit.box(st, Vector3(x, 0, 0.6), Vector3(x + 0.1, 2.5, 0.7), metal)
+	MeshKit.box(st, Vector3(-1.9, 2.5, -0.3), Vector3(1.9, 2.62, 0.95), Color(0.20, 0.45, 0.70))
+	MeshKit.box(st, Vector3(-1.7, 0.2, 0.68), Vector3(1.7, 2.4, 0.74), Color(0.12, 0.16, 0.20))
+	MeshKit.box(st, Vector3(-1.4, 0.45, 0.3), Vector3(1.4, 0.52, 0.65), Color(0.55, 0.56, 0.58))
+	var m := st.commit()
+	m.surface_set_material(0, MeshKit.material(0.6))
+	return m
 
 static func _strip(st: SurfaceTool, a: Vector3, b: Vector3, hw: float, y: float) -> void:
 	var d := b - a
@@ -717,11 +879,17 @@ func _shapes(j: Dictionary) -> bool:
 	var e1 := mini(e0 + SHAPES_PER_STEP, ex.size())
 	for i in range(e0, e1):
 		var cs := CollisionShape3D.new()
-		var cyl := CylinderShape3D.new()
-		cyl.radius = ex[i][1]
-		cyl.height = 4.0
-		cs.shape = cyl
-		cs.position = (ex[i][0] as Vector3) + Vector3(0, 2.0, 0)
+		if ex[i][0] is String:   # ["box", transform, size]: benches, bus stops, parked cars
+			var bx := BoxShape3D.new()
+			bx.size = ex[i][2]
+			cs.shape = bx
+			cs.transform = ex[i][1]
+		else:
+			var cyl := CylinderShape3D.new()
+			cyl.radius = ex[i][1]
+			cyl.height = 4.0
+			cs.shape = cyl
+			cs.position = (ex[i][0] as Vector3) + Vector3(0, 2.0, 0)
 		body.add_child(cs)
 	j["extra_i"] = e1
 	return e1 >= ex.size()

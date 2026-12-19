@@ -102,6 +102,8 @@ const NEAR_M := 60.0     # every physics frame, collisions on
 const MID_M := 160.0     # every 3rd frame (still visible up to 160 m)
 const WHEEL_M := 45.0    # wheels are hidden beyond this, so they are not rolled
 var _tick := 0
+const FAR_EVERY := 30   # v9.5 A2: beyond MID_M (out of sight) a traffic car moves every 30th frame
+static var _stagger := 0   # spreads the far ticks of all cars over the 30 frames
 var _acc := 0.0
 var _near := true
 var _shape: CollisionShape3D
@@ -347,6 +349,8 @@ func reset_to_road() -> void:
 	visual.position.y = 0.0
 
 func setup(p_model: String, paint: Color, p_taxi := false) -> void:
+	_tick = _stagger
+	_stagger = (_stagger + 7) % FAR_EVERY
 	taxi = p_taxi
 	model = p_model
 	model_fa = CarModels.MODELS[model]["fa"]
@@ -702,12 +706,12 @@ func _physics_process(delta: float) -> void:
 		return
 	if mode != Mode.TRAFFIC:
 		return
-	# Tiered update by distance to the camera: near every frame, then every 3rd, then every 8th
+	# Tiered update by distance to the camera: near every frame, then every 3rd, then every 30th (staggered)
 	# frame with the skipped time added up (the car is on rails, so a bigger step is exact).
 	_acc += delta
 	_tick += 1
 	var d2 := global_position.distance_squared_to(focus)
-	var every := 1 if d2 < NEAR_M * NEAR_M else (3 if d2 < MID_M * MID_M else 8)
+	var every := 1 if d2 < NEAR_M * NEAR_M else (3 if d2 < MID_M * MID_M else FAR_EVERY)
 	if _tick % every != 0:
 		return
 	var near := d2 < NEAR_M * NEAR_M

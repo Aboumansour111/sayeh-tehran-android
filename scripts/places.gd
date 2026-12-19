@@ -56,7 +56,10 @@ static func _park(r: float, trees: int) -> Node3D:
 		var a0 := TAU * k / 48.0
 		var a1 := TAU * (k + 1) / 48.0
 		MeshKit.tri(st, c, c + Vector3(cos(a0), 0, -sin(a0)) * r, c + Vector3(cos(a1), 0, -sin(a1)) * r, Vector3.UP, GRASS)
-	var lawn := MeshKit.mesh_instance(st, MeshKit.ground_mat("muse_grass", 6.0, 0.95, false))
+	var lgm := MeshKit.ground_mat("muse_grass", 6.0, 0.95, false)
+	lgm.set_shader_parameter("patchy", true)   # v9.5 A5
+	lgm.set_shader_parameter("lift", 1.18)
+	var lawn := MeshKit.mesh_instance(st, lgm)
 	n.add_child(lawn)
 	Streamer.map_twin(lawn, Streamer.MAP_GRASS)
 	var crown := SphereMesh.new()

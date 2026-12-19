@@ -61,28 +61,9 @@ func setup(p_main: Node, index: Dictionary) -> void:
 	add_child(goal_marker)
 	goal_marker.visible = false
 
+## v9.5 A4: the thin column, pulsing ring and floating arrow (GoalMarker) instead of a 30 m cylinder.
 static func _column(col: Color, r: float) -> Node3D:
-	var n := Node3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = r
-	cm.bottom_radius = r
-	cm.height = 30.0
-	cm.radial_segments = 20
-	cm.rings = 1
-	cm.cap_top = false
-	cm.cap_bottom = false
-	var mi := MeshInstance3D.new()
-	mi.mesh = cm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mi.material_override = m
-	mi.position.y = 15.0
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.add_child(mi)
-	return n
+	return GoalMarker.new(col, r)
 
 ## Free roam: show the starts that are not done yet (all again once all four are done).
 func open() -> void:

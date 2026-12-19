@@ -35,6 +35,11 @@ var font_b: FontFile
 var font_r: FontFile
 var map: Minimap
 var specs := {}            # id -> [offset, size, left, height] as first laid out
+## v9.5 A2: every button background except the fire button's is drawn by this one Control, before any
+## label, so the renderer batches the backgrounds together and the labels together (HUD draw calls).
+var btn_bg: Control
+var btn_styles := {}       # id -> StyleBoxFlat drawn by btn_bg
+var _bg_sig := -1
 
 # ---- v9 controls settings (saved in user://settings.cfg)
 var steer_slider := true   # analog steering slider (true) or the old arrow buttons
@@ -55,6 +60,12 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	btn_bg = Control.new()
+	btn_bg.name = "ButtonBackgrounds"
+	btn_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	btn_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn_bg.draw.connect(_draw_btn_bg)
+	root.add_child(btn_bg)
 	joy_draw = Control.new()
 	joy_draw.set_anchors_preset(Control.PRESET_FULL_RECT)
 	joy_draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -164,7 +175,11 @@ func _add_button(id: String, text: String, from_bottom_right: Vector2, size: flo
 	sb.border_color = Color(1, 1, 1, 0.55)
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(int(size * 0.5))
-	p.add_theme_stylebox_override("panel", sb)
+	if id == "fire":   # the fire button keeps its own panel, untouched
+		p.add_theme_stylebox_override("panel", sb)
+	else:
+		p.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		btn_styles[id] = sb
 	var ax := 0.0 if left else 1.0
 	var hh := height if height > 0.0 else size
 	if height > 0.0:
@@ -324,7 +339,27 @@ func show_area(name: String) -> void:
 	area_lbl.text = name
 	_area_t = 4.0
 
+func _draw_btn_bg() -> void:
+	var o := btn_bg.global_position
+	for id in btn_styles:
+		var p: Control = buttons[id]
+		if p.is_visible_in_tree():
+			btn_bg.draw_style_box(btn_styles[id], Rect2(p.global_position - o, p.size))
+
+## Redraws the shared backgrounds when a button shows, hides or moves.
+func _check_btn_bg() -> void:
+	var sig := 17
+	for id in btn_styles:
+		var p: Control = buttons[id]
+		sig = sig * 31 + (1 if p.is_visible_in_tree() else 0)
+		if p.is_visible_in_tree():
+			sig = sig * 31 + hash(p.global_position) + hash(p.size)
+	if sig != _bg_sig:
+		_bg_sig = sig
+		btn_bg.queue_redraw()
+
 func _process(_d: float) -> void:
+	_check_btn_bg()
 	if _area_t > 0.0:
 		_area_t = maxf(_area_t - _d, 0.0)
 		area_lbl.modulate.a = clampf(minf((4.0 - _area_t) / 0.6, _area_t / 0.9), 0.0, 1.0)

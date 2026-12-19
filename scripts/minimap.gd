@@ -54,13 +54,69 @@ var _tap_moved := false
 var _pinch_d := 0.0
 var _redraw_t := 0.0
 var _idx := -1                     # place among the HUD nodes before the full map opened
+## v9.5 A2: the minimap (disc, tiles, route, icons, distance box) is drawn into a SubViewport only when
+## something in it changes (position by a pixel, heading, zoom, route, icons, tiles, text); every other
+## frame the HUD draws that one texture and the target's pulsing ring on top.
+const CACHE_PAD := 22.0
+const CACHE_W := MINI + CACHE_PAD * 2.0 + 12.0 + 132.0
+var _cv: CanvasItem                # where the draw calls go: self, or the cache canvas
+var _cache_vp: SubViewport
+var _cache_cv: Control
+var _cache_sig := []
+var _cache_scale := 1.0
+var _no_pulse := false
+var _pulses: Array = []            # [position, size] of the target icons, for the live pulse
+var cache_redraws := 0             # counted for the profiler and the smoke test
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cv = self
 	font = load("res://fonts/Vazirmatn-Bold.ttf")
 	tex = load("res://assets/map/overview.png")
 	_build_graph()
+
+class CacheCanvas extends Control:
+	var mm: Minimap
+	func _draw() -> void:
+		mm._cv = self
+		mm._no_pulse = true
+		mm._pulses = []
+		mm._draw_mini()
+		mm._no_pulse = false
+		mm._cv = mm
+
+func _cache_origin() -> Vector2:
+	return MINI_POS - Vector2(CACHE_PAD, CACHE_PAD)
+
+func _make_cache() -> void:
+	_cache_scale = maxf(get_viewport().get_final_transform().get_scale().x, 1.0)
+	_cache_vp = SubViewport.new()
+	_cache_vp.transparent_bg = true
+	_cache_vp.disable_3d = true
+	_cache_vp.size = Vector2i(ceili(CACHE_W * _cache_scale), ceili((MINI + CACHE_PAD * 2.0) * _cache_scale))
+	_cache_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_cache_cv = CacheCanvas.new()
+	_cache_cv.mm = self
+	_cache_cv.scale = Vector2.ONE * _cache_scale
+	_cache_cv.position = -_cache_origin() * _cache_scale
+	_cache_cv.size = Vector2(1280, 720)
+	_cache_cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cache_vp.add_child(_cache_cv)
+	add_child(_cache_vp)
+
+func _signature() -> Array:
+	var ppm := MINI / _metres
+	var q := ppm * _cache_scale
+	var sig := [roundi(player_pos.x * q), roundi(player_pos.z * q), roundi(rad_to_deg(heading) * 2.0), roundi(_metres),
+		recomputes, route.size(), car_pos, garage, goal, waypoint, goal_is_suspect, missions.size()]
+	if not missions.is_empty():
+		sig.append(missions[0])
+	if goal != Vector3.INF or waypoint != Vector3.INF:
+		sig.append(int(distance_left()) if distance_left() < 1000.0 else int(distance_left() / 100.0))
+	if streamer:
+		sig.append(streamer.bake_count)
+	return sig
 
 # ---------------------------------------------------------------- bake
 
@@ -128,9 +184,21 @@ func _process(delta: float) -> void:
 	var want := MINI_M * lerpf(1.0, 2.15, clampf(absf(speed) / 30.0, 0.0, 1.0))
 	_metres = lerpf(_metres, want, 1.0 - exp(-delta * 1.8))
 	update_route(delta)
-	# the minimap needs no 60 Hz: 30 redraws a second
+	if full_open:
+		queue_redraw()
+		return
+	if _cache_vp == null:
+		_make_cache()
+	var sig := _signature()
+	if sig != _cache_sig:
+		_cache_sig = sig
+		_cache_cv.queue_redraw()
+		_cache_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		cache_redraws += 1
+		queue_redraw()
+	# the target's ring pulses: 30 redraws a second of the texture and the rings only
 	_redraw_t -= delta
-	if _redraw_t <= 0.0 or full_open:
+	if _redraw_t <= 0.0 and (goal != Vector3.INF or waypoint != Vector3.INF):
 		_redraw_t = 1.0 / 30.0
 		queue_redraw()
 
@@ -140,10 +208,15 @@ func mini_rect() -> Rect2:
 	return Rect2(MINI_POS, Vector2(MINI, MINI))
 
 func _draw() -> void:
+	_cv = self
 	if full_open:
 		_draw_full()
-	else:
+	elif _cache_vp == null:
 		_draw_mini()
+	else:
+		draw_texture_rect(_cache_vp.get_texture(), Rect2(_cache_origin(), Vector2(_cache_vp.size) / _cache_scale), false)
+		for pk in _pulses:
+			_pulse(pk[0], pk[1])
 
 func _draw_mini() -> void:
 	var r := mini_rect()
@@ -151,7 +224,7 @@ func _draw_mini() -> void:
 	var R := MINI * 0.5
 	var ppm := MINI / _metres
 	var rot := heading
-	draw_circle(c, R + 5.0, Color(0, 0, 0, 0.65))
+	_cv.draw_circle(c, R + 5.0, Color(0, 0, 0, 0.65))
 	# Base: the whole-map image as one textured disc; each rim vertex maps back to the world, rotated
 	# so that the way Arash faces is up. Then the baked top-down renders of the tiles in view, each
 	# clipped to the disc (Geometry2D), on top.
@@ -163,7 +236,7 @@ func _draw_mini() -> void:
 		pts.append(c + v)
 		var w := v.rotated(-rot) / ppm
 		uvs.append(_uv(player_pos.x + w.x, player_pos.z + w.y))
-	draw_polygon(pts, PackedColorArray([Color(1, 1, 1, 0.95)]), uvs, tex)
+	_cv.draw_polygon(pts, PackedColorArray([Color(1, 1, 1, 0.95)]), uvs, tex)
 	if streamer:
 		var view := Rect2(player_pos.x - R / ppm * 1.42, player_pos.z - R / ppm * 1.42, R / ppm * 2.84, R / ppm * 2.84)
 		for k in streamer.baked:
@@ -179,19 +252,19 @@ func _draw_mini() -> void:
 				for q in poly:
 					var w := (q - c).rotated(-rot) / ppm
 					puv.append(Vector2((player_pos.x + w.x - tr.position.x) / tr.size.x, (player_pos.z + w.y - tr.position.y) / tr.size.y))
-				draw_polygon(poly, PackedColorArray([Color(1, 1, 1, 0.95)]), puv, b["tex"])
+				_cv.draw_polygon(poly, PackedColorArray([Color(1, 1, 1, 0.95)]), puv, b["tex"])
 	# GPS route: yellow dashes along the streets
 	if route.size() >= 2:
 		var sp := PackedVector2Array()
 		for q in route:
 			sp.append(c + _mini_pt(q, ppm, rot))
 		_dashes(sp, c, R - 3.0, 5.0, 11.0, 7.0)
-	draw_arc(c, R, 0, TAU, 56, Color(1, 1, 1, 0.75), 3.0)
+	_cv.draw_arc(c, R, 0, TAU, 56, Color(1, 1, 1, 0.75), 3.0)
 	# north on the rim
 	var nv := Vector2(0, -1).rotated(rot) * R
-	draw_circle(c + nv, 13.0, Color(0.06, 0.07, 0.08, 0.95))
-	draw_arc(c + nv, 13.0, 0, TAU, 20, Color(1, 1, 1, 0.8), 1.5)
-	draw_string(font, c + nv + Vector2(-13, 8), "N", HORIZONTAL_ALIGNMENT_CENTER, 26, 20, Color(1, 1, 1))
+	_cv.draw_circle(c + nv, 13.0, Color(0.06, 0.07, 0.08, 0.95))
+	_cv.draw_arc(c + nv, 13.0, 0, TAU, 20, Color(1, 1, 1, 0.8), 1.5)
+	_cv.draw_string(font, c + nv + Vector2(-13, 8), "N", HORIZONTAL_ALIGNMENT_CENTER, 26, 20, Color(1, 1, 1))
 	# icons, clamped to the rim when off the map
 	for mp in missions:
 		_mission_icon(c + _rim(_mini_pt(mp, ppm, rot), R - 13.0), 1.0)
@@ -204,18 +277,18 @@ func _draw_mini() -> void:
 		var v := _mini_pt(t, ppm, rot)
 		_goal_icon(c + _rim(v, R - 12.0), 1.0)
 	# player arrow, always pointing up
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -13), c + Vector2(9, 10), c + Vector2(0, 5), c + Vector2(-9, 10)]),
+	_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -13), c + Vector2(9, 10), c + Vector2(0, 5), c + Vector2(-9, 10)]),
 		Color(0, 0, 0, 0.6))
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -11), c + Vector2(7, 8), c + Vector2(0, 4), c + Vector2(-7, 8)]),
+	_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -11), c + Vector2(7, 8), c + Vector2(0, 4), c + Vector2(-7, 8)]),
 		Color(1, 1, 1))
 	# distance to the target, beside the minimap
 	if t != Vector3.INF:
 		var d := distance_left()
 		var txt := ("%d متر" % int(d)) if d < 1000.0 else ("%.1f کیلومتر" % (d / 1000.0))
 		var box := Rect2(Vector2(r.end.x + 12.0, c.y - 24.0), Vector2(132, 48))
-		draw_rect(box, Color(0.05, 0.06, 0.07, 0.75))
+		_cv.draw_rect(box, Color(0.05, 0.06, 0.07, 0.75))
 		_goal_icon(box.position + Vector2(20, 24), 0.8)
-		draw_string(font, box.position + Vector2(34, 33), txt, HORIZONTAL_ALIGNMENT_CENTER, 96, 22, Color(1, 1, 1))
+		_cv.draw_string(font, box.position + Vector2(34, 33), txt, HORIZONTAL_ALIGNMENT_CENTER, 96, 22, Color(1, 1, 1))
 
 static func _rim(v: Vector2, lim: float) -> Vector2:
 	return v.normalized() * lim if v.length() > lim else v
@@ -248,40 +321,47 @@ func _dashes(sp: PackedVector2Array, c: Vector2, R: float, width: float, dash: f
 			s += dash + gap
 		carry = s - L
 	if lines.size() > 0:
-		draw_multiline(lines, Color(0, 0, 0, 0.55), width + 3.0)
-		draw_multiline(lines, C_ROUTE, width)
+		_cv.draw_multiline(lines, Color(0, 0, 0, 0.55), width + 3.0)
+		_cv.draw_multiline(lines, C_ROUTE, width)
 
 ## Target: yellow disc with a ring that pulses outward (red for a suspect, blue for the player's point).
 func _goal_icon(p: Vector2, k: float) -> void:
 	var col := C_WAY if waypoint != Vector3.INF else (C_SUSPECT if goal_is_suspect else C_GOAL)
+	if _no_pulse:
+		_pulses.append([p, k])
+	else:
+		_pulse(p, k)
+	_cv.draw_circle(p, 9.0 * k, Color(0, 0, 0, 0.85))
+	_cv.draw_circle(p, 7.0 * k, col)
+	_cv.draw_circle(p, 2.5 * k, Color(0, 0, 0, 0.7))
+
+func _pulse(p: Vector2, k: float) -> void:
+	var col := C_WAY if waypoint != Vector3.INF else (C_SUSPECT if goal_is_suspect else C_GOAL)
 	var ph := fmod(_t * 1.3, 1.0)
-	draw_arc(p, (9.0 + ph * 12.0) * k, 0, TAU, 24, Color(col.r, col.g, col.b, 1.0 - ph), 2.5 * k)
-	draw_circle(p, 9.0 * k, Color(0, 0, 0, 0.85))
-	draw_circle(p, 7.0 * k, col)
-	draw_circle(p, 2.5 * k, Color(0, 0, 0, 0.7))
+	_cv.draw_arc(p, (9.0 + ph * 12.0) * k, 0, TAU, 24, Color(col.r, col.g, col.b, 1.0 - ph), 2.5 * k)
 
 ## Mission start: blue disc with a white exclamation mark.
 func _mission_icon(p: Vector2, k: float) -> void:
-	draw_circle(p, 11.0 * k, Color(0, 0, 0, 0.85))
-	draw_circle(p, 9.0 * k, C_WAY)
-	draw_line(p + Vector2(0, -5) * k, p + Vector2(0, 1.5) * k, Color(1, 1, 1), 2.6 * k)
-	draw_circle(p + Vector2(0, 4.5) * k, 1.5 * k, Color(1, 1, 1))
+	_cv.draw_circle(p, 11.0 * k, Color(0, 0, 0, 0.85))
+	_cv.draw_circle(p, 9.0 * k, C_WAY)
+	_cv.draw_line(p + Vector2(0, -5) * k, p + Vector2(0, 1.5) * k, Color(1, 1, 1), 2.6 * k)
+	_cv.draw_circle(p + Vector2(0, 4.5) * k, 1.5 * k, Color(1, 1, 1))
 
 ## The player's car (when on foot): a small white car seen from above on a dark disc.
 func _car_icon(p: Vector2, k: float) -> void:
-	draw_circle(p, 11.0 * k, Color(0, 0, 0, 0.85))
-	draw_circle(p, 9.0 * k, Color(0.30, 0.34, 0.40))
-	draw_rect(Rect2(p + Vector2(-3.5, -6.5) * k, Vector2(7, 13) * k), Color(1, 1, 1))
-	draw_rect(Rect2(p + Vector2(-2.5, -3.5) * k, Vector2(5, 3) * k), Color(0.30, 0.34, 0.40))
+	_cv.draw_circle(p, 11.0 * k, Color(0, 0, 0, 0.85))
+	_cv.draw_circle(p, 9.0 * k, Color(0.30, 0.34, 0.40))
+	_cv.draw_rect(Rect2(p + Vector2(-3.5, -6.5) * k, Vector2(7, 13) * k), Color(1, 1, 1))
+	_cv.draw_rect(Rect2(p + Vector2(-2.5, -3.5) * k, Vector2(5, 3) * k), Color(0.30, 0.34, 0.40))
 
 ## Wrench icon (repair garage): blue disc, white handle and open jaw.
 func _wrench(p: Vector2, k: float) -> void:
-	draw_circle(p, 11.0 * k, Color(0, 0, 0, 0.85))
-	draw_circle(p, 9.0 * k, Color(0.25, 0.55, 0.95))
+	_cv.draw_circle(p, 11.0 * k, Color(0, 0, 0, 0.85))
+	_cv.draw_circle(p, 9.0 * k, Color(0.25, 0.55, 0.95))
 	var a := p + Vector2(-4, 4) * k
 	var b := p + Vector2(3, -3) * k
-	draw_line(a, b, Color(1, 1, 1), 2.5 * k)
-	draw_arc(b + Vector2(1, -1) * k, 3.2 * k, PI * 0.9, PI * 2.4, 8, Color(1, 1, 1), 2.0 * k)
+	_cv.draw_line(a, b, Color(1, 1, 1), 2.5 * k)
+	_cv.draw_arc(b + Vector2(1, -1) * k, 3.2 * k, PI * 0.9, PI * 2.4, 8, Color(1, 1, 1), 2.0 * k)
 
 func _mini_pt(p: Vector3, ppm: float, rot: float) -> Vector2:
 	return (Vector2(p.x - player_pos.x, p.z - player_pos.z) * ppm).rotated(rot)
@@ -317,14 +397,14 @@ func _s2w(s: Vector2) -> Vector3:
 	return Vector3(v.x, 0, v.y)
 
 func _draw_full() -> void:
-	draw_rect(Rect2(Vector2.ZERO, _vs()), Color(0.06, 0.07, 0.07, 0.97))
+	_cv.draw_rect(Rect2(Vector2.ZERO, _vs()), Color(0.06, 0.07, 0.07, 0.97))
 	var tl := _w2s(Vector3(BOX.position.x, 0, BOX.position.y))
-	draw_texture_rect(tex, Rect2(tl, BOX.size * _zoom), false)
+	_cv.draw_texture_rect(tex, Rect2(tl, BOX.size * _zoom), false)
 	if streamer:
 		for k in streamer.baked:
 			var b: Dictionary = streamer.baked[k]
 			var tr: Rect2 = b["rect"]
-			draw_texture_rect(b["tex"], Rect2(_w2s(Vector3(tr.position.x, 0, tr.position.y)), tr.size * _zoom), false)
+			_cv.draw_texture_rect(b["tex"], Rect2(_w2s(Vector3(tr.position.x, 0, tr.position.y)), tr.size * _zoom), false)
 	if route.size() >= 2:
 		var sp := PackedVector2Array()
 		for q in route:
@@ -349,7 +429,7 @@ func _draw_full() -> void:
 	var tri := PackedVector2Array([Vector2(0, -14), Vector2(9, 10), Vector2(0, 5), Vector2(-9, 10)])
 	for i in tri.size():
 		tri[i] = pc + tri[i].rotated(-heading)
-	draw_colored_polygon(tri, Color(1, 1, 1))
+	_cv.draw_colored_polygon(tri, Color(1, 1, 1))
 	icons.append(pc)
 	var minor := _zoom < 0.45   # zoomed out: district names only
 	for l in map_labels:
@@ -364,35 +444,35 @@ func _draw_full() -> void:
 				s.y = ic.y - 26.0
 		var at := s + Vector2(-200, 8)
 		draw_string_outline(font, at, l[0], HORIZONTAL_ALIGNMENT_CENTER, 400, l[3], 6, Color(0, 0, 0, 0.9))
-		draw_string(font, at, l[0], HORIZONTAL_ALIGNMENT_CENTER, 400, l[3], Color(1, 1, 1) if l[3] >= 24 else Color(0.85, 0.87, 0.9))
+		_cv.draw_string(font, at, l[0], HORIZONTAL_ALIGNMENT_CENTER, 400, l[3], Color(1, 1, 1) if l[3] >= 24 else Color(0.85, 0.87, 0.9))
 	_legend()
 	var hint := "کشیدن: جابه‌جایی  •  دو انگشت: زوم  •  لمس: نقطهٔ مسیر"
 	draw_string_outline(font, Vector2(0, _vs().y - 22), hint, HORIZONTAL_ALIGNMENT_CENTER, _vs().x, 20, 5, Color(0, 0, 0, 0.8))
-	draw_string(font, Vector2(0, _vs().y - 22), hint, HORIZONTAL_ALIGNMENT_CENTER, _vs().x, 20, Color(1, 1, 1, 0.85))
-	draw_rect(close_rect(), Color(0.08, 0.10, 0.12, 0.85))
-	draw_rect(close_rect(), Color(1, 1, 1, 0.6), false, 2.0)
-	draw_string(font, close_rect().position + Vector2(0, 40), "بستن", HORIZONTAL_ALIGNMENT_CENTER, close_rect().size.x, 26, Color(1, 1, 1))
+	_cv.draw_string(font, Vector2(0, _vs().y - 22), hint, HORIZONTAL_ALIGNMENT_CENTER, _vs().x, 20, Color(1, 1, 1, 0.85))
+	_cv.draw_rect(close_rect(), Color(0.08, 0.10, 0.12, 0.85))
+	_cv.draw_rect(close_rect(), Color(1, 1, 1, 0.6), false, 2.0)
+	_cv.draw_string(font, close_rect().position + Vector2(0, 40), "بستن", HORIZONTAL_ALIGNMENT_CENTER, close_rect().size.x, 26, Color(1, 1, 1))
 
 ## Icon key on the full map (top left).
 func _legend() -> void:
 	var box := Rect2(Vector2(24, 24), Vector2(230, 214))
-	draw_rect(box, Color(0.05, 0.06, 0.07, 0.85))
-	draw_rect(box, Color(1, 1, 1, 0.35), false, 1.5)
+	_cv.draw_rect(box, Color(0.05, 0.06, 0.07, 0.85))
+	_cv.draw_rect(box, Color(1, 1, 1, 0.35), false, 1.5)
 	var rows := [["شما", "you"], ["ماشین شما", "car"], ["تعمیرگاه", "garage"], ["شروع مأموریت", "mission"], ["مقصد / هدف", "goal"], ["مسیر", "route"]]
 	for i in rows.size():
 		var y := box.position.y + 22.0 + i * 33.0
 		var ip := Vector2(box.end.x - 26.0, y)
 		match rows[i][1]:
 			"you":
-				draw_colored_polygon(PackedVector2Array([ip + Vector2(0, -11), ip + Vector2(7, 8), ip + Vector2(0, 4), ip + Vector2(-7, 8)]), Color(1, 1, 1))
+				_cv.draw_colored_polygon(PackedVector2Array([ip + Vector2(0, -11), ip + Vector2(7, 8), ip + Vector2(0, 4), ip + Vector2(-7, 8)]), Color(1, 1, 1))
 			"car": _car_icon(ip, 1.0)
 			"garage": _wrench(ip, 1.0)
 			"mission": _mission_icon(ip, 1.0)
 			"goal": _goal_icon(ip, 1.0)
 			"route":
-				draw_line(ip + Vector2(-12, 0), ip + Vector2(-3, 0), C_ROUTE, 5.0)
-				draw_line(ip + Vector2(3, 0), ip + Vector2(12, 0), C_ROUTE, 5.0)
-		draw_string(font, Vector2(box.position.x + 8.0, y + 8.0), rows[i][0], HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 52.0, 20, Color(1, 1, 1))
+				_cv.draw_line(ip + Vector2(-12, 0), ip + Vector2(-3, 0), C_ROUTE, 5.0)
+				_cv.draw_line(ip + Vector2(3, 0), ip + Vector2(12, 0), C_ROUTE, 5.0)
+		_cv.draw_string(font, Vector2(box.position.x + 8.0, y + 8.0), rows[i][0], HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 52.0, 20, Color(1, 1, 1))
 
 func close_rect() -> Rect2:
 	return Rect2(Vector2(_vs().x - 150, 24), Vector2(120, 60))
@@ -401,6 +481,7 @@ func close_rect() -> Rect2:
 
 func open_full(v: bool) -> void:
 	full_open = v
+	_cache_sig = []
 	_touches.clear()
 	if v:
 		_idx = get_index()

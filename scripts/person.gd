@@ -55,6 +55,11 @@ func build(look: Dictionary) -> void:
 	var variant: String = look.get("skin", "")
 	if variant != "":
 		mesh.set_surface_override_material(0, _variant_mat(model_name, variant, mesh.mesh.surface_get_material(0)))
+	# v9.5 A5: the glTF people read plasticky in the sun; every surface gets a matte copy (shared)
+	for si in mesh.mesh.get_surface_count():
+		var am := mesh.get_active_material(si)
+		if am is StandardMaterial3D:
+			mesh.set_surface_override_material(si, _matte(am as StandardMaterial3D))
 	_make_idle()
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_arm_bone = skel.find_bone("RightArm")
@@ -72,6 +77,20 @@ static func _variant_mat(mname: String, variant: String, base: Material) -> Mate
 		m.albedo_texture = load("res://assets/people/%s/baseColor_%s.jpg" % [mname, variant])
 		_mats[key] = m
 	return _mats[key]
+
+static var _mattes := {}
+static func _matte(src: StandardMaterial3D) -> StandardMaterial3D:
+	var key := src.get_instance_id()
+	if not _mattes.has(key):
+		var m := src.duplicate() as StandardMaterial3D
+		m.metallic = 0.0
+		m.metallic_texture = null
+		m.roughness = maxf(src.roughness, 0.88)
+		m.roughness_texture = null
+		m.metallic_specular = 0.25
+		m.clearcoat_enabled = false
+		_mattes[key] = m
+	return _mattes[key]
 
 static func _find(n: Node, cls: String) -> Node:
 	if n.is_class(cls):

@@ -285,7 +285,9 @@ static func azadi_tower() -> Node3D:
 	var pod := MeshKit.mesh_instance(st, MeshKit.tex_mat("muse_travertine", 3.0, 0.6))
 	pod.name = "Podium"
 	root.add_child(pod)
-	var tower := _fit_model("res://assets/models/azadi_tower.glb", 45.0, base, true)
+	# v9.5 A2: the model's flat underside (1,600 vertices within 5 cm of its lowest point) lay exactly on
+	# the podium top and z-fought with it, which read as a jagged edge round the base; sunk 6 cm.
+	var tower := _fit_model("res://assets/models/azadi_tower.glb", 45.0, base - 0.06, true)
 	tower.name = "TowerModel"
 	_whiten(tower)
 	root.add_child(tower)

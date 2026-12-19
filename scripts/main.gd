@@ -329,6 +329,7 @@ func _process(delta: float) -> void:
 		return
 	if phase in [Phase.GOTO, Phase.FIND, Phase.CHASE]:
 		mission_time += delta
+	_feed_map()
 	var secs := int(mission_time + penalty)
 	if secs != _clock_s:
 		_clock_s = secs
@@ -357,6 +358,25 @@ func _process(delta: float) -> void:
 				ui.objective.text = "برای شروع دوباره «از نو» را بزن."
 				ui.set_button_text("action", "از نو")
 				ui.set_button_visible("action", true)
+
+## v8 stage 5a: what the minimap shows. Yellow = the mission marker; red = the suspect during the chase.
+func _feed_map() -> void:
+	var m := ui.map
+	m.visible = true
+	m.player_pos = player.global_position
+	m.heading = player.car.global_rotation.y if player.car else player.yaw
+	m.speed = player.car.speed if player.car else 0.0
+	m.goal_is_suspect = phase == Phase.CHASE
+	match phase:
+		Phase.GOTO:
+			m.goal = marker.global_position
+		Phase.CHASE:
+			m.goal = suspect.global_position
+		_:
+			m.goal = Vector3.INF
+	if m.waypoint != Vector3.INF and player.global_position.distance_to(m.waypoint) < 10.0:
+		m.waypoint = Vector3.INF
+		say("به نقطهٔ مسیر رسیدی.", 2.0)
 
 func _yaw_to(from: Vector3, to: Vector3) -> float:
 	return atan2(-(to.x - from.x), -(to.z - from.z))
@@ -745,6 +765,23 @@ func _shots(dir: String) -> void:
 	await _wait(40)
 	await _save(dir, "02_start")
 	await Profiler.report(self, "02_start", dir.path_join("profile.txt"))
+	# v8 stage 5a: minimap with the route to the marker, then the full map with a waypoint
+	player.yaw = PI * 0.75
+	_feed_map()
+	ui.map.update_route(0.0, true)
+	await _wait(20)
+	await _save(dir, "17_minimap")
+	await Profiler.report(self, "17_minimap", dir.path_join("profile.txt"))
+	ui.map.open_full(true)
+	ui.map._zoom = 0.9
+	ui.map._pan = Vector2(60, -60)
+	await _wait(2)
+	ui.map.tap(ui.map._w2s(Geo.ring_point(0.0, Geo.ROAD_W + 300.0)))
+	await _wait(10)
+	await _save(dir, "18_fullmap")
+	ui.map.open_full(false)
+	ui.map.waypoint = Vector3.INF
+	player.yaw = _yaw_to(START_POS, MILAD_POS)
 	# Phase A shots: facing west (sun), Alborz from the north side, avenue with chenars
 	player.yaw = PI * 0.5
 	player.pitch = 0.06
@@ -1151,10 +1188,38 @@ func _pedestrian_test() -> String:
 		return "stunned walker was not run over"
 	return ""
 
+## Minimap route: A* finds a route from the start to the marker, and walking along it recomputes it
+## at most once a second.
+func _map_test() -> String:
+	_feed_map()
+	var m := ui.map
+	m.update_route(0.0, true)
+	if m.route.size() < 3:
+		return "map: no route to the marker"
+	var d0 := m.distance_left()
+	var n0 := m.recomputes
+	var p0 := player.global_position
+	for i in 120:   # two seconds, the player moving 20 m/s toward the marker
+		player.global_position = p0.move_toward(marker.global_position, 20.0 * (i + 1) / 60.0)
+		_feed_map()
+		m.update_route(1.0 / 60.0)
+		await get_tree().process_frame
+	var n := m.recomputes - n0
+	player.global_position = p0
+	print("MAP route %d points, %.0f m to the marker; %d recomputes in 2 s of movement" % [m.route.size(), d0, n])
+	if n > 3 or n < 1:
+		return "map: %d route recomputes in 2 s (want 1 to 3)" % n
+	return ""
+
 func _smoke() -> void:
 	await _wait(5)
 	_start()
 	assert(phase == Phase.GOTO)
+	var map_err := await _map_test()
+	if map_err != "":
+		push_error("SMOKE FAIL: " + map_err)
+		get_tree().quit(1)
+		return
 	player.global_position = marker.global_position
 	await _wait(3)
 	if phase != Phase.FIND:

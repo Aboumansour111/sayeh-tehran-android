@@ -30,6 +30,7 @@ var credits_box: Control
 var credits_btn: Control
 var font_b: FontFile
 var font_r: FontFile
+var map: Minimap
 
 func _ready() -> void:
 	font_b = load("res://fonts/Vazirmatn-Bold.ttf")
@@ -68,6 +69,10 @@ func _ready() -> void:
 	fps_lbl.position = Vector2(28, 52)
 	fps_lbl.visible = OS.is_debug_build()
 	root.add_child(fps_lbl)
+	# v8 stage 5a: minimap (tap = full map)
+	map = Minimap.new()
+	map.visible = false
+	root.add_child(map)
 	_add_button("fire", "شلیک", Vector2(-150, -150), 120)
 	_add_button("action", "شناسایی", Vector2(-300, -110), 96)
 	_add_button("car", "سوار شو", Vector2(-150, -300), 96)
@@ -290,9 +295,15 @@ func _hit_button(pos: Vector2) -> String:
 	return ""
 
 func _input(event: InputEvent) -> void:
+	if map.full_open:
+		map.full_input(event)
+		return
 	if event is InputEventScreenTouch:
 		var e := event as InputEventScreenTouch
 		if e.pressed:
+			if map.visible and map.mini_rect().grow(6).has_point(e.position) and not title_box.visible:
+				map.open_full(true)
+				return
 			if title_box.visible:
 				_title_tap(e.position)
 				return
@@ -342,6 +353,8 @@ func _input(event: InputEvent) -> void:
 			button.emit("action")
 		elif k == KEY_F:
 			button.emit("car")
+		elif k == KEY_M:
+			map.open_full(not map.full_open)
 
 func read_move() -> Vector2:
 	var m := move

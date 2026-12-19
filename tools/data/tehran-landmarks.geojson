@@ -1,0 +1,306 @@
+{
+ "type": "FeatureCollection",
+ "comment": "Landmark points for Tehran game map. Local meters: origin Azadi Sq (35.6997,51.3380), x east, z south (Godot). Source: OpenStreetMap (ODbL) via Nominatim, checked 2026-12-19.",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5,
+     -4
+    ]
+   },
+   "properties": {
+    "id": "azadi_tower",
+    "name_fa": "برج و میدان آزادی",
+    "role_fa": "مرکز نقشه و نقطهٔ شروع",
+    "lat": 35.6997383,
+    "lon": 51.3380605,
+    "osm": "node:12949824719",
+    "game_x_1_5": 1,
+    "game_z_1_5": -1
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4921,
+     -163
+    ]
+   },
+   "properties": {
+    "id": "enghelab_sq",
+    "name_fa": "میدان انقلاب",
+    "role_fa": "لبهٔ شرقی نقشه",
+    "lat": 35.7011762,
+    "lon": 51.392437,
+    "osm": "node:5162910431",
+    "game_x_1_5": 984,
+    "game_z_1_5": -33
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5131,
+     -540
+    ]
+   },
+   "properties": {
+    "id": "univ_tehran",
+    "name_fa": "دانشگاه تهران (پردیس مرکزی)",
+    "role_fa": "مأموریت پیک کتاب؛ سردر در خیابان انقلاب",
+    "lat": 35.704584,
+    "lon": 51.394761,
+    "osm": "way:385256433",
+    "game_x_1_5": 1026,
+    "game_z_1_5": -108
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4963,
+     -1298
+    ]
+   },
+   "properties": {
+    "id": "laleh_park",
+    "name_fa": "پارک لاله",
+    "role_fa": "شرق، شمال خیابان انقلاب",
+    "lat": 35.7114412,
+    "lon": 51.3928998,
+    "osm": "way:4294984",
+    "game_x_1_5": 993,
+    "game_z_1_5": -260
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     3370,
+     -4974
+    ]
+   },
+   "properties": {
+    "id": "milad_tower",
+    "name_fa": "برج میلاد",
+    "role_fa": "افق شمال‌شرق",
+    "lat": 35.7447016,
+    "lon": 51.3752738,
+    "osm": "relation:8122457",
+    "game_x_1_5": 674,
+    "game_z_1_5": -995
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -4381,
+     -2580
+    ]
+   },
+   "properties": {
+    "id": "eram_park",
+    "name_fa": "پارک ارم",
+    "role_fa": "شمال‌غرب میدان آزادی",
+    "lat": 35.7230424,
+    "lon": 51.2895349,
+    "osm": "way:100184558",
+    "game_x_1_5": -876,
+    "game_z_1_5": -516
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3240,
+     1119
+    ]
+   },
+   "properties": {
+    "id": "mehrabad_airport",
+    "name_fa": "فرودگاه مهرآباد",
+    "role_fa": "جنوب‌غرب؛ بدون ورود به محوطهٔ پرواز",
+    "lat": 35.6895744,
+    "lon": 51.3021561,
+    "osm": "way:175770954",
+    "game_x_1_5": -648,
+    "game_z_1_5": 224
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -5646,
+     -2741
+    ]
+   },
+   "properties": {
+    "id": "azadi_stadium",
+    "name_fa": "ورزشگاه آزادی",
+    "role_fa": "غرب",
+    "lat": 35.7244962,
+    "lon": 51.2755487,
+    "osm": "way:119376034",
+    "game_x_1_5": -1129,
+    "game_z_1_5": -548
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -6943,
+     -303
+    ]
+   },
+   "properties": {
+    "id": "tehransar",
+    "name_fa": "تهرانسر",
+    "role_fa": "لبهٔ غربی نقشه؛ غرب فرودگاه مهرآباد",
+    "lat": 35.7024416,
+    "lon": 51.2611955,
+    "osm": "relation:9167406",
+    "game_x_1_5": -1389,
+    "game_z_1_5": -61
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -2004,
+     -9909
+    ]
+   },
+   "properties": {
+    "id": "science_research",
+    "name_fa": "دانشگاه علوم و تحقیقات",
+    "role_fa": "لبهٔ شمالی نقشه",
+    "lat": 35.7893408,
+    "lon": 51.3158327,
+    "osm": "way:221176584",
+    "game_x_1_5": -401,
+    "game_z_1_5": -1982
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -2927,
+     -803
+    ]
+   },
+   "properties": {
+    "id": "ekbatan",
+    "name_fa": "اکباتان",
+    "role_fa": "شمال‌غرب",
+    "lat": 35.7069661,
+    "lon": 51.3056201,
+    "osm": "relation:8321722",
+    "game_x_1_5": -585,
+    "game_z_1_5": -161
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     648,
+     -2371
+    ]
+   },
+   "properties": {
+    "id": "sadeghieh",
+    "name_fa": "صادقیه",
+    "role_fa": "شمال میدان آزادی",
+    "lat": 35.7211465,
+    "lon": 51.3451691,
+    "osm": "relation:8321689",
+    "game_x_1_5": 130,
+    "game_z_1_5": -474
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -688,
+     -7499
+    ]
+   },
+   "properties": {
+    "id": "punak",
+    "name_fa": "پونک",
+    "role_fa": "شمال؛ مبدأ مأموریت دانشجو",
+    "lat": 35.7675414,
+    "lon": 51.3303867,
+    "osm": "relation:8321816",
+    "game_x_1_5": -138,
+    "game_z_1_5": -1500
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3059,
+     6485
+    ]
+   },
+   "properties": {
+    "id": "yaftabad",
+    "name_fa": "یافت‌آباد",
+    "role_fa": "جنوب؛ بافت تا لبهٔ شهر",
+    "lat": 35.641029,
+    "lon": 51.3041649,
+    "osm": "relation:8321724",
+    "game_x_1_5": -612,
+    "game_z_1_5": 1297
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -1212,
+     -1308
+    ]
+   },
+   "properties": {
+    "id": "apadana",
+    "name_fa": "آپادانا",
+    "role_fa": "شمال‌غرب نزدیک میدان",
+    "lat": 35.7115372,
+    "lon": 51.3245926,
+    "osm": "relation:8321721",
+    "game_x_1_5": -242,
+    "game_z_1_5": -262
+   }
+  }
+ ]
+}

@@ -520,6 +520,8 @@ func _on_button(id: String) -> void:
 			if phase == Phase.TITLE:
 				_start()
 		"car":
+			if player.busy > 0.0:
+				return
 			if player.car:
 				player.leave()
 			else:
@@ -787,13 +789,13 @@ func bench() -> String:
 	out.append(await _bench_view("foot_square", 300))
 	# 2) driving round the square in traffic (the phone's worst view: 27 FPS)
 	player.global_position = cars[3].global_position + Vector3(2, 0, 0)
-	player.enter(cars[3])
+	player.enter(cars[3], true)
 	player.bot = true
 	var a0 := deg_to_rad(-60.0)
 	cars[3].global_transform = Transform3D(Basis.looking_at(Geo.ring_tangent(a0, 13.0), Vector3.UP), Geo.ring_point(a0, 13.0))
 	out.append(await _bench_view("drive_square", 300))
 	player.bot = false
-	player.leave()
+	player.leave(true)
 	# 3) on foot in the park
 	player.global_position = Geo.ring_point(deg_to_rad(225.0), -24.0)
 	out.append(await _bench_view("foot_park", 300))
@@ -911,7 +913,7 @@ func _shots(dir: String) -> void:
 	# Driving
 	ui.root.visible = true
 	player.cam.current = true
-	player.enter(cars[3])
+	player.enter(cars[3], true)
 	for i in 90:
 		cars[3].drive(1.0, 0.15, 1.0 / 60.0)
 		await get_tree().physics_frame
@@ -922,7 +924,7 @@ func _shots(dir: String) -> void:
 	await _wait(10)
 	await _save(dir, "06b_incar")
 	player.toggle_cam()
-	player.leave()
+	player.leave(true)
 	# Kerb: drive the 405 at the outer kerb at 35 degrees; it must stop on the road edge
 	var ka := deg_to_rad(-125.0)
 	var kp := Geo.ring_point(ka, Geo.ROAD_W - 7.0)
@@ -1319,7 +1321,17 @@ func _smoke() -> void:
 	player.global_position = cars[0].global_position + Vector3(2, 0, 0)
 	await _wait(2)
 	_on_button("car")
-	if player.car == null:
+	# v9: getting in is animated (walk to the door, sit down): no car yet, no jump
+	var p_in := player.global_position
+	var max_step := 0.0
+	var steps := 0
+	while player.busy > 0.0 and steps < 120:
+		await get_tree().physics_frame
+		max_step = maxf(max_step, player.global_position.distance_to(p_in))
+		p_in = player.global_position
+		steps += 1
+	print("ENTER: %d frames to get in, largest jump between frames %.2f m" % [steps, max_step])
+	if player.car == null or steps < 30 or max_step > 0.3:
 		push_error("SMOKE FAIL: car")
 		get_tree().quit(1)
 		return
@@ -1335,6 +1347,15 @@ func _smoke() -> void:
 	var sp := cars[0].speed
 	_on_button("cam")
 	_on_button("car")
+	var steps_out := 0
+	while player.busy > 0.0 and steps_out < 120:
+		await get_tree().physics_frame
+		steps_out += 1
+	print("EXIT: %d frames to get out, on foot at %.1f m from the car" % [steps_out, player.global_position.distance_to(cars[0].global_position)])
+	if player.car != null or steps_out < 30 or not player.body.visible:
+		push_error("SMOKE FAIL: getting out")
+		get_tree().quit(1)
+		return
 	var drive_err := _drive_test()
 	if drive_err != "":
 		push_error("SMOKE FAIL: " + drive_err)

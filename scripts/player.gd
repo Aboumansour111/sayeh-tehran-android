@@ -54,6 +54,9 @@ func setup(p_ui: TouchUI) -> void:
 	arm.add_child(cam)
 
 func _physics_process(delta: float) -> void:
+	if busy > 0.0:
+		_transition(delta)
+		return
 	var look := ui.take_look() if ui else Vector2.ZERO
 	yaw -= look.x * 0.0055
 	pitch = clampf(pitch - look.y * 0.004, -1.1, 0.35)
@@ -171,38 +174,130 @@ func toggle_cam() -> void:
 func aim() -> void:
 	aim_timer = 0.8
 
-func enter(c: Car) -> void:
+# ---- getting in and out (v9): walk to the driver's door, the door opens, Arash slides down into the
+# seat, the door shuts and the engine starts; getting out is the same backwards. No jump cuts.
+# (The car models have no separate door meshes, so the door itself is heard, not seen.)
+var busy := 0.0
+var _tr := {}
+const T_WALK := 0.5
+const T_SIT := 0.55
+const SINK := 0.45
+
+## The spot beside the driver's door (left side; cars here are left-hand drive).
+func _door_spot(c: Car) -> Vector3:
+	var p := c.global_transform * Vector3(-(c.half_w + 0.5), 0.0, -0.15)
+	p.y = 0.0
+	return p
+
+func _seat_spot(c: Car) -> Vector3:
+	var p := c.global_transform * Vector3(-0.35, 0.0, -0.15)
+	p.y = 0.0
+	return p
+
+func enter(c: Car, instant := false) -> void:
+	if instant:
+		_attach(c)
+		return
+	col.disabled = true
+	arm.add_excluded_object(c.get_rid())
+	_tr = {"car": c, "kind": "in", "t": 0.0, "from": global_position, "door": _door_spot(c), "opened": false}
+	busy = T_WALK + T_SIT
+
+func _attach(c: Car) -> void:
 	car = c
-	Sfx.play3d(c, Sfx.v3("door_open"), -4.0, 0.04, 8.0)
-	get_tree().create_timer(0.45).timeout.connect(func():
-		Sfx.play3d(c, Sfx.v3("door_close"), -4.0, 0.04, 8.0)
-		if car == c:
-			c.start_engine())
 	c.mode = Car.Mode.PLAYER
 	if not c.crashed.is_connected(_on_crash):
 		c.crashed.connect(_on_crash)
 	body.visible = false
+	body.position.y = 0.0
 	col.disabled = true
 	arm.add_excluded_object(c.get_rid())
 	yaw = c.global_rotation.y
+	Sfx.play3d(c, Sfx.v3("door_close"), -4.0, 0.04, 8.0)
+	c.start_engine()
 
-func leave() -> void:
+func leave(instant := false) -> void:
 	if car == null:
 		return
 	var c := car
 	car = null
-	Sfx.play3d(c, Sfx.v3("door_open"), -4.0, 0.04, 8.0)
-	Sfx.set_inside(false)
 	if cam_inside:
 		toggle_cam()
+	Sfx.set_inside(false)
 	c.mode = Car.Mode.PARKED
 	c.speed = 0.0
 	if c.crashed.is_connected(_on_crash):
 		c.crashed.disconnect(_on_crash)
-	global_position = _exit_spot(c)
+	var out := _exit_spot(c)
+	if instant:
+		global_position = out
+		_free_from(c)
+		return
+	Sfx.play3d(c, Sfx.v3("door_open"), -4.0, 0.04, 8.0)
+	global_position = _seat_spot(c)
 	body.visible = true
+	body.position.y = -SINK
+	body.rotation.y = c.global_rotation.y
+	_tr = {"car": c, "kind": "out", "t": 0.0, "door": _door_spot(c), "to": out, "closed": false}
+	busy = T_SIT + T_WALK
+
+func _free_from(c: Car) -> void:
+	body.visible = true
+	body.position.y = 0.0
 	col.disabled = false
 	arm.clear_excluded_objects()
+
+func _transition(delta: float) -> void:
+	var c: Car = _tr["car"]
+	_tr["t"] += delta
+	var t: float = _tr["t"]
+	busy = maxf(busy - delta, 0.0)
+	var walk_dir := Vector3.ZERO
+	if _tr["kind"] == "in":
+		if t < T_WALK:
+			var k := t / T_WALK
+			var a: Vector3 = _tr["from"]
+			var d: Vector3 = _tr["door"]
+			global_position = a.lerp(d, k)
+			walk_dir = d - a
+			body.animate(delta, 1.0)
+		else:
+			if not _tr["opened"]:
+				_tr["opened"] = true
+				Sfx.play3d(c, Sfx.v3("door_open"), -4.0, 0.04, 8.0)
+			var k := clampf((t - T_WALK) / T_SIT, 0.0, 1.0)
+			var s := k * k * (3.0 - 2.0 * k)
+			global_position = (_tr["door"] as Vector3).lerp(_seat_spot(c), s)
+			body.position.y = -SINK * s
+			body.rotation.y = lerp_angle(body.rotation.y, c.global_rotation.y, clampf(delta * 10.0, 0.0, 1.0))
+			body.animate(delta, 0.0)
+		if busy <= 0.0:
+			_attach(c)
+	else:
+		if t < T_SIT:
+			var k := t / T_SIT
+			var s := k * k * (3.0 - 2.0 * k)
+			global_position = _seat_spot(c).lerp(_tr["door"], s)
+			body.position.y = -SINK * (1.0 - s)
+			body.animate(delta, 0.0)
+		else:
+			if not _tr["closed"]:
+				_tr["closed"] = true
+				body.position.y = 0.0
+				Sfx.play3d(c, Sfx.v3("door_close"), -4.0, 0.04, 8.0)
+			var k := clampf((t - T_SIT) / T_WALK, 0.0, 1.0)
+			var d: Vector3 = _tr["door"]
+			var e: Vector3 = _tr["to"]
+			global_position = d.lerp(e, k)
+			walk_dir = e - d
+			body.animate(delta, 1.0)
+		if busy <= 0.0:
+			_free_from(c)
+	if walk_dir.length() > 0.05:
+		body.rotation.y = lerp_angle(body.rotation.y, atan2(-walk_dir.x, -walk_dir.z), clampf(delta * 12.0, 0.0, 1.0))
+	rig.global_position = global_position + Vector3(0, 1.65, 0) + Basis(Vector3.UP, yaw) * Vector3(0.45, 0, 0)
+	arm.spring_length = lerpf(arm.spring_length, 5.0, clampf(delta * 3.0, 0.0, 1.0))
+	rig.rotation = Vector3(pitch, yaw, 0)
 
 ## A free spot beside the car to step out to: driver's side, then passenger side, behind, in front.
 ## (Stepping out blindly 1.6 m to the left could put Arash inside the next car, head through its roof.)

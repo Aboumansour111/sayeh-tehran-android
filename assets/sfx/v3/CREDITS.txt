@@ -1,0 +1,5 @@
+Sound pack v3 credits (keep in game credits screen):
+- engine_idle/mid/start: "Kia Ceed - engine and exhaust sound" by Digital Car Promotion (YouTube), CC BY 3.0, via Wikimedia Commons.
+- engine_high: "2006 Porsche Cayman S engine sound" by John... (Wikimedia Commons), CC BY-SA 3.0.
+- horn_1..3: "Car Horn.wav" by 15HPanska_Ruttner_Jan, CC0, via Wikimedia Commons (pitch variants).
+- skid/crash/door/steps/stall/crank/repair/ambient: synthesized for this project, free to use.

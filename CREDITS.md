@@ -67,3 +67,13 @@ assets/tex/muse_sidewalk_diff, muse_asphalt_diff, muse_grass_diff, muse_dirt_dif
 
 ## Sound pack v2 (2026-12-19)
 assets/sfx/v2/*.ogg (crash-light, crash-medium, engine-idle-loop, engine-low-loop, engine-high-loop, footstep-asphalt-1..4, footstep-grass-1..4, ped-gasp): provided by project owner (sound pack v2). Converted from the owner's WAV files to OGG Vorbis (ffmpeg, libvorbis q5).
+
+## Sound pack v3 (2026-12-19)
+assets/sfx/v3/*.ogg: provided by project owner (sound pack v3). Per its CREDITS.txt (kept beside the files):
+- engine_idle, engine_mid, engine_start: "Kia Ceed - engine and exhaust sound" by Digital Car Promotion (YouTube), CC BY 3.0, via Wikimedia Commons.
+- engine_high: "2006 Porsche Cayman S engine sound", Wikimedia Commons, CC BY-SA 3.0.
+- horn_1..3: "Car Horn.wav" by 15HPanska_Ruttner_Jan, CC0, via Wikimedia Commons (pitch variants).
+- skid, crash, door, steps, stall, crank, repair, ambient: synthesized for this project by the owner, free to use.
+
+## Map data (2026-12-19)
+tools/data/tehran-roads.geojson: main roads of west Tehran from OpenStreetMap, © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). Local metric coordinates, simplified 10 m, prepared by the project owner.

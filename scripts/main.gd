@@ -25,6 +25,7 @@ const MILAD_POS := Geo.MILAD
 const START_POS := Geo.START
 
 var gun_sfx: AudioStreamPlayer
+var music: Music
 
 func _ready() -> void:
 	rng.seed = 20261218
@@ -36,12 +37,17 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_render_scale()
 	_environment()
+	Sfx.buses()
+	music = Music.new()
+	add_child(music)
 	var amb := AudioStreamPlayer.new()
+	amb.bus = "SFX"
 	amb.stream = Sfx.city()
 	amb.volume_db = -14.0
 	amb.autoplay = true
 	add_child(amb)
 	gun_sfx = AudioStreamPlayer.new()
+	gun_sfx.bus = "SFX"
 	gun_sfx.stream = Sfx.gunshot()
 	gun_sfx.volume_db = -4.0
 	add_child(gun_sfx)
@@ -72,6 +78,7 @@ func _ready() -> void:
 	add_child(title_cam)
 	title_cam.current = true
 	ui.show_title(true)
+	music.play("calm")
 	await _warm_up()
 	loading.queue_free()
 	set_process(true)
@@ -79,6 +86,8 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--shot="):
 			_shots(a.substr(7))
+		elif a.begins_with("--shots93="):
+			_shots93_only(a.substr(10))
 		elif a == "--smoke":
 			_smoke()
 		elif a == "--bench":
@@ -107,16 +116,48 @@ func _loading_screen() -> CanvasLayer:
 
 ## Phones: draw the 3D world at about 720 lines and upscale it; the HUD stays at full resolution.
 ## The owner's phone (2652x1220 screen) shaded 2.9x more pixels than that per frame.
+var _base_scale := 1.0
+var _dyn := 1.0
+var _dyn_t := 0.0
+var _dyn_acc := 0.0
+var _dyn_n := 0
+
 func _render_scale() -> void:
 	if not OS.has_feature("mobile"):
 		return
 	var h := float(DisplayServer.window_get_size().y)
 	if h > 0.0:
-		get_viewport().scaling_3d_scale = clampf(720.0 / h, 0.5, 1.0)
+		_base_scale = clampf(720.0 / h, 0.5, 1.0)
+		get_viewport().scaling_3d_scale = _base_scale
+
+## v9.3 dynamic resolution (phones only): once a second, if frames took longer than 1/30 s on average
+## the 3D view renders 5% smaller (down to 0.8 of its size), and back up when they are under 1/40 s.
+func _dynamic_scale(delta: float) -> void:
+	if not OS.has_feature("mobile"):
+		return
+	_dyn_acc += delta
+	_dyn_n += 1
+	_dyn_t += delta
+	if _dyn_t < 1.0:
+		return
+	var avg := _dyn_acc / maxf(_dyn_n, 1)
+	_dyn_t = 0.0
+	_dyn_acc = 0.0
+	_dyn_n = 0
+	if avg > 1.0 / 30.0:
+		_dyn = maxf(_dyn - 0.05, 0.8)
+	elif avg < 1.0 / 40.0:
+		_dyn = minf(_dyn + 0.05, 1.0)
+	get_viewport().scaling_3d_scale = _base_scale * _dyn
 
 ## Compile every car, walker and finish shader once while the loading screen covers the view:
 ## one of each car model and person, 6 m in front of the camera, colour and shadow pass, 3 frames.
 func _warm_up() -> void:
+	# v9.3: each model's body read once for dents (a first hit used to stall ~6-17 ms reading it)
+	for c: Car in cars + traffic:
+		var bm := c.visual.get_node_or_null("Body") as MeshInstance3D
+		if bm and bm.mesh is ArrayMesh:
+			CarDamage.prewarm(bm.mesh as ArrayMesh)
 	var cam := get_viewport().get_camera_3d()
 	# Headless (CI smoke test) has no renderer: nothing to compile, and frame_post_draw never fires.
 	if cam == null or DisplayServer.get_name() == "headless":
@@ -135,6 +176,16 @@ func _warm_up() -> void:
 		p.build({"model": pm})
 		p.position = Vector3(x, 0, 0)
 		x += 1.0
+	# v9.3 damage materials (paint shader, cracked glass, broken lamp) compiled behind the loading screen
+	var paint_sm := ShaderMaterial.new()
+	paint_sm.shader = load("res://shaders/car_paint.gdshader")
+	for wm: Material in [CarDamage.cracked_glass_mat(), CarDamage.broken_lamp_mat(), paint_sm]:
+		var q := MeshInstance3D.new()
+		q.mesh = BoxMesh.new()
+		q.material_override = wm
+		q.position = Vector3(x, 0.5, 0)
+		x += 1.0
+		hold.add_child(q)
 	hold.global_transform = cam.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -1.0, -12.0))
 	for i in 4:
 		await get_tree().process_frame
@@ -369,6 +420,7 @@ func on_run_over(n: Npc, c: Car) -> void:
 var _clock_s := -1
 
 func _process(delta: float) -> void:
+	_dynamic_scale(delta)
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		Car.focus = cam.global_position
@@ -453,9 +505,24 @@ func _set_range(n: Node, end: float) -> void:
 func say(text: String, seconds := 3.5) -> void:
 	ui.message.text = text
 	msg_timer = seconds
+	if music:
+		music.duck(minf(seconds, 6.0))   # v9.3: a message lowers the music by 30%
+
+## v9.3 music by situation: the title has the calm theme; in a car the radio station the player chose;
+## on foot the street ambience only, except in a chase, which keeps the chase theme.
+func _music_for_state() -> String:
+	if phase == Phase.TITLE:
+		return "calm"
+	if player.car != null or (player.busy > 0.0 and player._tr.get("kind", "") == "in"):
+		return ui.station
+	if phase == Phase.CHASE:
+		return "chase"
+	return ""
 
 func _update_prompts() -> void:
 	ui.set_drive_mode(player.car != null)
+	music.play(_music_for_state())
+	ui.set_button_text("radio", "رادیو\n" + Music.STATION_FA[ui.station])
 	# car button
 	near_car = null
 	if player.car:
@@ -536,6 +603,13 @@ func _on_button(id: String) -> void:
 		"horn":
 			if player.car:
 				player.car.honk()
+		"radio":
+			if player.car:
+				var i := (Music.STATIONS.find(ui.station) + 1) % Music.STATIONS.size()
+				ui.station = Music.STATIONS[i]
+				ui._save_settings()
+				ui.set_button_text("radio", "رادیو\n" + Music.STATION_FA[ui.station])
+				say("رادیو: " + Music.STATION_FA[ui.station], 1.5)
 		"cam":
 			if player.car:
 				player.toggle_cam()
@@ -802,6 +876,98 @@ func bench() -> String:
 	Engine.max_fps = old_fps
 	return "\n".join(out)
 
+## v9.3 shots only (dev and CI): getting in from three sides, the four damage stages, the park.
+func _shots93_only(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	await _wait(20)
+	_start()
+	ui.message.text = ""
+	await _shots93(dir)
+	get_tree().quit()
+
+## Park north of the square at eye height (owner's phone: 21 FPS here), with the profiler.
+func _shot_park(dir: String) -> void:
+	var pn := Geo.ring_point(deg_to_rad(90.0), -22.0)
+	title_cam.fov = 68
+	title_cam.global_position = pn + Vector3(0, 1.7, 0)
+	# along the park's north arc, through the chenars (the phone's 21 FPS view)
+	title_cam.look_at(pn + Geo.ring_tangent(deg_to_rad(90.0), -22.0) * 40.0 + Vector3(0, 2.5, 0), Vector3.UP)
+	await _wait(10)
+	await _save(dir, "26_park_north")
+	await Profiler.report(self, "26_park_north", dir.path_join("profile.txt"))
+	# the same spot looking out over the park toward the avenue (most of the chenars in view)
+	title_cam.look_at(pn * 3.0 + Vector3(0, 4.0, 0), Vector3.UP)
+	await _wait(10)
+	await _save(dir, "27_park_north_out")
+	await Profiler.report(self, "27_park_north_out", dir.path_join("profile.txt"), false)
+
+## Waits until the player's getting-in sequence reaches step kind `kind` and has run `frac` of it.
+func _until_step(kind: String, frac: float) -> void:
+	for i in 900:
+		if player.busy <= 0.0:
+			return
+		var st: Dictionary = player._steps[player._tr["i"]]
+		if st["k"] == kind and float(player._tr["t"]) >= float(st["t"]) * frac:
+			return
+		await get_tree().physics_frame
+
+func _shots93(dir: String) -> void:
+	var only := OS.get_environment("SAYEH_ONLY")
+	if only == "park":
+		title_cam.current = true
+		ui.root.visible = false
+		await _shot_park(dir)
+		return
+	# getting in (v9.3): Arash sat on the seat edge in the open door, from the front, side and rear
+	var ec := cars[1]
+	player.global_position = ec.global_transform * Vector3(-(ec.half_w + 2.0), 0.0, 1.6)
+	player.pitch = -0.2
+	await _wait(3)
+	player.enter(ec)
+	await _until_step("slide", 0.0)
+	player.hold = true
+	title_cam.current = true
+	ui.root.visible = false
+	title_cam.fov = 50
+	var ex := ec.global_transform
+	for v in [["21_enter_front", Vector3(-2.9, 1.3, -3.9)], ["22_enter_side", Vector3(-4.6, 1.3, -0.1)], ["23_enter_rear", Vector3(-1.9, 1.4, 4.4)]]:
+		title_cam.global_position = ex * (v[1] as Vector3)
+		title_cam.look_at(ex * Vector3(-0.8, 0.7, -0.2), Vector3.UP)
+		await _wait(8)
+		await _save(dir, v[0])
+		print("ENTER shot %s: step %d %s t=%.2f sit=%.2f body_y=%.2f" % [v[0], player._tr["i"], player._steps[player._tr["i"]]["k"], player._tr["t"], player.body.sit_w, player.body.position.y])
+	player.hold = false
+	await _until_step("slide", 0.5)
+	player.hold = true
+	title_cam.global_position = ex * Vector3(-3.2, 2.6, -2.2)
+	title_cam.look_at(ex * Vector3(-0.5, 0.6, -0.1), Vector3.UP)
+	await _wait(8)
+	await _save(dir, "24_enter_slide")
+	player.hold = false
+	while player.busy > 0.0:
+		await get_tree().physics_frame
+	player.leave(true)
+	if OS.get_environment("SAYEH_ONLY") == "enter":
+		return
+	# damage stages (v9.3): the same car, the same camera, after each stage's hits
+	var dc := cars[2]
+	dc.repair()
+	var dx := dc.global_transform
+	title_cam.fov = 48
+	title_cam.global_position = dx * Vector3(-2.6, 1.5, -3.6)
+	title_cam.look_at(dx * Vector3(-0.3, 0.6, -1.1), Vector3.UP)
+	var plan := [[8.0, Vector3(-0.75, 0.75, -dc.half_l)], [12.5, Vector3(-0.3, 0.8, -dc.half_l)], [12.5, Vector3(0.5, 0.7, -dc.half_l)], [11.0, Vector3(-dc.half_w, 0.6, -dc.half_l + 0.7)]]
+	for k in 4:
+		dc.take_hit(plan[k][0], dx * (plan[k][1] as Vector3))
+		print("STAGE shot %d: damage stage %d, health %.0f" % [k + 1, dc.damage_level, dc.health])
+		await _wait(30)
+		await _save(dir, "25_damage_stage%d" % (k + 1))
+	dc.repair()
+	await _shot_park(dir)
+	player.cam.current = true
+	title_cam.current = false
+	ui.root.visible = true
+
 func _wait(frames: int) -> void:
 	for i in frames:
 		await get_tree().process_frame
@@ -1003,7 +1169,13 @@ func _shots(dir: String) -> void:
 	await _save(dir, "19_enter")
 	while player.busy > 0.0:
 		await get_tree().physics_frame
+	# v9.3: radio button in the car (drive mode HUD)
+	_on_button("radio")
+	_update_prompts()
+	await _wait(8)
+	await _save(dir, "28_radio")
 	player.leave(true)
+	await _shots93(dir)
 	ui.show_settings(true)
 	await _wait(6)
 	await _save(dir, "20_settings")
@@ -1173,7 +1345,7 @@ func _drive_test() -> String:
 	var pang := atan2(-pp.z / Geo.PARK_RZ, pp.x / Geo.PARK_RX)
 	var levels := []
 	for k in 5:
-		if c.damage_level >= 4:
+		if c.dead:
 			break
 		var from := pp + Geo.ring_tangent(pang, 0.0) * 6.0
 		c.global_transform = Transform3D(Basis.looking_at(pp - from, Vector3.UP), from)
@@ -1191,6 +1363,20 @@ func _drive_test() -> String:
 		return "hard hits did not go through stage 3 and then kill the engine"
 	c.repair()
 	c.speed = 0.0
+	# v9.3: every model at stage 2+: windscreen found and cracked, one headlight broken; dent time
+	var seen := {}
+	for pc: Car in cars:
+		if seen.has(pc.model):
+			continue
+		seen[pc.model] = true
+		pc.repair()
+		for k in 4:
+			pc.take_hit(12.0, pc.global_transform * Vector3(-0.6, 0.7, -pc.half_l))
+		print("DAMAGE93 %s: stage %d, windscreen triangles cracked %d, headlight triangles broken %d, slowest dent %.2f ms (CI CPU), bent wheel %s" % [
+			pc.model, pc.damage_level, pc.cracked, pc.lamp_broken, pc.dent_ms, pc.visual.has_meta("bent")])
+		pc.repair()
+		if pc.lamp_broken != 0 or pc.cracked != 0:
+			return "repair left glass or lamp broken"
 	return ""
 
 ## Car-vs-car impact (v6 stage 1, owner: "when I hit cars they just stop"): the 405 rams a parked
@@ -1308,6 +1494,70 @@ func _map_test() -> String:
 		return "map: %d route recomputes in 2 s (want 1 to 3)" % n
 	return ""
 
+## v9.3: a car parked tight against the driver's side: Arash must use the passenger door, slide across,
+## and nothing of him may pass through either car.
+func _passenger_door_test() -> String:
+	var c := cars[0]
+	var o := cars[2]
+	var keep := o.global_transform
+	o.global_transform = Transform3D(c.global_transform.basis, c.global_transform * Vector3(-(c.half_w + o.half_w + 0.35), 0.0, 0.0))
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var side := player.door_side(c)
+	player.global_position = c.global_transform * Vector3(c.half_w + 1.6, 0.0, 1.0)
+	player.enter(c)
+	var through := 0
+	var n := 0
+	while player.busy > 0.0 and n < 900:
+		await get_tree().physics_frame
+		through += player.through_body(c) + player.through_body(o)
+		n += 1
+	print("PASSENGER DOOR: side %s, %d frames, joints through a shell %d, in the car %s" % [side, n, through, player.car == c])
+	player.leave(true)
+	o.global_transform = keep
+	if side != "R" or through > 0 or player.car != null:
+		return "passenger door: side %s, %d joints through" % [side, through]
+	return ""
+
+## v9.3 engine sound: full throttle from rest to top speed, then off the throttle. The rev counter must
+## climb through the gears without jumps, and each layer's pitch must stay in its band.
+func _engine_test() -> String:
+	var c := cars[0]
+	var keep := c.global_transform
+	c.mode = Car.Mode.PLAYER
+	c.speed = 0.0
+	c._start_t = 0.0
+	var dt := 1.0 / 60.0
+	var last := -1.0
+	var max_jump := 0.0
+	var gears := {}
+	var pmin := [9.0, 9.0, 9.0]
+	var pmax := [0.0, 0.0, 0.0]
+	for i in 900:
+		var thr := 1.0 if i < 720 else 0.0
+		c.drive(thr, 0.0, dt)
+		c.global_position = keep.origin   # stays put: only the speed matters here
+		c._engine_sound(dt)
+		if last >= 0.0:
+			max_jump = maxf(max_jump, absf(c.rpm - last))
+		last = c.rpm
+		gears[c.gear] = true
+		for k in 3:
+			pmin[k] = minf(pmin[k], c._eng[k].pitch_scale)
+			pmax[k] = maxf(pmax[k], c._eng[k].pitch_scale)
+	var bp := c.base_pitch()
+	print("ENGINE %s: base pitch %.2f, top %.1f m/s, gears %s, rpm now %.0f, biggest step %.0f rpm/frame, pitch idle %.2f-%.2f mid %.2f-%.2f high %.2f-%.2f" % [
+		c.model, bp, c.speed, str(gears.keys()), c.rpm, max_jump, pmin[0], pmax[0], pmin[1], pmax[1], pmin[2], pmax[2]])
+	c._engine_stop()
+	c.mode = Car.Mode.PARKED
+	c.speed = 0.0
+	c.global_transform = keep
+	if max_jump > 160.0 or gears.size() < 4:
+		return "engine rpm jumps (%.0f) or too few gears" % max_jump
+	if pmin[0] < 0.899 * bp or pmax[0] > 1.151 * bp or pmin[1] < 0.949 * bp or pmax[1] > 1.201 * bp or absf(pmax[2] - bp) > 0.001:
+		return "engine pitch out of its band"
+	return ""
+
 func _smoke() -> void:
 	await _wait(5)
 	_start()
@@ -1352,13 +1602,15 @@ func _smoke() -> void:
 	var p_in := player.global_position
 	var max_step := 0.0
 	var steps := 0
-	while player.busy > 0.0 and steps < 120:
+	var through := 0
+	while player.busy > 0.0 and steps < 600:
 		await get_tree().physics_frame
 		max_step = maxf(max_step, player.global_position.distance_to(p_in))
 		p_in = player.global_position
+		through += player.through_body(cars[0])
 		steps += 1
-	print("ENTER: %d frames to get in, largest jump between frames %.2f m" % [steps, max_step])
-	if player.car == null or steps < 30 or max_step > 0.3:
+	print("ENTER: %d frames to get in, largest jump between frames %.2f m, joints through the shell %d" % [steps, max_step, through])
+	if player.car == null or steps < 30 or max_step > 0.3 or through > 0:
 		push_error("SMOKE FAIL: car")
 		get_tree().quit(1)
 		return
@@ -1375,12 +1627,24 @@ func _smoke() -> void:
 	_on_button("cam")
 	_on_button("car")
 	var steps_out := 0
-	while player.busy > 0.0 and steps_out < 120:
+	var through_out := 0
+	while player.busy > 0.0 and steps_out < 600:
 		await get_tree().physics_frame
+		through_out += player.through_body(cars[0])
 		steps_out += 1
-	print("EXIT: %d frames to get out, on foot at %.1f m from the car" % [steps_out, player.global_position.distance_to(cars[0].global_position)])
-	if player.car != null or steps_out < 30 or not player.body.visible:
+	print("EXIT: %d frames to get out, on foot at %.1f m from the car, joints through the shell %d" % [steps_out, player.global_position.distance_to(cars[0].global_position), through_out])
+	if player.car != null or steps_out < 30 or not player.body.visible or through_out > 0:
 		push_error("SMOKE FAIL: getting out")
+		get_tree().quit(1)
+		return
+	var side_err: String = await _passenger_door_test()
+	if side_err != "":
+		push_error("SMOKE FAIL: " + side_err)
+		get_tree().quit(1)
+		return
+	var eng_err := _engine_test()
+	if eng_err != "":
+		push_error("SMOKE FAIL: " + eng_err)
 		get_tree().quit(1)
 		return
 	var drive_err := _drive_test()

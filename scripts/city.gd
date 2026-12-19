@@ -382,7 +382,7 @@ static func _tree_mesh() -> ArrayMesh:
 	var mesh := st.commit()
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/foliage_card.gdshader")
-	m.set_shader_parameter("albedo_tex", load("res://assets/props/chenar_front.png"))
+	m.set_shader_parameter("albedo_tex", load("res://assets/props/chenar_near.png"))   # v9.3: mipmapped copy
 	mesh.surface_set_material(0, m)
 	return mesh
 
@@ -416,6 +416,32 @@ static func _trunk_mesh() -> ArrayMesh:
 	mesh.surface_set_material(0, m)
 	return mesh
 
+const TREE_CELL := 72.0
+const IMPOSTOR_FROM := 60.0
+
+## One upright card for a far chenar (turned to the camera by its shader), the crown texture at 256 px.
+static func _impostor_mesh() -> ArrayMesh:
+	var h := 15.0
+	var w := h * 760.0 / 818.0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var q := [[Vector3(-w * 0.5, 0, 0), Vector2(0, 1)], [Vector3(w * 0.5, 0, 0), Vector2(1, 1)], [Vector3(w * 0.5, h, 0), Vector2(1, 0)],
+		[Vector3(-w * 0.5, 0, 0), Vector2(0, 1)], [Vector3(w * 0.5, h, 0), Vector2(1, 0)], [Vector3(-w * 0.5, h, 0), Vector2(0, 0)]]
+	for v in q:
+		st.set_normal(Vector3.UP)
+		st.set_uv(v[1])
+		st.add_vertex(v[0])
+	var mesh := st.commit()
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/foliage_impostor.gdshader")
+	# 256 px copy made offline (tools/dev/make_chenar_far.py): leaf colour bled into the clear pixels so
+	# the small mip levels do not turn dark at the edges
+	m.set_shader_parameter("albedo_tex", load("res://assets/props/chenar_far.png"))
+	mesh.surface_set_material(0, m)
+	# the card turns: give it a box that holds it in every direction
+	mesh.custom_aabb = AABB(Vector3(-w * 0.5, 0, -w * 0.5), Vector3(w, h, w))
+	return mesh
+
 static func _trees(root: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2468
@@ -439,29 +465,56 @@ static func _trees(root: Node3D) -> void:
 		while k < Geo.AVENUE_LEN - 30.0:
 			pts.append(start + dir * k)
 			k += 14.0
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = _tree_mesh()
-	mm.instance_count = pts.size()
+	# v9.3 (owner's phone: park view 21 FPS, GPU bound by leaf overdraw): trees are grouped in 72 m
+	# cells. Each cell draws its full crowns (four crossed cards) only up to IMPOSTOR_FROM metres; beyond
+	# that one camera-facing card per tree from a 256 px copy of the crown texture takes over. Trunks
+	# stop at 110 m. Visibility ranges work per drawn instance, so the cells are what make this per tree.
+	var xfs: Array[Transform3D] = []
 	for k in pts.size():
 		var s := rng.randf_range(0.55, 0.85)
-		mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), pts[k]))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "Trees"
-	mmi.multimesh = mm
-	root.add_child(mmi)
-	# Real trunks with the owner's Muse bark (file 16) inside each card, so the base reads as 3D
-	# from oblique angles; same transforms as the crowns.
-	var tm := MultiMesh.new()
-	tm.transform_format = MultiMesh.TRANSFORM_3D
-	tm.mesh = _trunk_mesh()
-	tm.instance_count = pts.size()
-	for k in pts.size():
-		tm.set_instance_transform(k, mm.get_instance_transform(k))
-	var tmi := MultiMeshInstance3D.new()
-	tmi.name = "Trunks"
-	tmi.multimesh = tm
-	root.add_child(tmi)
+		xfs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), pts[k]))
+	var near_mesh := _tree_mesh()
+	var far_mesh := _impostor_mesh()
+	var trunk_mesh := _trunk_mesh()
+	var cells := {}
+	for k in xfs.size():
+		var o := xfs[k].origin
+		var key := Vector2i(floori(o.x / TREE_CELL), floori(o.z / TREE_CELL))
+		if not cells.has(key):
+			cells[key] = []
+		(cells[key] as Array).append(xfs[k])
+	var trees_root := Node3D.new()
+	trees_root.name = "Trees"
+	root.add_child(trees_root)
+	var trunks_root := Node3D.new()
+	trunks_root.name = "Trunks"
+	root.add_child(trunks_root)
+	for key in cells:
+		var list: Array = cells[key]
+		for part in [["Near", near_mesh, 0.0, IMPOSTOR_FROM], ["Far", far_mesh, IMPOSTOR_FROM, 0.0], ["Trunk", trunk_mesh, 0.0, 110.0]]:
+			var m := MultiMesh.new()
+			m.transform_format = MultiMesh.TRANSFORM_3D
+			m.mesh = part[1]
+			m.instance_count = list.size()
+			for i in list.size():
+				m.set_instance_transform(i, list[i])
+			var mi := MultiMeshInstance3D.new()
+			mi.name = "%s_%d_%d" % [part[0], key.x, key.y]
+			mi.multimesh = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if part[0] == "Far" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			# the cell's centre is up to ~34 m from its farthest tree: ranges are from the cell's box
+			if part[2] > 0.0:
+				mi.visibility_range_begin = part[2]
+				mi.visibility_range_begin_margin = 6.0
+			if part[3] > 0.0:
+				mi.visibility_range_end = part[3]
+				mi.visibility_range_end_margin = 6.0
+			(trunks_root if part[0] == "Trunk" else trees_root).add_child(mi)
+	var mm := MultiMesh.new()   # transforms only, for the collision shapes below
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.instance_count = xfs.size()
+	for k in xfs.size():
+		mm.set_instance_transform(k, xfs[k])
 	# Solid trunks (cars and people stop) and a crown sphere only the camera arm sees,
 	# so the chase camera pulls in instead of passing through the leaf cards.
 	var trunks := StaticBody3D.new()

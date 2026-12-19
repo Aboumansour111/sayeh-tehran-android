@@ -1,7 +1,7 @@
 extends Node3D
 ## Sayeh-ye Tehran: first playable slice. Azadi Square, one mission.
 
-enum Phase { TITLE, GOTO, FIND, CHASE, DONE, FAILED }
+enum Phase { TITLE, GOTO, FIND, CHASE, DONE, FAILED, FREE }
 
 var ui: TouchUI
 var player: Player
@@ -25,6 +25,9 @@ const MILAD_POS := Geo.MILAD
 const START_POS := Geo.START
 
 var gun_sfx: AudioStreamPlayer
+var streamer: Streamer
+var missions: Missions
+var _free_t := -1.0   # seconds until free roam opens after the first case
 var music: Music
 
 func _ready() -> void:
@@ -56,8 +59,19 @@ func _ready() -> void:
 	add_child(tower)
 	var milad := Landmarks.milad_tower()
 	milad.position = MILAD_POS
-	milad.scale = Vector3.ONE * 2.0  # exaggerated so it reads on a phone screen
-	add_child(milad)
+	add_child(milad)   # v9.3: real height at its real (1:5) place; no longer scaled up
+	var mb := StaticBody3D.new()
+	var mcs := CollisionShape3D.new()
+	var mcy := CylinderShape3D.new()
+	mcy.radius = 16.0
+	mcy.height = 60.0
+	mcs.shape = mcy
+	mcs.position = Vector3(0, 30.0, 0)
+	mb.add_child(mcs)
+	milad.add_child(mb)
+	streamer = Streamer.new()
+	add_child(streamer)
+	Places.build(self, streamer.index)
 	add_child(Landmarks.alborz_backdrop())
 	ui = TouchUI.new()
 	add_child(ui)
@@ -71,6 +85,10 @@ func _ready() -> void:
 	_spawn_people()
 	_make_marker()
 	_make_garage()
+	missions = Missions.new()
+	add_child(missions)
+	missions.setup(self, streamer.index)
+	streamer.stream_now(START_POS)
 	title_cam = Camera3D.new()
 	title_cam.fov = 62.0
 	title_cam.near = 1.0
@@ -408,6 +426,9 @@ var test_car: Car = null   # smoke test: a car driven without the player in it
 func on_run_over(n: Npc, c: Car) -> void:
 	if c != player.car and c != test_car:
 		return
+	if phase == Phase.FREE:
+		missions.on_run_over()
+		return
 	if phase in [Phase.GOTO, Phase.FIND, Phase.CHASE]:
 		phase = Phase.FAILED
 		Sfx.play(self, "mission-fail", -3.0)
@@ -427,6 +448,7 @@ func _process(delta: float) -> void:
 		Npc.focus = Car.focus
 	Npc.player_car = player.car if player.car else test_car
 	Npc.world = self
+	streamer.focus = player.global_position if phase != Phase.TITLE else Vector3.ZERO
 	if phase == Phase.TITLE:
 		title_t += delta
 		var a := 2.35 + title_t * 0.06
@@ -437,7 +459,7 @@ func _process(delta: float) -> void:
 		mission_time += delta
 	_feed_map()
 	var secs := int(mission_time + penalty)
-	if secs != _clock_s:
+	if secs != _clock_s and phase != Phase.FREE:
 		_clock_s = secs
 		ui.timer_lbl.text = _clock(mission_time + penalty)
 	if msg_timer > 0.0:
@@ -450,6 +472,10 @@ func _process(delta: float) -> void:
 		_prompt_t = 0.1
 		_update_prompts()
 		_garage(0.1)
+	if phase == Phase.DONE and _free_t > 0.0:
+		_free_t -= delta
+		if _free_t <= 0.0:
+			_start_free()
 	match phase:
 		Phase.GOTO:
 			if player.global_position.distance_to(marker.global_position) < 7.0:
@@ -473,12 +499,15 @@ func _feed_map() -> void:
 	m.player_pos = player.global_position
 	m.heading = player.car.global_rotation.y if player.car else player.yaw
 	m.speed = player.car.speed if player.car else 0.0
-	m.goal_is_suspect = phase == Phase.CHASE
+	m.goal_is_suspect = phase == Phase.CHASE or (phase == Phase.FREE and missions.active() and missions.def()["id"] == "chase")
+	m.missions = missions.start_icons() if phase == Phase.FREE else []
 	match phase:
 		Phase.GOTO:
 			m.goal = marker.global_position
 		Phase.CHASE:
 			m.goal = suspect.global_position
+		Phase.FREE:
+			m.goal = missions.goal()
 		_:
 			m.goal = Vector3.INF
 	if m.waypoint != Vector3.INF and player.global_position.distance_to(m.waypoint) < 10.0:
@@ -586,6 +615,13 @@ func _on_button(id: String) -> void:
 		"start":
 			if phase == Phase.TITLE:
 				_start()
+		"free":
+			if phase == Phase.TITLE:
+				ui.show_title(false)
+				player.cam.current = true
+				title_cam.current = false
+				say("تو «آرش» هستی، مأمور مخفی. شهر بزرگ‌تر شده: چهار مأموریت تازه روی نقشه است.", 4.5)
+				_start_free()
 		"car":
 			if player.busy > 0.0:
 				return
@@ -650,7 +686,17 @@ func _action() -> void:
 		suspect.arrest()
 		ui.set_button_visible("action", false)
 		ui.objective.text = "مأموریت انجام شد."
-		say("مظنون دستگیر شد. زمان: " + _clock(mission_time + penalty) + "\nمأموریت بعدی در نسخهٔ بعد.", 99.0)
+		say("مظنون دستگیر شد. زمان: " + _clock(mission_time + penalty) + "\nچهار مأموریت تازه روی نقشه منتظر توست.", 5.0)
+		_free_t = 5.0
+
+## v9.3 gate 3: free roam on the real map, with the four new jobs (Missions).
+func _start_free() -> void:
+	phase = Phase.FREE
+	marker.visible = false
+	ui.set_button_visible("action", false)
+	ui.timer_lbl.text = ""
+	ui.objective.text = "گشت آزاد: به یکی از نشانه‌های آبی روی نقشه برو."
+	missions.open()
 
 func _fire() -> void:
 	player.aim()
@@ -873,6 +919,18 @@ func bench() -> String:
 	# 3) on foot in the park
 	player.global_position = Geo.ring_point(deg_to_rad(225.0), -24.0)
 	out.append(await _bench_view("foot_park", 300))
+	# 4) v9.3 gate 3: streaming under stress, the focus crossing the map at 5 m a frame (~1100 km/h at 60 FPS)
+	var p0 := Vector3(-1300, 0.1, -20)
+	player.global_position = p0
+	streamer.stream_now(p0)
+	var mover := func():
+		for i in 330:
+			player.global_position = p0 + Vector3(5.0 * i, 0, 0)
+			await get_tree().process_frame
+	mover.call()
+	out.append(await _bench_view("stream_cross", 300))
+	print("BENCH stream_cross tiles_built=%d slowest_step=%.1f ms (CPU, relative)" % [streamer.built_total, streamer.slowest_step_ms])
+	player.global_position = START_POS
 	Engine.max_fps = old_fps
 	return "\n".join(out)
 
@@ -1558,6 +1616,98 @@ func _engine_test() -> String:
 		return "engine pitch out of its band"
 	return ""
 
+## v9.3 gate 3: tiles load and free with the focus, the route graph reaches every mission, the edge wall
+## stops a car, and each of the four jobs can be won (the chase suspect really drives its route).
+func _gate3_test() -> String:
+	var near0 := streamer.ready_count()
+	var blocks := 0
+	for t in streamer.tiles:
+		var mmi = streamer.tiles[t]["node"].get_node_or_null("Blocks")
+		if mmi:
+			blocks += mmi.multimesh.instance_count
+	if near0 < 4 or blocks < 300:
+		return "streaming: %d tiles, %d blocks around the start" % [near0, blocks]
+	var far := missions.points["student_pickup"] as Vector3
+	streamer.stream_now(far)
+	var left_near := 0
+	for t in streamer.tiles:
+		if Streamer._rect_dist(_tile_rect(t), far) > Streamer.FREE_M:
+			left_near += 1
+	print("STREAM %d tiles round the start (%d blocks); at Punak %d tiles; slowest build step %.1f ms (stage %d); tiles built %d" % [
+		near0, blocks, streamer.ready_count(), streamer.slowest_step_ms, streamer.slowest_stage, streamer.built_total])
+	if left_near > 0:
+		return "streaming: %d tiles beyond the free distance stayed loaded" % left_near
+	# route graph: from the square to every mission point
+	var m := ui.map
+	for k in missions.points:
+		var p: Vector3 = missions.points[k]
+		var path := m.astar.get_point_path(m.astar.get_closest_point(START_POS), m.astar.get_closest_point(p))
+		if path.size() < 2 or path[path.size() - 1].distance_to(p) > 30.0:
+			return "graph: no route to " + k
+	# the four jobs
+	var c := cars[1]
+	_start_free()
+	player.global_position = c.global_position + Vector3(2, 0, 0)
+	player.enter(c, true)
+	for i in Missions.DEFS.size():
+		var d: Dictionary = Missions.DEFS[i]
+		missions.open()
+		var sp: Vector3 = missions.points[d["start"]]
+		streamer.stream_now(sp)
+		c.global_transform = Transform3D(Basis.IDENTITY, sp + Vector3(0, 0, 1.5))
+		c.speed = 0.0
+		await _wait(3)
+		if missions.current != i:
+			return "mission %s did not start at its marker" % d["id"]
+		if d["id"] == "chase":
+			var s0: Vector3 = missions.suspect_car.global_position
+			for k in 240:
+				await get_tree().physics_frame
+			var moved := missions.suspect_car.global_position.distance_to(s0)
+			print("MISSION chase: suspect drove %.0f m in 4 s, route %d points" % [moved, missions._route.size()])
+			if moved < 25.0:
+				return "chase suspect did not drive (%.0f m)" % moved
+			for k in 260:
+				var sc := missions.suspect_car
+				if sc == null:
+					break
+				c.global_transform = Transform3D(sc.global_transform.basis, sc.global_position + sc.global_transform.basis.z * 8.0)
+				c.speed = 0.0
+				await get_tree().physics_frame
+		else:
+			await _wait(3)
+			if missions.state == Missions.State.PICKUP:
+				await _wait(3)
+			var gp: Vector3 = missions.points[d["goal"]]
+			streamer.stream_now(gp)
+			c.global_transform = Transform3D(Basis.IDENTITY, gp + Vector3(0, 0, 1.5))
+			c.speed = 0.0
+			await _wait(4)
+		print("MISSION %s: %s" % [d["id"], missions.result])
+		if missions.result != "ok:" + String(d["id"]):
+			return "mission %s not won (%s, state %d)" % [d["id"], missions.result, missions.state]
+	# edge of the world: drive at the west wall
+	var b := streamer.box()
+	var wp := Vector3(b.position.x + 30.0, 0, missions.points["taxi_pickup"].z)
+	streamer.stream_now(wp)
+	c.global_transform = Transform3D(Basis.looking_at(Vector3.LEFT, Vector3.UP), wp)
+	c.speed = 0.0
+	for i in 240:
+		c.drive(1.0, 0.0, 1.0 / 60.0)
+		await get_tree().physics_frame
+	print("EDGE: car stopped at x=%.1f (wall at %.1f)" % [c.global_position.x, b.position.x])
+	if c.global_position.x < b.position.x:
+		return "edge wall: car got out at x=%.1f" % c.global_position.x
+	player.leave(true)
+	streamer.stream_now(START_POS)
+	return ""
+
+func _tile_rect(file: String) -> Array:
+	for t in streamer.index["tiles"]:
+		if t["file"] == file:
+			return t["rect"]
+	return [0, 0, 0, 0]
+
 func _smoke() -> void:
 	await _wait(5)
 	_start()
@@ -1655,6 +1805,11 @@ func _smoke() -> void:
 	var crash_err: String = await _crash_test()
 	if crash_err != "":
 		push_error("SMOKE FAIL: " + crash_err)
+		get_tree().quit(1)
+		return
+	var g3_err: String = await _gate3_test()
+	if g3_err != "":
+		push_error("SMOKE FAIL: " + g3_err)
 		get_tree().quit(1)
 		return
 	var people_ok := player.body.ok

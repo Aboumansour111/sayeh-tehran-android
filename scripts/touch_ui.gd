@@ -28,6 +28,7 @@ var crosshair: Control
 var title_box: Control
 var credits_box: Control
 var credits_btn: Control
+var free_btn: Control
 var font_b: FontFile
 var font_r: FontFile
 var map: Minimap
@@ -219,6 +220,7 @@ Sounds: engine idle/mid/start "Kia Ceed - engine and exhaust sound" by Digital C
 CC0: people and cap from Grab3D (grab3d.com); textures, sky and street lamp from Poly Haven;
   horns "Car Horn.wav" by 15HPanska_Ruttner_Jan (Wikimedia Commons).
 Music: calm, drive and chase loops made for this game by synthesis (no samples).
+Map data (streets of west Tehran, places): (c) OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright).
 Font: Vazirmatn (SIL OFL 1.1). Muse images and textures: the game's owner."""
 
 ## Title-screen credits for the CC-BY models (the licence asks for visible attribution).
@@ -238,7 +240,19 @@ func _build_credits() -> void:
 	bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bl.text = "سازندگان"
 	credits_btn.add_child(bl)
+	# v9.3 gate 3: straight to free roam on the real map (the four new jobs)
+	free_btn = Panel.new()
+	free_btn.add_theme_stylebox_override("panel", sb)
+	free_btn.anchor_left = 0.5; free_btn.anchor_right = 0.5; free_btn.anchor_top = 0.66; free_btn.anchor_bottom = 0.66
+	free_btn.offset_left = -170; free_btn.offset_right = 170; free_btn.offset_top = 0; free_btn.offset_bottom = 58
+	free_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fl := _label(font_b, 24, HORIZONTAL_ALIGNMENT_CENTER)
+	fl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	fl.text = "گشت آزاد در شهر"
+	free_btn.add_child(fl)
 	title_box.add_child(credits_btn)
+	title_box.add_child(free_btn)
 	credits_box = ColorRect.new()
 	(credits_box as ColorRect).color = Color(0.03, 0.04, 0.06, 0.88)
 	credits_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -276,6 +290,8 @@ func _title_tap(pos: Vector2) -> void:
 		credits_box.visible = false
 	elif credits_btn.get_global_rect().grow(10).has_point(pos):
 		credits_box.visible = true
+	elif free_btn.get_global_rect().grow(10).has_point(pos):
+		button.emit("free")
 	else:
 		button.emit("start")
 

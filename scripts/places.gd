@@ -1,0 +1,243 @@
+class_name Places
+extends RefCounted
+## v9.3 gate 3: the key places of the expanded map, each where tehran-landmarks.geojson puts it
+## (game_x_1_5, game_z_1_5; read through assets/map/index.json). Simple code-built shapes, no logos.
+## Places that are districts (Ekbatan, Punak, Sadeghieh, Apadana, Yaftabad, Tehransar) are names on the
+## map and the HUD; Ekbatan's tall blocks come from tools/build_map.py.
+
+const GRASS := Color(0.55, 0.68, 0.45)
+
+static func build(root: Node3D, index: Dictionary) -> Node3D:
+	var all := Node3D.new()
+	all.name = "Places"
+	root.add_child(all)
+	for l in index["landmarks"]:
+		var p := Vector3(l["x"], 0, l["z"])
+		var n: Node3D = null
+		match String(l["id"]):
+			"laleh_park": n = _park(80.0, 40)
+			"eram_park": n = _park(105.0, 60)
+			"univ_tehran": n = _gate("دانشگاه تهران", 34.0)
+			"science_research": n = _gate("دانشگاه علوم و تحقیقات", 30.0)
+			"enghelab_sq": n = _square()
+			"azadi_stadium": n = _stadium()
+			"mehrabad_airport": n = _airport(index["airport"])
+			_: pass
+		if n:
+			n.name = "Place_" + String(l["id"])
+			all.add_child(n)
+			n.global_position = p if String(l["id"]) != "mehrabad_airport" else Vector3.ZERO
+			if String(l["id"]) == "univ_tehran":
+				n.global_position = p + Vector3(0, 0, 22.0)   # the gate on Enghelab Street, south of the campus
+			_range(n, 700.0)
+	return all
+
+static func _range(n: Node, end: float) -> void:
+	if n is GeometryInstance3D and (n as GeometryInstance3D).visibility_range_end == 0.0:
+		(n as GeometryInstance3D).visibility_range_end = end
+	for c in n.get_children():
+		_range(c, end)
+
+static func _wall(body: StaticBody3D, size: Vector3, at: Vector3, yaw := 0.0) -> void:
+	var cs := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = size
+	cs.shape = b
+	cs.transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	body.add_child(cs)
+
+## Lawn disc, a footpath ring and round crowns of trees (one MultiMesh, no shadows from far).
+static func _park(r: float, trees: int) -> Node3D:
+	var n := Node3D.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := Vector3(0, 0.035, 0)
+	for k in 48:
+		var a0 := TAU * k / 48.0
+		var a1 := TAU * (k + 1) / 48.0
+		MeshKit.tri(st, c, c + Vector3(cos(a0), 0, -sin(a0)) * r, c + Vector3(cos(a1), 0, -sin(a1)) * r, Vector3.UP, GRASS)
+	n.add_child(MeshKit.mesh_instance(st, MeshKit.ground_mat("muse_grass", 6.0, 0.95, false)))
+	var crown := SphereMesh.new()
+	crown.radius = 4.5
+	crown.height = 7.0
+	crown.radial_segments = 10
+	crown.rings = 5
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = crown
+	mm.instance_count = trees
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(r * 7.0)
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	for i in trees:
+		var a := rng.randf() * TAU
+		var d := sqrt(rng.randf()) * (r - 8.0)
+		var p := Vector3(cos(a) * d, 0, sin(a) * d)
+		var s := rng.randf_range(0.8, 1.3)
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(s, s, s)), p + Vector3(0, 6.0 * s, 0)))
+		var cs := CollisionShape3D.new()
+		var cy := CylinderShape3D.new()
+		cy.radius = 0.4
+		cy.height = 4.0
+		cs.shape = cy
+		cs.position = p + Vector3(0, 2.0, 0)
+		body.add_child(cs)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = MeshKit.plain(Color(0.30, 0.45, 0.24), 0.95)
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(mmi)
+	return n
+
+## A campus gate: two tall concrete leaves and a slab over them, the name in Persian above.
+static func _gate(title: String, width: float) -> Node3D:
+	var n := Node3D.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var col := Color(0.93, 0.90, 0.84)
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	for s in [-1.0, 1.0]:
+		var x: float = s * width * 0.5
+		MeshKit.box(st, Vector3(x - 2.0, 0, -2.5), Vector3(x + 2.0, 16.0, 2.5), col)
+		_wall(body, Vector3(4.0, 16.0, 5.0), Vector3(x, 8.0, 0))
+	MeshKit.box(st, Vector3(-width * 0.5 - 2.0, 16.0, -3.0), Vector3(width * 0.5 + 2.0, 18.5, 3.0), col)
+	# campus lawn behind the gate
+	MeshKit.quad(st, Vector3(-width, 0.03, -6), Vector3(width, 0.03, -6), Vector3(width, 0.03, -70), Vector3(-width, 0.03, -70), Vector3.UP, GRASS)
+	n.add_child(MeshKit.mesh_instance(st, MeshKit.tex_mat("muse_travertine", 3.0, 0.7)))
+	var l := Label3D.new()
+	l.text = title
+	l.font = load("res://fonts/Vazirmatn-Bold.ttf")
+	l.font_size = 96
+	l.pixel_size = 0.03
+	l.outline_size = 16
+	l.position = Vector3(0, 21.0, 0)
+	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	l.visibility_range_end = 400.0
+	n.add_child(l)
+	return n
+
+## Enghelab Square: a round paved plaza with a slim column in the middle.
+static func _square() -> Node3D:
+	var n := Node3D.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := Vector3(0, 0.05, 0)
+	for k in 32:
+		var a0 := TAU * k / 32.0
+		var a1 := TAU * (k + 1) / 32.0
+		MeshKit.tri(st, c, c + Vector3(cos(a0), 0, -sin(a0)) * 14.0, c + Vector3(cos(a1), 0, -sin(a1)) * 14.0, Vector3.UP, GRASS)
+	MeshKit.box(st, Vector3(-1.2, 0, -1.2), Vector3(1.2, 14.0, 1.2), Color(0.92, 0.90, 0.86))
+	n.add_child(MeshKit.mesh_instance(st, MeshKit.tex_mat("muse_travertine", 3.0, 0.7)))
+	var body := StaticBody3D.new()
+	_wall(body, Vector3(2.4, 14.0, 2.4), Vector3(0, 7.0, 0))
+	n.add_child(body)
+	return n
+
+## Azadi Stadium: an oval bowl (outer wall and a sloped stand) round a green pitch.
+static func _stadium() -> Node3D:
+	var n := Node3D.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var RX := 85.0
+	var RZ := 68.0
+	var N := 48
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	for k in N:
+		var a0 := TAU * k / N
+		var a1 := TAU * (k + 1) / N
+		var o0 := Vector3(cos(a0) * RX, 0, -sin(a0) * RZ)
+		var o1 := Vector3(cos(a1) * RX, 0, -sin(a1) * RZ)
+		var i0 := o0 * 0.62
+		var i1 := o1 * 0.62
+		var h := Vector3(0, 24.0, 0)
+		MeshKit.quad(st, o0, o1, o1 + h, o0 + h, o0.normalized(), Color(0.86, 0.84, 0.80))
+		MeshKit.quad(st, i0 + Vector3(0, 3, 0), o0 + h, o1 + h, i1 + Vector3(0, 3, 0), -o0.normalized() + Vector3.UP, Color(0.55, 0.52, 0.50))
+		MeshKit.tri(st, Vector3(0, 0.05, 0), i0 + Vector3(0, 0.05, 0), i1 + Vector3(0, 0.05, 0), Vector3.UP, Color(0.35, 0.60, 0.30))
+		var mid := (o0 + o1) * 0.5
+		_wall(body, Vector3(2.0, 24.0, o0.distance_to(o1) + 1.0), mid + Vector3(0, 12.0, 0), atan2(o1.x - o0.x, o1.z - o0.z))
+	n.add_child(MeshKit.mesh_instance(st, MeshKit.material(0.85)))
+	return n
+
+## Mehrabad: a fenced field with a runway and a terminal; a plane takes off and lands now and then
+## (show only, the airside stays closed to the player).
+static func _airport(a: Array) -> Node3D:
+	var n := Node3D.new()
+	var cx: float = a[0]
+	var cz: float = a[1]
+	var hx: float = a[2]
+	var hz: float = a[3]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var y := 0.03
+	MeshKit.quad(st, Vector3(cx - hx, y, cz - hz), Vector3(cx + hx, y, cz - hz), Vector3(cx + hx, y, cz + hz), Vector3(cx - hx, y, cz + hz), Vector3.UP, Color(0.62, 0.62, 0.50))
+	var rw := 22.0
+	MeshKit.quad(st, Vector3(cx - hx + 20, y + 0.01, cz - rw), Vector3(cx + hx - 20, y + 0.01, cz - rw), Vector3(cx + hx - 20, y + 0.01, cz + rw), Vector3(cx - hx + 20, y + 0.01, cz + rw), Vector3.UP, Color(0.30, 0.30, 0.32))
+	var x := cx - hx + 40.0
+	while x < cx + hx - 50.0:
+		MeshKit.quad(st, Vector3(x, y + 0.02, cz - 0.6), Vector3(x + 18, y + 0.02, cz - 0.6), Vector3(x + 18, y + 0.02, cz + 0.6), Vector3(x, y + 0.02, cz + 0.6), Vector3.UP, Color(0.95, 0.95, 0.95))
+		x += 40.0
+	# terminal on the north side
+	MeshKit.box(st, Vector3(cx - 90, 0, cz - hz + 10), Vector3(cx + 90, 14, cz - hz + 40), Color(0.85, 0.86, 0.88))
+	n.add_child(MeshKit.mesh_instance(st, MeshKit.material(0.8)))
+	# fence: car and player stop at it
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	_wall(body, Vector3(hx * 2.0, 3.0, 0.4), Vector3(cx, 1.5, cz - hz))
+	_wall(body, Vector3(hx * 2.0, 3.0, 0.4), Vector3(cx, 1.5, cz + hz))
+	_wall(body, Vector3(0.4, 3.0, hz * 2.0), Vector3(cx - hx, 1.5, cz))
+	_wall(body, Vector3(0.4, 3.0, hz * 2.0), Vector3(cx + hx, 1.5, cz))
+	var fst := SurfaceTool.new()
+	fst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := [Vector3(cx - hx, 0, cz - hz), Vector3(cx + hx, 0, cz - hz), Vector3(cx + hx, 0, cz + hz), Vector3(cx - hx, 0, cz + hz)]
+	for i in 4:
+		var p0: Vector3 = c[i]
+		var p1: Vector3 = c[(i + 1) % 4]
+		var nn := (p1 - p0).cross(Vector3.UP).normalized()
+		MeshKit.quad(fst, p0, p1, p1 + Vector3(0, 3, 0), p0 + Vector3(0, 3, 0), nn, Color(0.7, 0.72, 0.74))
+		MeshKit.quad(fst, p1, p0, p0 + Vector3(0, 3, 0), p1 + Vector3(0, 3, 0), -nn, Color(0.7, 0.72, 0.74))
+	var fence := MeshKit.mesh_instance(fst, MeshKit.plain(Color(0.7, 0.72, 0.74), 0.6, 0.5))
+	fence.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(fence)
+	var plane := Airliner.new()
+	plane.runway = [Vector3(cx + hx - 60, 0, cz), Vector3(cx - hx + 60, 0, cz)]
+	n.add_child(plane)
+	return n
+
+## A boxy airliner that rolls down the runway, lifts off and climbs away, then starts again.
+class Airliner extends Node3D:
+	var runway: Array = []
+	var t := 0.0
+	func _ready() -> void:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var w := Color(0.95, 0.95, 0.96)
+		MeshKit.box(st, Vector3(-2.0, 2.0, -18.0), Vector3(2.0, 6.0, 18.0), w)          # fuselage (nose at -z)
+		MeshKit.box(st, Vector3(-16.0, 3.0, -2.0), Vector3(16.0, 3.6, 4.0), w)          # wings
+		MeshKit.box(st, Vector3(-6.0, 5.0, 14.0), Vector3(6.0, 5.5, 17.0), w)           # tailplane
+		MeshKit.box(st, Vector3(-0.3, 5.5, 13.0), Vector3(0.3, 11.0, 17.5), Color(0.2, 0.45, 0.75))  # fin
+		var mi := MeshKit.mesh_instance(st, MeshKit.material(0.5))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+	func _process(delta: float) -> void:
+		if runway.size() < 2:
+			return
+		t = fmod(t + delta, 70.0)
+		var a: Vector3 = runway[0]
+		var b: Vector3 = runway[1]
+		var dir := (b - a).normalized()
+		var p: Vector3
+		if t < 10.0:
+			p = a                                       # waiting at the threshold
+		else:
+			var s := t - 10.0
+			var along := 0.5 * 2.2 * s * s              # 2.2 m/s² roll
+			p = a + dir * along
+			if along > a.distance_to(b) * 0.55:
+				var past := along - a.distance_to(b) * 0.55
+				p.y = past * 0.18                       # climb out
+		visible = p.y < 600.0
+		global_position = p
+		look_at(p + dir, Vector3.UP)

@@ -5,9 +5,8 @@ extends Control
 ## The route is A* over a road graph (ring road centre line + the four avenues) and is recomputed at most
 ## once a second. Touch handling comes from TouchUI (it owns all multi-touch input).
 
-const TEX := 1024
-const EXT := 900.0                 # the texture covers -EXT..EXT metres in x and z
-const MPP := EXT * 2.0 / TEX       # metres per texel (~1.76)
+## v9.3 gate 3: the map covers the playable box of the real-Tehran map (assets/map/index.json).
+const BOX := Rect2(-1440.0, -2040.0, 2480.0, 3400.0)   # x, z, width, depth in game metres
 const MINI := 230.0                # minimap size in px (canvas units, 1280x720 base)
 const MINI_POS := Vector2(28, 112)
 const MINI_M := 260.0              # metres across the minimap at walking speed
@@ -31,7 +30,7 @@ const LABELS := [
 	["بزرگراه سعیدی", 270.0, 420.0],
 ]
 
-var tex: ImageTexture
+var tex: Texture2D
 var astar := AStar3D.new()
 var font: Font
 
@@ -43,6 +42,8 @@ var goal := Vector3.INF            # mission target (yellow), INF = none
 var goal_is_suspect := false
 var waypoint := Vector3.INF        # the player's own point from the full map
 var garage := Vector3.INF          # repair garage (wrench icon)
+var missions: Array = []           # mission starts while roaming (blue icons)
+var map_labels: Array = []         # [name, x, z] from assets/map/index.json
 
 var route := PackedVector3Array()
 var _route_t := 0.0
@@ -63,81 +64,32 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	font = load("res://fonts/Vazirmatn-Bold.ttf")
-	tex = ImageTexture.create_from_image(bake())
+	tex = load("res://assets/map/overview.png")
 	_build_graph()
 
 # ---------------------------------------------------------------- bake
 
-static func _px(x: float, z: float) -> Vector2:
-	return Vector2((x + EXT) / MPP, (z + EXT) / MPP)
-
-## Road layout drawn into an image: avenues are axis-aligned rectangles, the ring is filled per texel
-## only inside its bounding box (~35k texels), so the bake is cheap on a phone.
-static func bake() -> Image:
-	var img := Image.create(TEX, TEX, false, Image.FORMAT_RGB8)
-	img.fill(C_BG)
-	var hw := Geo.AVENUE_W * 0.5
-	for deg in Geo.AVENUES:
-		var a := deg_to_rad(deg)
-		var dir := Vector3(cos(a), 0, -sin(a))
-		var side := Vector3(-dir.z, 0, dir.x)
-		var s := Geo.ring_point(a, Geo.ROAD_W - 2.0)
-		var e := s + dir * Geo.AVENUE_LEN
-		for pair in [[hw + 6.0, C_WALK], [hw, C_ROAD]]:
-			var w: float = pair[0]
-			var p0 := _px(minf(s.x, e.x) - absf(side.x) * w, minf(s.z, e.z) - absf(side.z) * w)
-			var p1 := _px(maxf(s.x, e.x) + absf(side.x) * w, maxf(s.z, e.z) + absf(side.z) * w)
-			img.fill_rect(Rect2i(Vector2i(p0), Vector2i(p1 - p0) + Vector2i.ONE), pair[1])
-	var g_out := Geo.ROAD_W + Geo.WALK_W
-	var p0 := _px(-(Geo.PARK_RX + g_out), -(Geo.PARK_RZ + g_out))
-	var p1 := _px(Geo.PARK_RX + g_out, Geo.PARK_RZ + g_out)
-	for y in range(int(p0.y), int(p1.y) + 1):
-		for x in range(int(p0.x), int(p1.x) + 1):
-			var wx := x * MPP - EXT
-			var wz := y * MPP - EXT
-			var g := _grow(wx, wz)
-			if g < -3.0:
-				img.set_pixel(x, y, C_GRASS)
-			elif g < 0.0:
-				img.set_pixel(x, y, C_WALK)
-			elif g < Geo.ROAD_W:
-				img.set_pixel(x, y, C_ROAD)
-			elif g < g_out:
-				var ang := atan2(-wz, wx)
-				if not Geo.near_avenue(ang, hw, Geo.PARK_RX + Geo.ROAD_W):
-					img.set_pixel(x, y, C_WALK)
-	return img
-
-## Approximate metres outside the park ellipse (negative inside).
-static func _grow(x: float, z: float) -> float:
-	var r := sqrt(pow(x / Geo.PARK_RX, 2) + pow(z / Geo.PARK_RZ, 2))
-	if r < 0.001:
-		return -Geo.PARK_RZ
-	var edge := Vector2(x, z) / r
-	return Vector2(x, z).length() - edge.length()
+## Texture coordinate (0..1) of a world point on the whole-map image.
+static func _uv(x: float, z: float) -> Vector2:
+	return Vector2((x - BOX.position.x) / BOX.size.x, (z - BOX.position.y) / BOX.size.y)
 
 # ---------------------------------------------------------------- route
 
+## The route graph made offline with the map (tools/build_map.py): ring road, the four avenues and the
+## real network, already joined and split at crossings.
 func _build_graph() -> void:
-	var mid := Geo.ROAD_W * 0.5
-	var ring_n := 72
-	for k in ring_n:
-		astar.add_point(k, Geo.ring_point(TAU * k / ring_n, mid))
-	for k in ring_n:
-		astar.connect_points(k, (k + 1) % ring_n)
-	var id := ring_n
-	for deg in Geo.AVENUES:
-		var a := deg_to_rad(deg)
-		var dir := Vector3(cos(a), 0, -sin(a))
-		var s := Geo.ring_point(a, Geo.ROAD_W - 2.0)
-		var prev := int(round(deg / 5.0)) % ring_n
-		var step := 25.0
-		var n := int(Geo.AVENUE_LEN / step)
-		for i in range(1, n + 1):
-			astar.add_point(id, s + dir * (i * step))
-			astar.connect_points(prev, id)
-			prev = id
-			id += 1
+	var g: Dictionary = JSON.parse_string(FileAccess.open("res://assets/map/graph.json", FileAccess.READ).get_as_text())
+	var pts: Array = g["points"]
+	astar.reserve_space(pts.size())
+	for i in pts.size():
+		astar.add_point(i, Vector3(pts[i][0], 0, pts[i][1]))
+	for e in g["edges"]:
+		astar.connect_points(int(e[0]), int(e[1]))
+	var idx: Dictionary = JSON.parse_string(FileAccess.open("res://assets/map/index.json", FileAccess.READ).get_as_text())
+	for l in idx["labels"]:
+		map_labels.append([l["name"], l["x"], l["z"], 18])
+	for a in idx["areas"]:
+		map_labels.append([a["name"], a["x"], a["z"], 24])
 
 func target() -> Vector3:
 	return waypoint if waypoint != Vector3.INF else goal
@@ -212,7 +164,7 @@ func _draw_mini() -> void:
 		var v := Vector2.from_angle(TAU * i / n) * R
 		pts.append(c + v)
 		var w := v.rotated(-rot) / ppm
-		uvs.append(_px(player_pos.x + w.x, player_pos.z + w.y) / TEX)
+		uvs.append(_uv(player_pos.x + w.x, player_pos.z + w.y))
 	draw_polygon(pts, PackedColorArray([Color(1, 1, 1, 0.92)]), uvs, tex)
 	if route.size() >= 2:
 		var lines := PackedVector2Array()
@@ -234,6 +186,12 @@ func _draw_mini() -> void:
 		var col := C_WAY if waypoint != Vector3.INF else (C_SUSPECT if goal_is_suspect else C_GOAL)
 		draw_circle(c + v, 9.0, Color(0, 0, 0, 0.85))
 		draw_circle(c + v, 7.0, col)
+	for mp in missions:
+		var mv := _mini_pt(mp, ppm, rot)
+		if mv.length() > R - 12.0:
+			mv = mv.normalized() * (R - 12.0)
+		draw_circle(c + mv, 9.0, Color(0, 0, 0, 0.85))
+		draw_circle(c + mv, 7.0, C_WAY)
 	if garage != Vector3.INF:
 		var gv := _mini_pt(garage, ppm, rot)
 		if gv.length() > R - 12.0:
@@ -293,19 +251,21 @@ func _s2w(s: Vector2) -> Vector3:
 
 func _draw_full() -> void:
 	draw_rect(Rect2(Vector2.ZERO, _vs()), Color(0.06, 0.07, 0.07, 0.96))
-	var tl := _w2s(Vector3(-EXT, 0, -EXT))
-	draw_texture_rect(tex, Rect2(tl, Vector2.ONE * EXT * 2.0 * _zoom), false)
+	var tl := _w2s(Vector3(BOX.position.x, 0, BOX.position.y))
+	draw_texture_rect(tex, Rect2(tl, BOX.size * _zoom), false)
 	if route.size() >= 2:
 		var pts := PackedVector2Array()
 		for p in route:
 			pts.append(_w2s(p))
 		draw_polyline(pts, C_ROUTE, 6.0)
-	for l in LABELS:
-		var a := deg_to_rad(l[1])
-		var p := Vector3(cos(a), 0, -sin(a)) * float(l[2])
-		var s := _w2s(p) + Vector2(-200, 8)
-		draw_string_outline(font, s, l[0], HORIZONTAL_ALIGNMENT_CENTER, 400, 24, 6, Color(0, 0, 0, 0.85))
-		draw_string(font, s, l[0], HORIZONTAL_ALIGNMENT_CENTER, 400, 24, Color(1, 1, 1))
+	for l in map_labels:
+		var s := _w2s(Vector3(l[1], 0, l[2])) + Vector2(-200, 8)
+		if s.x < -200 or s.y < -20 or s.x > _vs().x or s.y > _vs().y + 20:
+			continue
+		draw_string_outline(font, s, l[0], HORIZONTAL_ALIGNMENT_CENTER, 400, l[3], 6, Color(0, 0, 0, 0.85))
+		draw_string(font, s, l[0], HORIZONTAL_ALIGNMENT_CENTER, 400, l[3], Color(1, 1, 1))
+	for mp in missions:
+		draw_circle(_w2s(mp), 11.0, C_WAY)
 	if goal != Vector3.INF:
 		draw_circle(_w2s(goal), 11.0, C_SUSPECT if goal_is_suspect else C_GOAL)
 	if waypoint != Vector3.INF:

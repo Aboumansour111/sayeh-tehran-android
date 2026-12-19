@@ -25,6 +25,7 @@ var _tick := 0
 var _acc := 0.0
 var _gasp_cd := 0.0
 var _pos := Vector3.ZERO
+var fixed := false        # v9.3 mission rider: stands where placed, idle
 var off := Vector3.ZERO   # sideways step out of a car's way, eases back to the path
 
 func setup(look: Dictionary, p_grow: float, p_ang: float, p_dir: float, rng: RandomNumberGenerator) -> void:
@@ -83,6 +84,9 @@ func _process(delta: float) -> void:
 	# Tiered update by distance to the camera (phone profile: CPU bound). Near walkers every frame,
 	# then every 2nd/4th frame, and beyond their 80 m visibility range every 10th frame without
 	# animation. Skipped time is added up so they keep their pace.
+	if fixed:
+		body.animate(delta, 0.0)
+		return
 	_acc += delta
 	_tick += 1
 	var d2 := _pos.distance_squared_to(focus)

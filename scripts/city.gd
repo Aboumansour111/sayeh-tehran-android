@@ -274,78 +274,38 @@ static func _buildings(root: Node3D) -> void:
 					cs.transform = Transform3D(basis, centre + Vector3(0, h * 0.5, 0))
 					body.add_child(cs)
 				along += w + rng.randf_range(2.0, 10.0)
-	var near_n := xforms.size()
-	# The rest of Tehran out to the horizon: blocks on a loose grid
-	for i in range(-60, 61):
-		for j in range(-70, 45):
-			var x := i * 55.0 + rng.randf_range(-12, 12)
-			var z := j * 55.0 + rng.randf_range(-12, 12)
-			# only skip the square itself and its front row (the old 2.2 left an empty desert ring)
-			var ex := x / (Geo.PARK_RX + 100.0)
-			var ez := z / (Geo.PARK_RZ + 100.0)
-			if ex * ex + ez * ez < 1.0:
-				continue
-			if (absf(z) < 60.0 and absf(x) < Geo.AVENUE_LEN + 260.0) or (absf(x) < 60.0 and absf(z) < Geo.AVENUE_LEN + 240.0):
-				continue
-			if absf(x) < Geo.AVENUE_LEN + 200.0 and absf(z) < Geo.AVENUE_LEN + 200.0 and (absf(z) < 110.0 or absf(x) < 110.0):
-				continue
-			var dist := sqrt(x * x + z * z)
-			if dist < 2000.0 and Geo.off_sightline(Vector3(x, 0, z)) < 40.0:
-				continue  # keep the spawn's view of Milad open
-			if rng.randf() < clampf((dist - 1500.0) / 4000.0, 0.0, 0.7):
-				continue
-			var w := rng.randf_range(20.0, 40.0)
-			var d := rng.randf_range(18.0, 36.0)
-			var h := rng.randf_range(8.0, 28.0) * clampf(dist / 900.0, 0.45, 1.0)
-			if rng.randf() < 0.04 and dist > 900.0:
-				h = rng.randf_range(45.0, 110.0)
-				w = minf(w, 30.0)
-				d = minf(d, 30.0)
-			var basis := Basis(Vector3.UP, rng.randf_range(-0.12, 0.12))
-			xforms.append(Transform3D(basis.scaled(Vector3(w, h, d)), Vector3(x, h * 0.5, z)))
-			if dist < 900.0:  # walls you can reach on foot or by car
-				var cs := CollisionShape3D.new()
-				var shape := BoxShape3D.new()
-				shape.size = Vector3(w, h, d)
-				cs.shape = shape
-				cs.transform = Transform3D(basis, Vector3(x, h * 0.5, z))
-				body.add_child(cs)
-			cols.append(FACADES[rng.randi() % FACADES.size()])
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/facade_atlas.gdshader")
-	for i in 4:
-		mat.set_shader_parameter("fac%d" % i, load("res://assets/tex/facade_%d.jpg" % i))
-	mat.set_shader_parameter("tex_roof", load("res://assets/tex/grey_plaster_diff.jpg"))
-	# Performance: the square's own blocks cast shadows; the thousands of far blocks are split into
-	# 1.1 km tiles (so off-screen tiles are culled) and cast none.
-	var groups := {"near": []}
-	for k in xforms.size():
-		if k < near_n:
-			groups["near"].append(k)
-		else:
-			var o := xforms[k].origin
-			var key := "%d_%d" % [floori(o.x / 1100.0), floori(o.z / 1100.0)]
-			if not groups.has(key):
-				groups[key] = []
-			groups[key].append(k)
-	var bm := BoxMesh.new()
-	for key in groups:
-		var idx: Array = groups[key]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = bm
-		mm.instance_count = idx.size()
-		for i in idx.size():
-			mm.set_instance_transform(i, xforms[idx[i]])
-			mm.set_instance_color(i, cols[idx[i]])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "CityBlocks_" + key
-		mmi.multimesh = mm
-		mmi.material_override = mat
-		if key != "near":
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(mmi)
+	# v9.3 gate 3: the loose grid of far blocks ("rest of Tehran") is gone; the real streets and their
+	# blocks come tile by tile from the Streamer (assets/map, tools/build_map.py).
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = unit_box()
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, cols[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "CityBlocks_near"
+	mmi.multimesh = mm
+	mmi.material_override = facade_mat()
+	root.add_child(mmi)
+
+static var _facade: ShaderMaterial
+static var _box: BoxMesh
+## The facade atlas material shared by the square's blocks and every streamed tile.
+static func facade_mat() -> ShaderMaterial:
+	if _facade == null:
+		_facade = ShaderMaterial.new()
+		_facade.shader = load("res://shaders/facade_atlas.gdshader")
+		for i in 4:
+			_facade.set_shader_parameter("fac%d" % i, load("res://assets/tex/facade_%d.jpg" % i))
+		_facade.set_shader_parameter("tex_roof", load("res://assets/tex/grey_plaster_diff.jpg"))
+	return _facade
+
+static func unit_box() -> BoxMesh:
+	if _box == null:
+		_box = BoxMesh.new()
+	return _box
 
 ## Left and right edge (0..1 across the card) of the crown's opaque pixels in ten bands, top first.
 const CROWN_BANDS := [Vector2(0.17, 0.74), Vector2(0.064, 0.865), Vector2(0.01, 0.955), Vector2(0.0, 0.985),

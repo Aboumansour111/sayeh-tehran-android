@@ -1036,7 +1036,9 @@ func bench() -> String:
 			await get_tree().process_frame
 	mover.call()
 	out.append(await _bench_view("stream_cross", 300))
-	print("BENCH stream_cross tiles_built=%d slowest_step=%.1f ms (CPU, relative)" % [streamer.built_total, streamer.slowest_step_ms])
+	print("BENCH stream_cross tiles_built=%d slowest_step=%.1f ms (%s, loading included) in_frame_slowest_step=%.2f ms (%s) max_build_per_frame=%.2f ms budget=%.1f (CPU, relative)" % [
+		streamer.built_total, streamer.slowest_step_ms, Streamer.STAGES[maxi(streamer.slowest_stage, 0)],
+		streamer.frame_step_ms, Streamer.STAGES[maxi(streamer.frame_step_stage, 0)], streamer.max_frame_build_ms, Streamer.BUDGET_MS])
 	player.global_position = START_POS
 	Engine.max_fps = old_fps
 	return "\n".join(out)
@@ -1789,9 +1791,7 @@ func _gate3_test() -> String:
 	var near0 := streamer.ready_count()
 	var blocks := 0
 	for t in streamer.tiles:
-		var mmi = streamer.tiles[t]["node"].get_node_or_null("Blocks")
-		if mmi:
-			blocks += mmi.multimesh.instance_count
+		blocks += streamer.block_count(t)
 	if near0 < 4 or blocks < 300:
 		return "streaming: %d tiles, %d blocks around the start" % [near0, blocks]
 	var far := missions.points["student_pickup"] as Vector3

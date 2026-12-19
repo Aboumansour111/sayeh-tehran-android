@@ -2,16 +2,30 @@ class_name Streamer
 extends Node3D
 ## v9.3 gate 3: the real Tehran around the square, streamed tile by tile from assets/map
 ## (made offline by tools/build_map.py from the OpenStreetMap roads, scale 1:5).
-## A tile within LOAD_M of the focus is queued; its build is spread over several frames
-## (parse, roads, buildings, then collision boxes in chunks). A tile beyond FREE_M is freed.
+## v9.5 A1: a tile within LOAD_M of the focus (or of the point the player reaches in LOOK_AHEAD_S at the
+## current velocity) is queued, nearest to that look-ahead point first. The tile JSON is parsed on the
+## WorkerThreadPool (with the junction grid for the road paint); the rest is built in small steps on the
+## main thread, as many as fit in BUDGET_MS each frame: roads point by point, then sidewalk, asphalt and
+## each 80 m paint cell committed as separate steps, one 80 m furniture cell a step, one 160 m building
+## cell a step, then the collision boxes in chunks. A tile beyond FREE_M of both points is freed.
 
 const DIR := "res://assets/map/"
 const LOAD_M := 900.0
 const FREE_M := 1200.0
-const SHAPES_PER_STEP := 64
-const ROADS_PER_STEP := 20
+const BUDGET_MS := 2.5
+const LOOK_AHEAD_S := 3.0
+const SHAPES_PER_STEP := 32
+const POINTS_PER_STEP := 12
+const BLOCK_CELL := 160.0
+const BLOCK_RANGE := 480.0
+const FURN_CELL := 80.0
+const PAINT_CELL := 80.0
+const PAINT_RANGE := 260.0
+const JGRID := 32.0                                    # junction grid cell (worker thread)
 const ROAD_Y := [0.030, 0.028, 0.026, 0.024, 0.022]   # motorway, trunk, primary, secondary, link
 const WALK_EXTRA := 7.0                                # sidewalk strip beyond the asphalt (both sides)
+const PAINT_WHITE := Color(0.90, 0.90, 0.86)
+const PAINT_GREY := Color(0.62, 0.62, 0.60)
 ## v9.3 part C: the minimap is an orthographic render of the scene from above. The map look comes from
 ## twins of the ground meshes (same mesh, flat colour) on this render layer, which the game cameras skip.
 const MAP_LAYER := 1 << 19
@@ -21,17 +35,23 @@ const MAP_BLOCK := Color(0.19, 0.20, 0.22)
 const MAP_GRASS := Color(0.24, 0.42, 0.26)
 const MAP_BG := Color(0.11, 0.12, 0.13)
 const BAKE_PX := 512   # per 640 m tile (1.25 m a pixel); the limit is 1024
+const STAGES := ["parse", "roads", "walk", "asphalt", "paint", "names", "furn_plan", "furn_cell", "block_plan", "block_cell", "shapes"]
 
 var index: Dictionary = {}
 var focus := Vector3.ZERO
-var tiles := {}            # file -> {"node": Node3D, "state": "queued"|"building"|"ready", "steps": Array}
-var _queue: Array = []     # files waiting, nearest first
+var velocity := Vector3.ZERO   # of the focus, smoothed (look-ahead)
+var _last_focus := Vector3.ZERO
+var tiles := {}            # file -> {"node": Node3D, "state": "building"|"ready"}
+var _queue: Array = []     # files waiting, nearest to the look-ahead point first
 var _job: Dictionary = {}  # tile being built
 var _check_t := 0.0
 var built_total := 0       # tiles built so far (smoke test)
-var slowest_step_ms := 0.0 # slowest single build step (smoke test, frame-spike check)
-var slowest_stage := -1
-var furniture_total := 0   # trees and lamps placed on streamed streets (v9.4)    # which stage that was (0 parse, 1 roads, 2 blocks, 3 shapes)
+var slowest_step_ms := 0.0 # slowest single build step, loading screen included
+var slowest_stage := -1    # index into STAGES
+var frame_step_ms := 0.0   # slowest single step inside the per-frame budget (gameplay)
+var frame_step_stage := -1
+var max_frame_build_ms := 0.0  # most build time spent in one frame (gameplay)
+var furniture_total := 0   # trees and lamps placed on streamed streets (v9.4)
 var baked := {}            # file -> {"tex": ImageTexture, "rect": Rect2} (kept after the tile is freed)
 var _bake_q: Array = []
 var _bake_vp: SubViewport
@@ -39,7 +59,7 @@ var _bake_cam: Camera3D
 var _bake_wait := 0
 var _bake_file := ""
 var bake_count := 0
-var road_names: Array = [] # [name, a: Vector2, b: Vector2] for loaded tiles (area banner)
+var road_names: Array = [] # [name, a: Vector2, b: Vector2, half width, file] for loaded tiles (area banner)
 
 static var _road_mat: Material
 static var _walk_mat: Material
@@ -64,34 +84,63 @@ static func _rect_dist(r: Array, p: Vector3) -> float:
 	var dz := maxf(maxf(r[1] - p.z, 0.0), p.z - r[3])
 	return sqrt(dx * dx + dz * dz)
 
+func ahead() -> Vector3:
+	return focus + velocity * LOOK_AHEAD_S
+
 func _process(delta: float) -> void:
+	if delta > 0.0:
+		var v := (focus - _last_focus) / delta
+		if (focus - _last_focus).length() > 200.0:   # a teleport, not a drive
+			v = Vector3.ZERO
+			velocity = Vector3.ZERO
+		velocity = velocity.lerp(Vector3(v.x, 0, v.z), 0.2)
+	_last_focus = focus
 	_check_t -= delta
 	if _check_t <= 0.0:
 		_check_t = 0.3
 		_update_sets()
-	if _job.is_empty() and not _queue.is_empty():
-		_begin(_queue.pop_front())
-	if not _job.is_empty():
-		_step()
+	var t0 := Time.get_ticks_usec()
+	var budget := int(BUDGET_MS * 1000.0)
+	while Time.get_ticks_usec() - t0 < budget:
+		if _job.is_empty():
+			if _queue.is_empty():
+				break
+			_begin(_queue.pop_front())
+		var s0 := Time.get_ticks_usec()
+		var stage: int = _job["stage"]
+		var moved := _step(false)
+		var ms := (Time.get_ticks_usec() - s0) / 1000.0
+		if ms > frame_step_ms:
+			frame_step_ms = ms
+			frame_step_stage = stage
+		if not moved:
+			break   # waiting for the worker thread
+	var used := (Time.get_ticks_usec() - t0) / 1000.0
+	if used > max_frame_build_ms:
+		max_frame_build_ms = used
 	_bake_step()
 
 func _update_sets() -> void:
+	var la := ahead()
 	var want := []
 	for t in index["tiles"]:
-		var d := _rect_dist(t["rect"], focus)
 		var file: String = t["file"]
-		if d < LOAD_M and not tiles.has(file):
-			want.append([d, file])
-		elif d > FREE_M and tiles.has(file):
+		var df := _rect_dist(t["rect"], focus)
+		var da := _rect_dist(t["rect"], la)
+		if minf(df, da) < LOAD_M and not tiles.has(file):
+			want.append([da, file])
+		elif df > FREE_M and da > FREE_M and tiles.has(file):
 			_free(file)
 	want.sort()
+	_queue.clear()
 	for w in want:
-		if not _queue.has(w[1]) and (_job.is_empty() or _job["file"] != w[1]):
+		if _job.is_empty() or _job["file"] != w[1]:
 			_queue.append(w[1])
 
 func _free(file: String) -> void:
 	var t: Dictionary = tiles[file]
 	if not _job.is_empty() and _job["file"] == file:
+		_drop_task(_job)
 		_job = {}
 	if is_instance_valid(t["node"]):
 		t["node"].queue_free()
@@ -103,15 +152,22 @@ func _free(file: String) -> void:
 			keep.append(rn)
 	road_names = keep
 
+static func _drop_task(j: Dictionary) -> void:
+	if j.has("task"):
+		WorkerThreadPool.wait_for_task_completion(j["task"])
+		j.erase("task")
+
 ## Build everything within LOAD_M of p at once (loading screen and tests).
 func stream_now(p: Vector3) -> void:
 	focus = p
+	_last_focus = p
+	velocity = Vector3.ZERO
 	_update_sets()
 	while not _queue.is_empty() or not _job.is_empty():
 		if _job.is_empty():
 			_begin(_queue.pop_front())
 		while not _job.is_empty():
-			_step()
+			_step(true)
 
 func ready_count() -> int:
 	var n := 0
@@ -120,7 +176,17 @@ func ready_count() -> int:
 			n += 1
 	return n
 
-# ---------------------------------------------------------------- one tile, a step per frame
+## Building boxes in a loaded tile (smoke test).
+func block_count(file: String) -> int:
+	var n := 0
+	var bl := (tiles[file]["node"] as Node3D).get_node_or_null("Blocks")
+	if bl:
+		for c in bl.get_children():
+			if c is MultiMeshInstance3D and c.layers != MAP_LAYER:
+				n += (c as MultiMeshInstance3D).multimesh.instance_count
+	return n
+
+# ---------------------------------------------------------------- one tile, in small steps
 
 func _begin(file: String) -> void:
 	var node := Node3D.new()
@@ -129,23 +195,60 @@ func _begin(file: String) -> void:
 	tiles[file] = {"node": node, "state": "building"}
 	_job = {"file": file, "node": node, "stage": 0, "data": {}, "shape_i": 0}
 
-func _step() -> void:
+## One build step. Returns false only while the tile is still being parsed on the worker thread.
+func _step(sync: bool) -> bool:
 	var t0 := Time.get_ticks_usec()
 	var j := _job
 	var stage0: int = j["stage"]
-	match j["stage"]:
+	match stage0:
 		0:
-			var f := FileAccess.open(DIR + j["file"], FileAccess.READ)
-			j["data"] = JSON.parse_string(f.get_as_text())
+			if sync:
+				_drop_task(j)
+				if not j.has("out"):
+					j["out"] = [null]
+					Streamer._parse(DIR + j["file"], j["out"])
+			elif not j.has("out"):
+				j["out"] = [null]
+				j["task"] = WorkerThreadPool.add_task(Streamer._parse.bind(DIR + j["file"], j["out"]), false, "tile parse")
+				return false
+			elif j.has("task"):
+				if not WorkerThreadPool.is_task_completed(j["task"]):
+					return false
+				_drop_task(j)
+			var res: Dictionary = j["out"][0]
+			j["data"] = res["data"]
+			j["marks"] = res["marks"]
+			j["segs"] = res["segs"]
+			j["grid"] = res["grid"]
 			j["stage"] = 1
 		1:
 			if _roads(j):
 				j["stage"] = 2
 		2:
-			_blocks(j["node"], j["data"]["bld"])
-			_furniture(j)
+			_commit_walk(j)
 			j["stage"] = 3
 		3:
+			_commit_asphalt(j)
+			j["stage"] = 4
+		4:
+			if _commit_paint(j):
+				j["stage"] = 5
+		5:
+			_names(j)
+			j["stage"] = 6
+		6:
+			_furniture_plan(j)
+			j["stage"] = 7
+		7:
+			if _furniture_cell(j):
+				j["stage"] = 8
+		8:
+			_blocks_plan(j)
+			j["stage"] = 9
+		9:
+			if _blocks_cell(j):
+				j["stage"] = 10
+		10:
 			if _shapes(j):
 				tiles[j["file"]]["state"] = "ready"
 				built_total += 1
@@ -156,70 +259,217 @@ func _step() -> void:
 	if ms > slowest_step_ms:
 		slowest_step_ms = ms
 		slowest_stage = stage0
+	return true
 
-## Asphalt strips with a sidewalk strip under them, round caps at every bend (no gaps at corners),
-## and a dashed centre line on the wide roads. Three surfaces, one mesh per tile, built ROADS_PER_STEP
-## roads a frame; returns true when the mesh is done.
+## Worker thread: read and parse the tile, then build the junction grid (every road segment in 32 m
+## cells) and find the road ends that enter another road's asphalt (stop line and zebra there).
+## No scene access here.
+static func _parse(path: String, out: Array) -> void:
+	var f := FileAccess.open(path, FileAccess.READ)
+	var data: Dictionary = JSON.parse_string(f.get_as_text())
+	var segs := PackedFloat32Array()   # ax, az, bx, bz, half width, road index
+	var grid := {}
+	var roads: Array = data["roads"]
+	for ri in roads.size():
+		var r: Array = roads[ri]
+		var hw := float(r[1]) * 0.5
+		var pts: Array = r[2]
+		for i in range(1, pts.size() / 2):
+			var si := segs.size() / 6
+			segs.append_array(PackedFloat32Array([pts[i * 2 - 2], pts[i * 2 - 1], pts[i * 2], pts[i * 2 + 1], hw, ri]))
+			var x0 := floori((minf(pts[i * 2 - 2], pts[i * 2]) - hw) / JGRID)
+			var x1 := floori((maxf(pts[i * 2 - 2], pts[i * 2]) + hw) / JGRID)
+			var z0 := floori((minf(pts[i * 2 - 1], pts[i * 2 + 1]) - hw) / JGRID)
+			var z1 := floori((maxf(pts[i * 2 - 1], pts[i * 2 + 1]) + hw) / JGRID)
+			for gx in range(x0, x1 + 1):
+				for gz in range(z0, z1 + 1):
+					var k := Vector2i(gx, gz)
+					if not grid.has(k):
+						grid[k] = PackedInt32Array()
+					var arr: PackedInt32Array = grid[k]
+					arr.append(si)
+					grid[k] = arr
+	var marks := {}   # "ri:0" or "ri:1" -> [end point, inward direction, distance to the other asphalt's edge]
+	for ri in roads.size():
+		var r: Array = roads[ri]
+		var pts: Array = r[2]
+		var n := pts.size() / 2
+		if n < 2 or float(r[1]) < 6.0:
+			continue
+		for e in [0, 1]:
+			var i0 := 0 if e == 0 else n - 1
+			var i1 := 1 if e == 0 else n - 2
+			var p := Vector2(pts[i0 * 2], pts[i0 * 2 + 1])
+			var q := Vector2(pts[i1 * 2], pts[i1 * 2 + 1])
+			var L := p.distance_to(q)
+			if L < 4.0:
+				continue
+			var d := (q - p) / L
+			if not _inside_cross(segs, grid, p, ri, d):
+				continue
+			var s := 1.0
+			while s < minf(L - 2.0, 30.0) and _inside_cross(segs, grid, p + d * s, ri, d):
+				s += 1.0
+			if s < L - 6.0:
+				marks["%d:%d" % [ri, e]] = [p, d, s]
+	out[0] = {"data": data, "segs": segs, "grid": grid, "marks": marks}
+
+## True when q lies on the asphalt of a road other than `ri` that crosses direction d (more than 30
+## degrees off; a road continuing in the same line is not a junction).
+static func _inside_cross(segs: PackedFloat32Array, grid: Dictionary, q: Vector2, ri: int, d: Vector2) -> bool:
+	var k := Vector2i(floori(q.x / JGRID), floori(q.y / JGRID))
+	if not grid.has(k):
+		return false
+	for si in (grid[k] as PackedInt32Array):
+		var o := si * 6
+		if int(segs[o + 5]) == ri:
+			continue
+		var a := Vector2(segs[o], segs[o + 1])
+		var ab := Vector2(segs[o + 2], segs[o + 3]) - a
+		var L2 := ab.length_squared()
+		if L2 < 0.01:
+			continue
+		var t := clampf((q - a).dot(ab) / L2, 0.0, 1.0)
+		if q.distance_to(a + ab * t) < segs[o + 4] - 0.3 and absf(ab.normalized().dot(d)) < 0.87:
+			return true
+	return false
+
+func _paint_st(j: Dictionary, p: Vector3) -> SurfaceTool:
+	var key := Vector2i(floori(p.x / PAINT_CELL), floori(p.z / PAINT_CELL))
+	var cells: Dictionary = j["paint"]
+	if not cells.has(key):
+		var t := SurfaceTool.new()
+		t.begin(Mesh.PRIMITIVE_TRIANGLES)
+		cells[key] = t
+	return cells[key]
+
+func _paint_quad(j: Dictionary, a: Vector3, b: Vector3, hw: float, y: float, col: Color) -> void:
+	var d := b - a
+	if d.length_squared() < 0.0001:
+		return
+	var s := Vector3(-d.z, 0, d.x).normalized() * hw
+	var up := Vector3(0, y, 0)
+	MeshKit.quad(_paint_st(j, (a + b) * 0.5), a - s + up, b - s + up, b + s + up, a + s + up, Vector3.UP, col)
+
+func _crossing(j: Dictionary, p: Vector3, ri: int, d: Vector3) -> bool:
+	return _inside_cross(j["segs"], j["grid"], Vector2(p.x, p.z), ri, Vector2(d.x, d.z))
+
+## Asphalt strips with a sidewalk strip under them and round caps at every bend (no gaps at corners),
+## POINTS_PER_STEP road points a step. Paint (v9.5 A3): centre dashes 3 m on, 5 m off on roads 9 m and
+## wider, thin grey edge lines on roads 6 m and wider, none of it on a crossing road's asphalt; a stop line
+## and a zebra where a road enters another road's asphalt. Returns true when every point is done.
 func _roads(j: Dictionary) -> bool:
-	var node: Node3D = j["node"]
 	var roads: Array = j["data"]["roads"]
 	if roads.is_empty():
 		return true
 	if not j.has("road_i"):
 		j["road_i"] = 0
+		j["pt_i"] = 0
+		j["dash"] = 2.0
+		j["paint"] = {}
 		j["n_paint"] = 0
-		for k in ["road_st", "walk_st", "paint_st"]:
+		for k in ["road_st", "walk_st"]:
 			var t := SurfaceTool.new()
 			t.begin(Mesh.PRIMITIVE_TRIANGLES)
 			j[k] = t
 	var road: SurfaceTool = j["road_st"]
 	var walk: SurfaceTool = j["walk_st"]
-	var paint: SurfaceTool = j["paint_st"]
-	var i0: int = j["road_i"]
-	var i1 := mini(i0 + ROADS_PER_STEP, roads.size())
-	var n_paint: int = j["n_paint"]
-	for ri in range(i0, i1):
+	var budget := POINTS_PER_STEP
+	while budget > 0 and j["road_i"] < roads.size():
+		var ri: int = j["road_i"]
 		var r: Array = roads[ri]
 		var cls: int = int(r[0])
 		var hw: float = float(r[1]) * 0.5
 		var pts: Array = r[2]
 		var y: float = ROAD_Y[cls]
 		var n := pts.size() / 2
-		for i in n:
-			var p := Vector3(pts[i * 2], 0, pts[i * 2 + 1])
-			_cap(road, p, hw, y)
-			_cap(walk, p, hw + WALK_EXTRA * 0.5, 0.012)
-			if i == 0:
-				continue
-			var a := Vector3(pts[i * 2 - 2], 0, pts[i * 2 - 1])
-			_strip(road, a, p, hw, y)
-			_strip(walk, a, p, hw + WALK_EXTRA * 0.5, 0.012)
-			if hw >= 7.0:
-				var d := p - a
-				var L := d.length()
-				if L < 1.0:
-					continue
-				d /= L
-				var s := Vector3(-d.z, 0, d.x) * 0.12
-				var k := 2.0
-				while k + 3.2 < L:
-					var c0 := a + d * k + Vector3(0, y + 0.004, 0)
-					var c1 := c0 + d * 3.2
-					MeshKit.quad(paint, c0 - s, c1 - s, c1 + s, c0 + s, Vector3.UP, Color(0.9, 0.9, 0.86))
-					n_paint += 1
-					k += 8.0
-	j["road_i"] = i1
-	j["n_paint"] = n_paint
-	if i1 < roads.size():
-		return false
+		var i: int = j["pt_i"]
+		if i >= n:
+			j["road_i"] = ri + 1
+			j["pt_i"] = 0
+			j["dash"] = 2.0
+			continue
+		budget -= 1
+		j["pt_i"] = i + 1
+		var p := Vector3(pts[i * 2], 0, pts[i * 2 + 1])
+		_cap(road, p, hw, y)
+		_cap(walk, p, hw + WALK_EXTRA * 0.5, 0.012)
+		if i == 0:
+			_junction_paint(j, "%d:0" % ri, hw, y)
+			continue
+		if i == n - 1:
+			_junction_paint(j, "%d:1" % ri, hw, y)
+		var a := Vector3(pts[i * 2 - 2], 0, pts[i * 2 - 1])
+		_strip(road, a, p, hw, y)
+		_strip(walk, a, p, hw + WALK_EXTRA * 0.5, 0.012)
+		var dv := p - a
+		var L := dv.length()
+		if L < 1.0 or hw < 3.0:
+			continue
+		var d := dv / L
+		var side := Vector3(-d.z, 0, d.x)
+		var py := y + 0.004
+		# edge lines in 4 m pieces
+		var k := 0.0
+		while k < L:
+			var k1 := minf(k + 4.0, L)
+			var m := a + d * ((k + k1) * 0.5)
+			if not _crossing(j, m, ri, d):
+				for sg in [-1.0, 1.0]:
+					var o: Vector3 = side * (hw - 0.35) * sg
+					_paint_quad(j, a + d * k + o, a + d * k1 + o, 0.06, py, PAINT_GREY)
+					j["n_paint"] += 1
+			k = k1
+		# centre dashes, the 3 on / 5 off rhythm carried over the bends
+		if hw >= 4.5:
+			var s: float = j["dash"]
+			while s < L:
+				var e := minf(s + 3.0, L)
+				var m := a + d * ((s + e) * 0.5)
+				if e - s > 0.5 and not _crossing(j, m, ri, d):
+					_paint_quad(j, a + d * s, a + d * e, 0.08, py, PAINT_WHITE)
+					j["n_paint"] += 1
+				s += 8.0
+			j["dash"] = s - L
+	return j["road_i"] >= roads.size()
+
+## Stop line across the incoming half and a zebra between it and the crossing road.
+func _junction_paint(j: Dictionary, key: String, hw: float, y: float) -> void:
+	var marks: Dictionary = j["marks"]
+	if not marks.has(key):
+		return
+	var m: Array = marks[key]
+	var p := Vector3(m[0].x, 0, m[0].y)
+	var d := Vector3(m[1].x, 0, m[1].y)     # from the junction into this road
+	var s: float = m[2]
+	var side := Vector3(-d.z, 0, d.x)
+	var py := y + 0.005
+	# zebra: 0.5 m bars every 1 m across the road, 3 m long, from 0.8 m past the crossing asphalt
+	var w := -hw + 0.6
+	while w < hw - 0.6:
+		var c := p + side * (w + 0.25)
+		_paint_quad(j, c + d * (s + 0.8), c + d * (s + 3.8), 0.25, py, PAINT_WHITE)
+		w += 1.0
+	# stop line 1.2 m behind the zebra over the lane that drives towards the junction (right-hand traffic)
+	# (heading into the junction is -d; its right-hand side is -side)
+	var c0 := p + d * (s + 5.0)
+	_paint_quad(j, c0, c0 - side * (hw * 0.95), 0.2, py, PAINT_WHITE)
+	j["n_paint"] += 1
+
+func _commit_walk(j: Dictionary) -> void:
 	var mesh := ArrayMesh.new()
-	walk.commit(mesh)
-	mesh.surface_set_material(mesh.get_surface_count() - 1, _walk_mat)
-	road.commit(mesh)
-	mesh.surface_set_material(mesh.get_surface_count() - 1, _road_mat)
-	if n_paint > 0:
-		paint.commit(mesh)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, _paint_mat)
+	if j.has("walk_st"):
+		(j["walk_st"] as SurfaceTool).commit(mesh)
+		mesh.surface_set_material(0, _walk_mat)
+	j["road_mesh"] = mesh
+
+func _commit_asphalt(j: Dictionary) -> void:
+	var mesh: ArrayMesh = j["road_mesh"]
+	if not j.has("road_st"):
+		return
+	(j["road_st"] as SurfaceTool).commit(mesh)
+	mesh.surface_set_material(1, _road_mat)
+	var node: Node3D = j["node"]
 	var mi := MeshInstance3D.new()
 	mi.name = "Roads"
 	mi.mesh = mesh
@@ -232,24 +482,45 @@ func _roads(j: Dictionary) -> bool:
 	tw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	tw.set_surface_override_material(0, flat(MAP_WALK))
 	tw.set_surface_override_material(1, flat(MAP_ROAD))
-	if mesh.get_surface_count() > 2:
-		tw.set_surface_override_material(2, flat(MAP_ROAD))
 	node.add_child(tw)
-	for r in roads:
+	j.erase("road_st")
+	j.erase("walk_st")
+
+## One 80 m paint cell a step, each drawn to PAINT_RANGE.
+func _commit_paint(j: Dictionary) -> bool:
+	var cells: Dictionary = j.get("paint", {})
+	if cells.is_empty():
+		return true
+	var key = cells.keys()[0]
+	var st: SurfaceTool = cells[key]
+	cells.erase(key)
+	var mesh := st.commit()
+	if mesh.get_surface_count() > 0:
+		mesh.surface_set_material(0, _paint_mat)
+		var mi := MeshInstance3D.new()
+		mi.name = "Paint"
+		mi.mesh = mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = PAINT_RANGE
+		mi.visibility_range_end_margin = 10.0
+		(j["node"] as Node3D).add_child(mi)
+	return cells.is_empty()
+
+func _names(j: Dictionary) -> void:
+	for r in j["data"]["roads"]:
 		if r.size() > 3 and String(r[3]) != "":
 			var pts: Array = r[2]
 			for i in range(1, pts.size() / 2):
 				road_names.append([String(r[3]), Vector2(pts[i * 2 - 2], pts[i * 2 - 1]), Vector2(pts[i * 2], pts[i * 2 + 1]), float(r[1]) * 0.5, j["file"]])
-	return true
 
 ## v9.4 (owner: "the city did not really change"): plane trees and street lamps along both sides of
 ## every primary and secondary street of the tile, a tree every 16 m and a lamp every 48 m, on the
 ## sidewalk strip. Trees: full crowns to 60 m, one camera card to 220 m, trunks to 110 m, no shadows
-## past the square; lamps to 150 m. One MultiMesh per part per tile.
+## past the square; lamps to 150 m. v9.5: planned in one step, then built one 80 m cell a step.
 static var _fx := {}
 const TREE_STEP := 16.0
 const LAMP_EVERY := 3
-func _furniture(j: Dictionary) -> void:
+func _furniture_plan(j: Dictionary) -> void:
 	if _fx.is_empty():
 		_fx["near"] = City._tree_mesh()
 		_fx["far"] = City._impostor_mesh()
@@ -261,8 +532,9 @@ func _furniture(j: Dictionary) -> void:
 		proto.free()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(j["file"])
-	var trees: Array[Transform3D] = []
-	var lamps: Array[Transform3D] = []
+	var cells := {}   # Vector2i -> [trees, lamps]
+	var extra: Array = []
+	var count_all := 0
 	for r in j["data"]["roads"]:
 		var cls: int = int(r[0])
 		if cls < 2 or cls > 3:   # primary and secondary only (motorways have no sidewalk trees)
@@ -286,25 +558,41 @@ func _furniture(j: Dictionary) -> void:
 					count += 1
 					for sgn in [-1.0, 1.0]:
 						var q: Vector3 = p + side * off * sgn
+						var key := Vector2i(floori(q.x / FURN_CELL), floori(q.z / FURN_CELL))
+						if not cells.has(key):
+							cells[key] = [[], []]
 						if count % LAMP_EVERY == 0:
-							lamps.append(Transform3D(Basis.looking_at(-side * sgn, Vector3.UP).scaled(Vector3.ONE * 1.25), q + Vector3(0, 0.15, 0)))
+							cells[key][1].append(Transform3D(Basis.looking_at(-side * sgn, Vector3.UP).scaled(Vector3.ONE * 1.25), q + Vector3(0, 0.15, 0)))
+							extra.append([q, 0.2])
 						else:
 							var s := rng.randf_range(0.5, 0.8)
-							trees.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), q))
+							cells[key][0].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), q))
+							extra.append([q, 0.3])
+						count_all += 1
 				k += TREE_STEP
 			carry = k - L
+	j["furn"] = cells.values()
+	j["extra_shapes"] = extra   # trunks and poles stop cars; added with the other shapes
+	furniture_total += count_all
+
+## Visibility ranges are measured to each instance's box centre, so the street furniture is cut into
+## 80 m cells (a whole 640 m tile would vanish while its trees stood right beside the camera).
+func _furniture_cell(j: Dictionary) -> bool:
+	var cells: Array = j["furn"]
+	if cells.is_empty():
+		return true
+	var cell: Array = cells.pop_back()
 	var node: Node3D = j["node"]
-	# Visibility ranges are measured to each instance's box centre, so the street furniture is cut into
-	# 80 m cells (a whole 640 m tile would vanish while its trees stood right beside the camera).
-	for cell in _cells(trees):
-		var list: Array = cell
+	var trees: Array = cell[0]
+	var lamps: Array = cell[1]
+	if not trees.is_empty():
 		for part in [["near", 0.0, City.IMPOSTOR_FROM + 40.0], ["far", City.IMPOSTOR_FROM + 40.0, 260.0], ["trunk", 0.0, 150.0]]:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = _fx[part[0]]
-			mm.instance_count = list.size()
-			for i in list.size():
-				mm.set_instance_transform(i, list[i])
+			mm.instance_count = trees.size()
+			for i in trees.size():
+				mm.set_instance_transform(i, trees[i])
 			var mi := MultiMeshInstance3D.new()
 			mi.name = "Trees_" + part[0]
 			mi.multimesh = mm
@@ -315,15 +603,14 @@ func _furniture(j: Dictionary) -> void:
 			mi.visibility_range_end = part[2]
 			mi.visibility_range_end_margin = 6.0
 			node.add_child(mi)
-	for cell in _cells(lamps):
-		var list: Array = cell
+	if not lamps.is_empty():
 		for part in _fx["lamp"]:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = part[0]
-			mm.instance_count = list.size()
-			for i in list.size():
-				mm.set_instance_transform(i, (list[i] as Transform3D) * (part[1] as Transform3D))
+			mm.instance_count = lamps.size()
+			for i in lamps.size():
+				mm.set_instance_transform(i, (lamps[i] as Transform3D) * (part[1] as Transform3D))
 			var mi := MultiMeshInstance3D.new()
 			mi.name = "Lamps"
 			mi.multimesh = mm
@@ -331,23 +618,7 @@ func _furniture(j: Dictionary) -> void:
 			mi.visibility_range_end = 190.0
 			mi.visibility_range_end_margin = 6.0
 			node.add_child(mi)
-	# trunks and poles stop cars; added with the other shapes in stage 3
-	var extra: Array = j.get("extra_shapes", [])
-	for t in trees:
-		extra.append([t.origin, 0.3])
-	for t in lamps:
-		extra.append([t.origin, 0.2])
-	j["extra_shapes"] = extra
-	furniture_total += trees.size() + lamps.size()
-
-static func _cells(xs: Array[Transform3D]) -> Array:
-	var cells := {}
-	for t in xs:
-		var key := Vector2i(floori(t.origin.x / 80.0), floori(t.origin.z / 80.0))
-		if not cells.has(key):
-			cells[key] = []
-		(cells[key] as Array).append(t)
-	return cells.values()
+	return cells.is_empty()
 
 static func _strip(st: SurfaceTool, a: Vector3, b: Vector3, hw: float, y: float) -> void:
 	var d := b - a
@@ -365,40 +636,62 @@ static func _cap(st: SurfaceTool, p: Vector3, r: float, y: float) -> void:
 		var a1 := TAU * (k + 1) / N
 		MeshKit.tri(st, c, c + Vector3(cos(a0), 0, -sin(a0)) * r, c + Vector3(cos(a1), 0, -sin(a1)) * r, Vector3.UP, Color(0.85, 0.85, 0.85))
 
-## Building boxes, one MultiMesh per tile with the square's facade atlas. Only the near blocks cast shadows
-## (Main keeps the shadow distance short), so far tiles cost one draw each.
-func _blocks(node: Node3D, b: Array) -> void:
-	var n := b.size() / 7
-	if n == 0:
-		return
+## Building boxes with the square's facade atlas in 160 m MultiMesh cells drawn to BLOCK_RANGE, one cell
+## a step. The map twin of each cell shares its MultiMesh and has no range (the map camera is high up).
+func _blocks_plan(j: Dictionary) -> void:
+	var b: Array = j["data"]["bld"]
+	var cells := {}
+	for i in b.size() / 7:
+		var key := Vector2i(floori(b[i * 7] / BLOCK_CELL), floori(b[i * 7 + 1] / BLOCK_CELL))
+		if not cells.has(key):
+			cells[key] = PackedInt32Array()
+		var arr: PackedInt32Array = cells[key]
+		arr.append(i)
+		cells[key] = arr
+	j["bcells"] = cells.values()
+	var node: Node3D = j["node"]
+	var parent := Node3D.new()
+	parent.name = "Blocks"
+	node.add_child(parent)
+	var body := StaticBody3D.new()
+	body.name = "BlockBodies"
+	node.add_child(body)
+
+func _blocks_cell(j: Dictionary) -> bool:
+	var cells: Array = j["bcells"]
+	if cells.is_empty():
+		return true
+	var ids: PackedInt32Array = cells.pop_back()
+	var b: Array = j["data"]["bld"]
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = City.unit_box()
-	mm.instance_count = n
-	for i in n:
-		var k := i * 7
+	mm.instance_count = ids.size()
+	for n in ids.size():
+		var k := ids[n] * 7
 		var h: float = b[k + 4]
 		var basis := Basis(Vector3.UP, b[k + 5]).scaled(Vector3(b[k + 2], h, b[k + 3]))
-		mm.set_instance_transform(i, Transform3D(basis, Vector3(b[k], h * 0.5, b[k + 1])))
-		mm.set_instance_color(i, City.FACADES[int(b[k + 6]) % City.FACADES.size()])
+		mm.set_instance_transform(n, Transform3D(basis, Vector3(b[k], h * 0.5, b[k + 1])))
+		mm.set_instance_color(n, City.FACADES[int(b[k + 6]) % City.FACADES.size()])
+	var parent := (j["node"] as Node3D).get_node("Blocks")
 	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "Blocks"
+	mmi.name = "BlockCell"
 	mmi.multimesh = mm
 	mmi.material_override = City.facade_mat()
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.add_child(mmi)
+	mmi.visibility_range_end = BLOCK_RANGE
+	mmi.visibility_range_end_margin = 20.0
+	parent.add_child(mmi)
 	var tw := MultiMeshInstance3D.new()
 	tw.multimesh = mm
 	tw.layers = MAP_LAYER
 	tw.material_override = flat(MAP_BLOCK)
 	tw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.add_child(tw)
-	var body := StaticBody3D.new()
-	body.name = "BlockBodies"
-	node.add_child(body)
+	parent.add_child(tw)
+	return cells.is_empty()
 
-## Collision boxes, SHAPES_PER_STEP a frame. Returns true when the tile is done.
+## Collision boxes, SHAPES_PER_STEP a step, then the tree trunks and lamp poles. True when done.
 func _shapes(j: Dictionary) -> bool:
 	var b: Array = j["data"]["bld"]
 	var n := b.size() / 7
@@ -406,20 +699,19 @@ func _shapes(j: Dictionary) -> bool:
 	if body == null:
 		return true
 	var i0: int = j["shape_i"]
-	var i1 := mini(i0 + SHAPES_PER_STEP, n)
-	for i in range(i0, i1):
-		var k := i * 7
-		var h: float = b[k + 4]
-		var cs := CollisionShape3D.new()
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(b[k + 2], h, b[k + 3])
-		cs.shape = shape
-		cs.transform = Transform3D(Basis(Vector3.UP, b[k + 5]), Vector3(b[k], h * 0.5, b[k + 1]))
-		body.add_child(cs)
-	j["shape_i"] = i1
-	if i1 < n:
+	if i0 < n:
+		var i1 := mini(i0 + SHAPES_PER_STEP, n)
+		for i in range(i0, i1):
+			var k := i * 7
+			var h: float = b[k + 4]
+			var cs := CollisionShape3D.new()
+			var shape := BoxShape3D.new()
+			shape.size = Vector3(b[k + 2], h, b[k + 3])
+			cs.shape = shape
+			cs.transform = Transform3D(Basis(Vector3.UP, b[k + 5]), Vector3(b[k], h * 0.5, b[k + 1]))
+			body.add_child(cs)
+		j["shape_i"] = i1
 		return false
-	# then the tree trunks and lamp poles, as many per frame
 	var ex: Array = j.get("extra_shapes", [])
 	var e0: int = j.get("extra_i", 0)
 	var e1 := mini(e0 + SHAPES_PER_STEP, ex.size())

@@ -75,7 +75,8 @@ static func build(root: Node3D) -> void:
 		var len := Geo.PARK_RX if deg == 0.0 else Geo.PARK_RZ
 		var y2 := Vector3(0, 0.05, 0)
 		MeshKit.quad(walk, -d * len - sd * 3 + y2, d * len - sd * 3 + y2, d * len + sd * 3 + y2, -d * len + sd * 3 + y2, Vector3.UP, Color(1.0, 0.97, 0.90))
-	_ground_part(root, st, MeshKit.ground_mat("muse_dirt", 5.0, 0.95, false), "Ground")
+	# v9.3 gate 3: paved city ground between the streamed blocks (dirt read as desert between streets)
+	_ground_part(root, st, MeshKit.ground_mat("muse_sidewalk", 4.0, 0.92, false), "Ground")
 	_ground_part(root, road, MeshKit.ground_mat("muse_asphalt", 7.0, 0.9), "Road")
 	_ground_part(root, walk, MeshKit.ground_mat("muse_sidewalk", 2.4, 0.85), "Walk")
 	_ground_part(root, grass, MeshKit.ground_mat("muse_grass", 6.0, 0.95, false), "Grass")

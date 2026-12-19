@@ -42,6 +42,7 @@ var speed := 0.0
 var goal := Vector3.INF            # mission target (yellow), INF = none
 var goal_is_suspect := false
 var waypoint := Vector3.INF        # the player's own point from the full map
+var garage := Vector3.INF          # repair garage (wrench icon)
 
 var route := PackedVector3Array()
 var _route_t := 0.0
@@ -233,6 +234,11 @@ func _draw_mini() -> void:
 		var col := C_WAY if waypoint != Vector3.INF else (C_SUSPECT if goal_is_suspect else C_GOAL)
 		draw_circle(c + v, 9.0, Color(0, 0, 0, 0.85))
 		draw_circle(c + v, 7.0, col)
+	if garage != Vector3.INF:
+		var gv := _mini_pt(garage, ppm, rot)
+		if gv.length() > R - 12.0:
+			gv = gv.normalized() * (R - 12.0)
+		_wrench(c + gv, 1.0)
 	# player arrow, always pointing up
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -12), c + Vector2(8, 9), c + Vector2(0, 4), c + Vector2(-8, 9)]),
 		Color(1, 1, 1))
@@ -242,6 +248,15 @@ func _draw_mini() -> void:
 		var bl := Vector2(r.position.x, r.end.y + 34)
 		draw_string_outline(font, bl, txt, HORIZONTAL_ALIGNMENT_CENTER, MINI, 22, 5, Color(0, 0, 0, 0.8))
 		draw_string(font, bl, txt, HORIZONTAL_ALIGNMENT_CENTER, MINI, 22, Color(1, 1, 1))
+
+## Wrench icon (repair garage): blue disc, white handle and open jaw.
+func _wrench(p: Vector2, k: float) -> void:
+	draw_circle(p, 11.0 * k, Color(0, 0, 0, 0.85))
+	draw_circle(p, 9.0 * k, Color(0.25, 0.55, 0.95))
+	var a := p + Vector2(-4, 4) * k
+	var b := p + Vector2(3, -3) * k
+	draw_line(a, b, Color(1, 1, 1), 2.5 * k)
+	draw_arc(b + Vector2(1, -1) * k, 3.2 * k, PI * 0.9, PI * 2.4, 8, Color(1, 1, 1), 2.0 * k)
 
 func _mini_pt(p: Vector3, ppm: float, rot: float) -> Vector2:
 	return (Vector2(p.x - player_pos.x, p.z - player_pos.z) * ppm).rotated(rot)
@@ -295,6 +310,8 @@ func _draw_full() -> void:
 		draw_circle(_w2s(goal), 11.0, C_SUSPECT if goal_is_suspect else C_GOAL)
 	if waypoint != Vector3.INF:
 		draw_circle(_w2s(waypoint), 11.0, C_WAY)
+	if garage != Vector3.INF:
+		_wrench(_w2s(garage), 1.3)
 	var pc := _w2s(player_pos)
 	var tri := PackedVector2Array([Vector2(0, -14), Vector2(9, 10), Vector2(0, 5), Vector2(-9, 10)])
 	for i in tri.size():

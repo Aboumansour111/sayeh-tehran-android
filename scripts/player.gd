@@ -129,9 +129,10 @@ func _physics_process(delta: float) -> void:
 				if step_sfx == null:
 					step_sfx = AudioStreamPlayer.new()
 					add_child(step_sfx)
-				step_sfx.stream = Sfx.v2("footstep-%s-%d" % [kind, randi() % 4 + 1])
-				step_sfx.pitch_scale = randf_range(0.93, 1.07)
-				step_sfx.volume_db = (-20.0 if v < 3.0 else -16.0) + randf_range(-1.5, 1.5)
+				# v9: pack v3, six step variants, never the same twice in a row, pitch ±5%; softer on grass
+				step_sfx.stream = Sfx.variant("step", 6)
+				step_sfx.pitch_scale = randf_range(0.95, 1.05)
+				step_sfx.volume_db = (-18.0 if v < 3.0 else -14.0) + (-4.0 if kind == "grass" else 0.0) + randf_range(-1.5, 1.5)
 				step_sfx.play()
 		rig.global_position = global_position + Vector3(0, 1.65, 0) + Basis(Vector3.UP, yaw) * Vector3(0.45, 0, 0)
 		arm.spring_length = lerpf(arm.spring_length, 4.2, clampf(delta * 3.0, 0.0, 1.0))
@@ -163,6 +164,7 @@ func toggle_cam() -> void:
 	cam_inside = not cam_inside
 	look_off = 0.0
 	cam.near = 0.05 if cam_inside else 0.25
+	Sfx.set_inside(cam_inside)
 	if cam_inside:
 		pitch = -0.04
 
@@ -171,8 +173,11 @@ func aim() -> void:
 
 func enter(c: Car) -> void:
 	car = c
-	Sfx.play(self, "car-door-open", -4.0)
-	get_tree().create_timer(0.45).timeout.connect(func(): Sfx.play(self, "car-door-close", -4.0))
+	Sfx.play3d(c, Sfx.v3("door_open"), -4.0, 0.04, 8.0)
+	get_tree().create_timer(0.45).timeout.connect(func():
+		Sfx.play3d(c, Sfx.v3("door_close"), -4.0, 0.04, 8.0)
+		if car == c:
+			c.start_engine())
 	c.mode = Car.Mode.PLAYER
 	if not c.crashed.is_connected(_on_crash):
 		c.crashed.connect(_on_crash)
@@ -186,7 +191,8 @@ func leave() -> void:
 		return
 	var c := car
 	car = null
-	Sfx.play(self, "car-door-open", -4.0)
+	Sfx.play3d(c, Sfx.v3("door_open"), -4.0, 0.04, 8.0)
+	Sfx.set_inside(false)
 	if cam_inside:
 		toggle_cam()
 	c.mode = Car.Mode.PARKED

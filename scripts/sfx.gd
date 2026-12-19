@@ -31,6 +31,58 @@ static func v2(name: String, loop := false) -> AudioStream:
 		_cache[key] = s
 	return _cache[key]
 
+## Owner's sound pack v3 (v9; assets/sfx/v3/<name>.ogg); `loop` loops it.
+static func v3(name: String, loop := false) -> AudioStream:
+	var key := "v3:" + name + ("_loop" if loop else "")
+	if not _cache.has(key):
+		var s: AudioStreamOggVorbis = load("res://assets/sfx/v3/%s.ogg" % name)
+		if loop:
+			s = s.duplicate()
+			s.loop = true
+		_cache[key] = s
+	return _cache[key]
+
+## v9 anti-repeat: a random variant of `base`_1.._n, never the same one twice in a row.
+static var _last := {}
+static func variant(base: String, n: int) -> AudioStream:
+	var k := randi() % n + 1
+	if n > 1 and _last.get(base, 0) == k:
+		k = k % n + 1
+	_last[base] = k
+	return v3("%s_%d" % [base, k])
+
+## One-shot positional sound from pack v3 on `parent` (pitch jitter ±`jitter`), freed when done.
+static func play3d(parent: Node3D, stream: AudioStream, db := 0.0, jitter := 0.04, unit := 10.0, bus := "Master") -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = stream
+	p.volume_db = db
+	p.unit_size = unit
+	p.pitch_scale = 1.0 + randf_range(-jitter, jitter)
+	p.bus = bus
+	parent.add_child(p)
+	p.finished.connect(p.queue_free)
+	p.play()
+	return p
+
+## Bus "Engine" (v9): the player's engine goes through a low-pass filter that is switched on with the
+## in-car camera, so the engine is muffled inside and open outside.
+static func engine_bus() -> String:
+	if AudioServer.get_bus_index("Engine") == -1:
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, "Engine")
+		AudioServer.set_bus_send(i, "Master")
+		var lp := AudioEffectLowPassFilter.new()
+		lp.cutoff_hz = 900.0
+		AudioServer.add_bus_effect(i, lp)
+		AudioServer.set_bus_effect_enabled(i, 0, false)
+	return "Engine"
+
+static func set_inside(v: bool) -> void:
+	var i := AudioServer.get_bus_index(engine_bus())
+	AudioServer.set_bus_effect_enabled(i, 0, v)
+	AudioServer.set_bus_volume_db(i, -3.0 if v else 0.0)
+
 ## One-shot 2D sound on `parent`, freed when done.
 static func play(parent: Node, name: String, db := -6.0) -> void:
 	var p := AudioStreamPlayer.new()
@@ -55,7 +107,7 @@ static func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	return w
 
 static func city() -> AudioStream:
-	return file("ambient-city-loop", true)
+	return v3("ambient_street", true)   # v9: pack v3 street ambience
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var n := RATE * 4

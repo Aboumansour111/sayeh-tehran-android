@@ -64,6 +64,7 @@ func _ready() -> void:
 	_spawn_cars()
 	_spawn_people()
 	_make_marker()
+	_make_garage()
 	title_cam = Camera3D.new()
 	title_cam.fov = 62.0
 	title_cam.near = 1.0
@@ -294,6 +295,59 @@ func _make_marker() -> void:
 	marker.global_position = Geo.ring_point(MARKER_ANGLE, Geo.ROAD_W + Geo.WALK_W * 0.5)
 	marker.visible = false
 
+## v9 gate 1: a repair garage on the west avenue (wrench on the minimap). Stop a damaged car in the
+## blue circle: the ratchet sounds and the car is like new.
+const GARAGE_POS := Vector3(-(Geo.PARK_RX + Geo.ROAD_W - 2.0) - 120.0, 0.0, Geo.AVENUE_W * 0.5 - 5.0)
+var _repair_t := 0.0
+func _make_garage() -> void:
+	var g := Node3D.new()
+	g.name = "Garage"
+	var cm := CylinderMesh.new()
+	cm.top_radius = 3.5
+	cm.bottom_radius = 3.5
+	cm.height = 5.0
+	cm.radial_segments = 20
+	cm.rings = 1
+	cm.cap_top = false
+	cm.cap_bottom = false
+	var mi := MeshInstance3D.new()
+	mi.mesh = cm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.3, 0.7, 1.0, 0.25)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	mi.position.y = 2.5
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.add_child(mi)
+	var l := Label3D.new()
+	l.text = "تعمیرگاه"
+	l.font = load("res://fonts/Vazirmatn-Bold.ttf")
+	l.font_size = 96
+	l.pixel_size = 0.01
+	l.outline_size = 18
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.position.y = 5.6
+	g.add_child(l)
+	add_child(g)
+	g.global_position = GARAGE_POS
+	ui.map.garage = GARAGE_POS
+
+func _garage(delta: float) -> void:
+	var c := player.car
+	if c == null or c.damage_level == 0 or c.global_position.distance_to(GARAGE_POS) > 4.0 or absf(c.speed) > 3.0:
+		_repair_t = 0.0
+		return
+	if _repair_t == 0.0:
+		Sfx.play3d(c, Sfx.v3("repair_ratchet"), -2.0, 0.03, 8.0)
+		say("در حال تعمیر...", 1.5)
+	_repair_t += delta
+	if _repair_t >= 1.5:
+		c.repair()
+		_repair_t = 0.0
+		say("ماشین تعمیر شد.", 2.0)
+
 # ---------------------------------------------------------------- game loop
 
 var _prompt_t := 0.0
@@ -343,6 +397,7 @@ func _process(delta: float) -> void:
 	if _prompt_t <= 0.0:
 		_prompt_t = 0.1
 		_update_prompts()
+		_garage(0.1)
 	match phase:
 		Phase.GOTO:
 			if player.global_position.distance_to(marker.global_position) < 7.0:
@@ -575,8 +630,9 @@ func _on_damaged(level: int, c: Car) -> void:
 		return
 	match level:
 		1: say("ماشین خط و خش برداشت.", 2.0)
-		2: say("موتور آسیب دید؛ ماشین کند شده.", 2.5)
-		3: say("موتور خاموش شد. پیاده شو و ماشین دیگری بگیر.", 3.5)
+		2: say("بدنه فرو رفت و یک چراغ شکست.", 2.5)
+		3: say("موتور دود می‌کند؛ ماشین کند شده و فرمان می‌کشد. تعمیرگاه (آچار) روی نقشه است.", 3.5)
+		4: say("موتور خاموش شد. تعمیرگاه یا یک ماشین دیگر.", 3.5)
 
 ## Ground under a car (v8 soft obstacles): 0 road (or open city), 1 raised walk/kerb, 2 lawn,
 ## 3 flower bed (park edge band and avenue medians).
@@ -886,8 +942,8 @@ func _shots(dir: String) -> void:
 	await _wait(10)
 	await _save(dir, "06c_kerb")
 	# v8 damage: the same 405 after two hard hits (scratched paint, heavy smoke)
-	cars[3].take_hit(13.0)
-	cars[3].take_hit(13.0)
+	cars[3].take_hit(13.0, cars[3].global_transform * Vector3(-0.7, 0.7, -cars[3].half_l))
+	cars[3].take_hit(13.0, cars[3].global_transform * Vector3(0.8, 0.7, -cars[3].half_l + 0.4))
 	title_cam.global_position = kc - kt * 6.0 + kn * 3.0 + Vector3(0, 2.2, 0)
 	title_cam.look_at(kc + Vector3(0, 0.8, 0), Vector3.UP)
 	await _wait(60)
@@ -1077,14 +1133,25 @@ func _drive_test() -> String:
 		return "flowerbed test never reached the bed"
 	if min_sp < 3.0 or fmoved < 8.0:
 		return "flowerbed stopped the car"
-	# v8 acceptance 2: three hard hits in a row kill the engine (lamp pole, 13 m/s, head-on).
+	# v9: light hits never kill the engine: twelve 6 m/s bumps leave the car at stage 2 or less.
 	c.repair()
+	for k in 12:
+		c.take_hit(6.0, c.global_transform * Vector3(0.6, 0.7, -c.half_l))
+	print("DAMAGE: twelve light hits -> stage %d, health %.0f, %d vertices dented" % [c.damage_level, c.health, c.dents])
+	if c.damage_level > 2 or c.dents == 0:
+		return "light hits killed the engine or made no dent"
+	c.repair()
+	if c.damage_level != 0 or (c.visual.get_node("Body") as MeshInstance3D).has_meta("orig_mesh"):
+		return "repair did not restore the car"
+	# Hard hits in a row (lamp pole, 13 m/s, head-on) take the car through the stages to a dead engine.
 	var pole := find_child("LampPoles", true, false) as StaticBody3D
 	var pp := (pole.get_child(pole.get_child_count() / 3) as CollisionShape3D).global_position
 	pp.y = 0.0
 	var pang := atan2(-pp.z / Geo.PARK_RZ, pp.x / Geo.PARK_RX)
 	var levels := []
-	for k in 3:
+	for k in 5:
+		if c.damage_level >= 4:
+			break
 		var from := pp + Geo.ring_tangent(pang, 0.0) * 6.0
 		c.global_transform = Transform3D(Basis.looking_at(pp - from, Vector3.UP), from)
 		c.speed = 13.0
@@ -1096,8 +1163,9 @@ func _drive_test() -> String:
 	for i in 60:
 		c.drive(1.0, 0.0, dt)
 	print("DAMAGE: levels after hits %s, health %.0f, speed after 1 s full throttle %.2f m/s" % [str(levels), c.health, c.speed])
-	if levels[1] >= 3 or levels[2] < 3 or absf(c.speed) > 0.01:
-		return "three hard hits did not kill the engine as expected"
+	# v9: by energy, ~12 m/s pole hits: the engine survives two, dies within five, stage 3 comes first
+	if levels.size() < 3 or levels[-1] < 4 or not levels.has(3) or absf(c.speed) > 0.01:
+		return "hard hits did not go through stage 3 and then kill the engine"
 	c.repair()
 	c.speed = 0.0
 	return ""

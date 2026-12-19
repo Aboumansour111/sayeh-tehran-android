@@ -40,6 +40,7 @@ var specs := {}            # id -> [offset, size, left, height] as first laid ou
 var btn_bg: Control
 var btn_styles := {}       # id -> StyleBoxFlat drawn by btn_bg
 var _bg_sig := -1
+var _bg_mesh: ArrayMesh
 
 # ---- v9 controls settings (saved in user://settings.cfg)
 var steer_slider := true   # analog steering slider (true) or the old arrow buttons
@@ -363,9 +364,10 @@ func _draw_btn_bg() -> void:
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
 	arr[Mesh.ARRAY_COLOR] = cols
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
-	btn_bg.draw_mesh(mesh, null)
+	# kept in a member: a mesh freed at the end of this function leaves nothing to draw (run 119)
+	_bg_mesh = ArrayMesh.new()
+	_bg_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+	btn_bg.draw_mesh(_bg_mesh, null)
 
 ## Rounded rectangle as 2D triangles: a fan for the fill and a ring of quads for the border.
 static func _round_rect(verts: PackedVector2Array, cols: PackedColorArray, r: Rect2, rad: float, bw: float, fill: Color, edge: Color) -> void:

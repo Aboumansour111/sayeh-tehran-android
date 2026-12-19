@@ -1415,10 +1415,9 @@ func _shots_map(dir: String) -> void:
 	player.global_position = bike.global_position
 	streamer.stream_now(bike.global_position)
 	player.enter(bike, true)
-	player.bot = true   # the benchmark driver holds the ring road (a long left-hand curve)
-	for i in 360:
+	for i in 240:   # away from the kerb in a right-hand curve, as in the smoke test
+		bike.drive(0.8 if bike.speed < 9.0 else 0.0, 0.6, 1.0 / 60.0)
 		await get_tree().physics_frame
-	player.bot = false
 	print("BIKE speed %.1f lean %.1f deg" % [bike.speed, rad_to_deg(bike.lean)])
 	await _wait(2)
 	await _save(dir, "38_motorbike_ride")

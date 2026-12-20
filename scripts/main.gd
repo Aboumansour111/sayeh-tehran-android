@@ -50,15 +50,25 @@ func _ready() -> void:
 	# behind it so the first car or walker that comes into view does not stall a frame.
 	set_process(false)
 	var prev_boot := BootTrace.previous()   # phase 5: what stopped the last run, for a screenshot
+	# Safe mode is kept across starts until one reaches the title: each start that dies adds the step it
+	# died in, so two different steps cannot take turns killing the game (run 138 did that).
+	var safe := BootTrace.safe_flags()
 	if BootTrace.prev_last.contains(" model "):
-		ModelsV2.disabled = true
-		prev_boot += "\nحالت امن: مدل‌های بزرگ این بار بار نمی‌شوند."
+		safe["models"] = true
 	if BootTrace.prev_last.contains("warm"):
-		_skip_warm = true
-		prev_boot += "\nحالت امن: آماده‌سازی شیدرها این بار رد می‌شود."
+		safe["warm"] = true
 	if BootTrace.prev_last.contains("van"):
+		safe["vans"] = true
+	BootTrace.save_safe(safe)
+	if safe.get("models", false):
+		ModelsV2.disabled = true
+		prev_boot += "\nحالت امن: مدل‌های بزرگ بار نمی‌شوند."
+	if safe.get("warm", false):
+		_skip_warm = true
+		prev_boot += "\nحالت امن: آماده‌سازی شیدرها رد می‌شود."
+	if safe.get("vans", false):
 		CarModels.no_vans = true
-		prev_boot += "\nحالت امن: وانت این بار ساخته نمی‌شود."
+		prev_boot += "\nحالت امن: وانت ساخته نمی‌شود."
 	BootTrace.start()
 	var loading := _loading_screen()
 	if prev_boot != "":

@@ -48,6 +48,20 @@ static func _log_tail(n: int) -> String:
 			keep.append(l.substr(0, 110))
 	return "\n".join(keep.slice(maxi(keep.size() - n, 0)))
 
+const SAFE := "user://safe_mode.json"
+
+## Safe-mode flags kept from earlier starts that died (cleared when a start reaches "ready").
+static func safe_flags() -> Dictionary:
+	if not FileAccess.file_exists(SAFE):
+		return {}
+	var d = JSON.parse_string(FileAccess.get_file_as_string(SAFE))
+	return d if d is Dictionary else {}
+
+static func save_safe(d: Dictionary) -> void:
+	var f := FileAccess.open(SAFE, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(d))
+
 static func start() -> void:
 	_t0 = Time.get_ticks_msec()
 	_f = FileAccess.open(PATH, FileAccess.WRITE)
@@ -56,8 +70,13 @@ static func start() -> void:
 static func mark(step: String) -> void:
 	if _f == null:
 		return
-	_f.store_line("%d ms %s" % [Time.get_ticks_msec() - _t0, step])
+	# memory with each step: a phone that kills the game for memory leaves the climb in the trace
+	var mem := OS.get_static_memory_usage() / 1048576
+	var vid := int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576)
+	_f.store_line("%d ms %s (%d MB, gpu %d MB)" % [Time.get_ticks_msec() - _t0, step, mem, vid])
 	_f.flush()
 	print("BOOT ", step)
 	if step == "ready":
+		if FileAccess.file_exists(SAFE):
+			DirAccess.remove_absolute(SAFE)
 		_f = null   # closed: later steps (streaming while playing) are not traced

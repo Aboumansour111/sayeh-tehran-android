@@ -32,6 +32,8 @@ const VAN_LOD0_END := 120.0
 const VAN_LOD1_END := 250.0
 ## The vans' lamp material, shared: DayNight turns its glow up at night (one material for every van).
 static var van_lamp: StandardMaterial3D
+## Safe mode: the previous start died on a van step, so this one builds no vans.
+static var no_vans := false
 const BIKE_LOD0_END := 35.0
 const BIKE_LOD1_END := 250.0
 
@@ -66,7 +68,6 @@ static func _build_van(model: String) -> Node3D:
 				van_lamp = (lamps.get_surface_override_material(0) as StandardMaterial3D).duplicate()
 				van_lamp.emission_enabled = true
 				van_lamp.emission = Color(1.0, 0.92, 0.75)
-				van_lamp.emission_texture = van_lamp.albedo_texture
 				van_lamp.emission_energy_multiplier = 0.0
 			lamps.set_surface_override_material(0, van_lamp)
 		ModelsV2._ranges(inst, 0.0 if lod == 0 else VAN_LOD0_END, VAN_LOD0_END if lod == 0 else VAN_LOD1_END, lod == 0)

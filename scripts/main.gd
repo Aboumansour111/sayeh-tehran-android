@@ -53,6 +53,12 @@ func _ready() -> void:
 	if BootTrace.prev_last.contains(" model "):
 		ModelsV2.disabled = true
 		prev_boot += "\nحالت امن: مدل‌های بزرگ این بار بار نمی‌شوند."
+	if BootTrace.prev_last.contains("warm"):
+		_skip_warm = true
+		prev_boot += "\nحالت امن: آماده‌سازی شیدرها این بار رد می‌شود."
+	if BootTrace.prev_last.contains("van"):
+		CarModels.no_vans = true
+		prev_boot += "\nحالت امن: وانت این بار ساخته نمی‌شود."
 	BootTrace.start()
 	var loading := _loading_screen()
 	if prev_boot != "":
@@ -231,6 +237,7 @@ func _dynamic_scale(delta: float) -> void:
 
 ## Compile every car, walker and finish shader once while the loading screen covers the view:
 ## one of each car model and person, 6 m in front of the camera, colour and shadow pass, 3 frames.
+var _skip_warm := false
 func _warm_up() -> void:
 	# v9.3: each model's body read once for dents (a first hit used to stall ~6-17 ms reading it)
 	for c: Car in cars + traffic:
@@ -240,22 +247,33 @@ func _warm_up() -> void:
 	BootTrace.mark("warm up: car bodies read")
 	var cam := get_viewport().get_camera_3d()
 	# Headless (CI smoke test) has no renderer: nothing to compile, and frame_post_draw never fires.
-	if cam == null or DisplayServer.get_name() == "headless":
+	if cam == null or DisplayServer.get_name() == "headless" or _skip_warm:
 		return
+	# Phone crash (run 136 trace stopped right after "car bodies read"): each item is traced and drawn
+	# for a frame on its own, so the next trace names the model or material that kills the driver.
 	var hold := Node3D.new()
 	add_child(hold)
 	var x := -6.0
-	for m in CarModels.model_names():
+	hold.global_transform = cam.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -1.0, -12.0))
+	var warm_cars: Array = CarModels.model_names()
+	if not CarModels.no_vans:
+		warm_cars.append("van_pickup")
+	for m in warm_cars:
+		BootTrace.mark("warm car " + m)
 		var c := CarModels.build(m, CarModels.PAINTS[1], m == "samand")
 		hold.add_child(c)
 		c.position = Vector3(x, 0, 0)
 		x += 2.5
+		await get_tree().process_frame
 	for pm in Person.MODELS + ["arash"]:
+		BootTrace.mark("warm person " + str(pm))
 		var p := Person.new()
 		hold.add_child(p)
 		p.build({"model": pm})
 		p.position = Vector3(x, 0, 0)
 		x += 1.0
+		await get_tree().process_frame
+	BootTrace.mark("warm damage shaders")
 	# v9.3 damage materials (paint shader, cracked glass, broken lamp) compiled behind the loading screen
 	var paint_sm := ShaderMaterial.new()
 	paint_sm.shader = load("res://shaders/car_paint.gdshader")
@@ -387,6 +405,8 @@ var _srng := RandomNumberGenerator.new()
 ## Phase 5: a pickup van parked by Arash's office and one at the post depot (the player can take them).
 var vans: Array = []
 func _park_vans() -> void:
+	if CarModels.no_vans:
+		return
 	for spot in [["Story_office", Vector3(7.5, 0, -3.5)], ["Story_depot", Vector3(-12.5, 0, -6.0)]]:
 		var prop := missions.find_child(spot[0], true, false) as Node3D
 		if prop == null:
@@ -408,7 +428,7 @@ func _spawn_street_traffic() -> void:
 		var c := Car.new()
 		add_child(c)
 		var mdl: String = models[_srng.randi() % models.size()]
-		if k % 6 == 2:
+		if k % 6 == 2 and not CarModels.no_vans:
 			mdl = "van_pickup"   # phase 5: one street car in six is the owner's pickup van
 		var taxi := _srng.randf() < 0.3 and mdl != "tara" and mdl != "van_pickup"
 		c.setup(mdl, CarModels.TAXI_YELLOW if taxi else CarModels.PAINTS[_srng.randi() % CarModels.PAINTS.size()], taxi)

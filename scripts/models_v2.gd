@@ -55,21 +55,16 @@ func load_now() -> void:
 	while step() != 2:
 		pass
 
-## The tex/ files of a model (named after its first word: azadi_, office_, ...). In an export the
-## folder lists the .import files, so the suffix is taken off.
-static var _tex_files := PackedStringArray()
-static var _tex_listed := false
+## The tex/ files of a model (named after its first word: azadi_, office_, ...), listed here: opening the res:// folder with DirAccess stopped the game on the owner's
+## phone (run 132 and 134 died inside the first model's first step, which only listed this folder).
+## tools/dev/models_v2_tex.py writes new files here; add them to this list.
+const TEX_FILES := ["azadi_masts_base.png", "azadi_pitch_base.png", "azadi_seating_base.png", "azadi_stadium_base.png", "azadi_track_base.png", "bicycle_frame_base.png", "bicycle_handlebar_base.png", "bicycle_pedals_base.png", "bicycle_wheel_front_base.png", "bicycle_wheel_rear_base.png", "cargo_board_main_base.png", "cargo_board_sign_panel_base.png", "mehrabad_glass_base.png", "mehrabad_terminal_base.png", "motorbike_125_handlebar_base.png", "motorbike_125_wheel_front_base.png", "motorbike_125_wheel_rear_base.png", "motorbike_body_base.png", "office_shop_glass_base.png", "office_shop_main_base.png", "office_shop_sign_panel_base.png", "post_depot_main_base.png", "post_depot_sign_panel_base.png", "race_arch_main_base.png", "race_arch_sign_panel_base.png", "ut_gate_base.png", "ut_gate_booths_base.png", "van_body_base.png", "van_glass_base.png", "van_lights_base.png", "van_wheel_base.png"]
 static func _tex_paths(id: String) -> Array:
 	var out := []
 	var pre := id.split("_")[0] + "_"
-	if not _tex_listed:
-		_tex_listed = true
-		var d := DirAccess.open(DIR + "tex")
-		if d != null:
-			_tex_files = d.get_files()
-	for f in _tex_files:
-		var n := f.trim_suffix(".import").trim_suffix(".remap")
-		if n.ends_with(".png") and n.begins_with(pre) and not out.has(DIR + "tex/" + n):
+	for f in TEX_FILES:
+		var n: String = f
+		if n.begins_with(pre):
 			out.append(DIR + "tex/" + n)
 	return out
 
@@ -95,6 +90,7 @@ func _step() -> int:
 			# phase 5: the model's shared textures are loaded before the material slices (a 512 px picture
 			# loaded inside a material slice made one step 17 ms)
 			_paths.append_array(_tex_paths(model))
+			BootTrace.mark("model %s: %d files" % [model, _paths.size()])
 			_req = 0
 			_state = 10
 			return 1

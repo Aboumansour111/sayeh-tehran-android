@@ -22,7 +22,15 @@ static func previous() -> String:
 		return ""
 	var lines := txt.split("\n")
 	prev_last = lines[lines.size() - 1]
-	var out := "اجرای قبلی اینجا متوقف شد:\n" + "\n".join(lines.slice(maxi(lines.size() - 4, 0)))
+	# phase 5f: the first lines (phone, GPU, copy-shader check, safe switches of that start) and the last ones
+	var head: Array = []
+	for i in mini(4, lines.size()):
+		if i < lines.size() - 6:
+			head.append(lines[i].substr(0, 150))
+	var out := "اجرای قبلی اینجا متوقف شد:\n"
+	if not head.is_empty():
+		out += "\n".join(head) + "\n...\n"
+	out += "\n".join(lines.slice(maxi(lines.size() - 6, 0)))
 	var logs := _log_tail(12)
 	if logs != "":
 		out += "\n--- log ---\n" + logs
@@ -79,8 +87,9 @@ static func start() -> void:
 	if FileAccess.file_exists(LOG):
 		var early := FileAccess.get_file_as_string(LOG)
 		mark("copy shader link error before boot: %s" % ("yes" if "CopyShaderGLES3" in early else "no"))
+	mark("safe %s: models=%s warm=%s vans=%s" % [SAFE_BUILD, ModelsV2.disabled, safe_warm, CarModels.no_vans])
 	if OS.has_feature("mobile"):
-		mark("render safe: off=%s testing=%s culprits=%s" % [",".join(render_off), render_testing if render_testing != "" else "-", ",".join(render_culprits)])
+		mark("render safe %s: off=%s testing=%s culprits=%s" % [RENDER_BUILD, ",".join(render_off) if not render_off.is_empty() else "-", render_testing if render_testing != "" else "-", ",".join(render_culprits) if not render_culprits.is_empty() else "-"])
 
 static func mark(step: String) -> void:
 	if _f == null:
@@ -96,7 +105,7 @@ static func mark(step: String) -> void:
 		var keep := {}
 		var d := safe_flags()
 		for k in d:
-			if str(k).begins_with("render_"):
+			if str(k).begins_with("render_") or str(k) == "safe_build":
 				keep[k] = d[k]
 		if keep.is_empty():
 			if FileAccess.file_exists(SAFE):
@@ -105,17 +114,16 @@ static func mark(step: String) -> void:
 			save_safe(keep)
 		_f = null   # closed: later steps (streaming while playing) are not traced
 
-## Phase 5e (phone crash at loading, phones only): render features that may kill the owner's GPU driver.
-## A new build (RENDER_BUILD) starts with all of them off. Each start after one that reached "ready" turns
-## one back on ("testing"); if that start dies, the feature is the culprit and stays off, else it stays on.
-## So a few starts prove which feature kills the phone. Bump RENDER_BUILD to run the test again.
-##   adjust: Environment adjustments (contrast / saturation / night brightness; post shader USE_BCS)
-##   scale:  3D view drawn smaller and upscaled (scaling_3d_scale < 1: intermediate buffer + post copy)
-##   sky:    ambient and reflections from the panorama sky (radiance cubemap update and filtering)
-##   fog:    distance fog
-##   tex:    the 13 landmark / van pictures imported lossless without mipmaps (models_v2/tex)
+## Phase 5e/5f (phone crash at loading, phones only): render features that may kill the owner's GPU driver.
+## Phase 5f: a new build (RENDER_BUILD) starts with every feature ON, as e54e022 drew (the last build that
+## opened on the owner's phone). Only when a start dies are all of them turned off ("started"); from then on
+## each start after one that reached "ready" turns one back on ("testing"); if that start dies, the feature
+## is the culprit and stays off, else it stays on. Bump RENDER_BUILD to run the test again.
 const RENDER_KEYS := ["adjust", "scale", "sky", "fog", "tex"]
-const RENDER_BUILD := "r1"
+const RENDER_BUILD := "r2"
+## Phase 5f: a new build clears every safe-mode flag of the builds before it (their traces were not this code).
+const SAFE_BUILD := "s2"
+static var safe_warm := false
 static var render_off: Array = []
 static var render_testing := ""
 static var render_culprits: Array = []
@@ -130,25 +138,32 @@ static func render_safe(safe: Dictionary, prev_died: bool) -> String:
 	var fresh := str(safe.get("render_build", "")) != RENDER_BUILD
 	if fresh:
 		safe["render_build"] = RENDER_BUILD
-		safe["render_off"] = RENDER_KEYS.duplicate()
+		safe["render_off"] = []
 		safe["render_testing"] = ""
 		safe["render_culprits"] = []
+		safe["render_started"] = false
 	var off: Array = safe.get("render_off", [])
 	var testing := str(safe.get("render_testing", ""))
 	var culprits: Array = safe.get("render_culprits", [])
-	if testing != "":
-		if prev_died:
+	var started := bool(safe.get("render_started", false))
+	if not fresh and prev_died:
+		if testing != "":
 			if not culprits.has(testing):
 				culprits.append(testing)
 			if not off.has(testing):
 				off.append(testing)
+			testing = ""
+		elif not started:
+			started = true
+			off = RENDER_KEYS.duplicate()
+	elif not fresh and started:
 		testing = ""
-	if not fresh and not prev_died:
 		for k in RENDER_KEYS:
 			if off.has(k) and not culprits.has(k):
 				off.erase(k)
 				testing = k
 				break
+	safe["render_started"] = started
 	safe["render_off"] = off
 	safe["render_testing"] = testing
 	safe["render_culprits"] = culprits

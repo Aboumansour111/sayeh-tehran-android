@@ -87,7 +87,7 @@ func step() -> int:
 		return 2
 	var st := _state
 	var t0 := Time.get_ticks_usec()
-	if st in [0, 2, 4, 8] or (st == 10 and _req < _paths.size()):
+	if st in [0, 2, 4, 8]:
 		BootTrace.mark("model %s state %d" % [model, st])
 	var r := _step()
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
@@ -98,18 +98,17 @@ func step() -> int:
 func _step() -> int:
 	match _state:
 		0:
+			# Phase 5f: back to e54e022 (the last build that opened on the owner's phone): the two GLBs
+			# on the loader thread, the shared pictures loaded later by _shared() inside the material
+			# slices. 2f68f25 (the first build that closed) added the tex/ pictures to this request list.
 			_paths = [DIR + model + "_LOD0.glb", DIR + model + "_LOD1.glb"]
-			# phase 5: the model's shared textures are loaded before the material slices (a 512 px picture
-			# loaded inside a material slice made one step 17 ms)
-			_paths.append_array(_tex_paths(model))
-			BootTrace.mark("model %s: %d files" % [model, _paths.size()])
-			_req = 0
-			_state = 10
+			for p in _paths:
+				ResourceLoader.load_threaded_request(p)
+			BootTrace.mark("model %s: %d files requested" % [model, _paths.size()])
+			_state = 1
 			return 1
 		10:
-			# One file a step, on the main thread. Run 130 (GLBs and pictures on the loader thread) stopped
-			# at the first model on the owner's phone (Compatibility renderer); a GLB load is a longer step
-			# but safe. State 1 is kept for a later return to threaded loads.
+			# Not used since phase 5f (kept for a later test): one file a step, on the main thread.
 			var p: String = _paths[_req]
 			_scenes[p] = load(p)
 			_req += 1
@@ -130,6 +129,7 @@ func _step() -> int:
 			for p in _paths:
 				if not _scenes.has(p):
 					_scenes[p] = ResourceLoader.load_threaded_get(p)
+			BootTrace.mark("model %s: loaded" % model)
 			_state = 2
 			return 1
 		2:
@@ -231,6 +231,7 @@ static func _shared(m: Material, id: String) -> Material:
 		var base := m.resource_name.trim_suffix("_baked")
 		for p in [DIR + "tex/" + id + "_" + base + "_base.png", DIR + "tex/" + base + "_base.png"]:
 			if ResourceLoader.exists(p) and _tex_ok(p.get_file()):
+				BootTrace.mark("tex " + p.get_file())
 				sm.albedo_texture = load(p)
 				break
 		sm.normal_enabled = false

@@ -26,7 +26,7 @@ func _init(env: Environment, sky: PanoramaSkyMaterial, sun: DirectionalLight3D, 
 	_sun = sun
 	_fill = fill
 	_day = {"sky": sky.energy_multiplier, "amb": env.ambient_light_energy, "sun": sun.light_energy,
-		"sun_col": sun.light_color, "fill": fill.light_energy, "fog": env.fog_light_color, "bright": env.adjustment_brightness}
+		"sun_col": sun.light_color, "fill": fill.light_energy, "fog": env.fog_light_color}
 	var h = Progress.flags.get("hour", START_HOUR)
 	hour = fposmod(float(h), 24.0)
 
@@ -66,9 +66,7 @@ func _apply() -> void:
 	_sun.light_color = (_day["sun_col"] as Color).lerp(Color(0.55, 0.66, 1.0), n)
 	_sun.shadow_enabled = n < 0.6
 	_fill.light_energy = lerpf(_day["fill"], 0.10, n)
-	# the city's baked and unshaded surfaces do not follow the lights: the night is also a darker grade
-	if _env.adjustment_enabled:   # off on a phone in render safe mode (phase 5e)
-		_env.adjustment_brightness = lerpf(_day["bright"], 0.42, n)
+	# Phase 5f: the night colour-grade brightness of 2f68f25 is taken out again (back to e54e022)
 	CarModels.set_van_lamps(n)   # the vans' head and tail lamps
 
 ## "۱۷:۳۰" style clock text for the map or the pause screen.

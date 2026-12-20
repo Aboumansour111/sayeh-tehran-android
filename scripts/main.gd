@@ -53,13 +53,18 @@ func _ready() -> void:
 	# Safe mode is kept across starts until one reaches the title: each start that dies adds the step it
 	# died in, so two different steps cannot take turns killing the game (run 138 did that).
 	var safe := BootTrace.safe_flags()
-	if BootTrace.prev_last.contains(" model "):
-		safe["models"] = true
-	if BootTrace.prev_last.contains("warm"):
-		safe["warm"] = true
-	if BootTrace.prev_last.contains("van"):
-		safe["vans"] = true
-	var render_line := BootTrace.render_safe(safe, BootTrace.prev_last != "")   # phase 5e, phones only
+	# phase 5f: the first start of a new build clears the flags that older builds' deaths left
+	var new_build := str(safe.get("safe_build", "")) != BootTrace.SAFE_BUILD
+	if new_build:
+		safe = {"safe_build": BootTrace.SAFE_BUILD}
+	else:
+		if BootTrace.prev_last.contains(" model ") or BootTrace.prev_last.contains("tex "):
+			safe["models"] = true
+		if BootTrace.prev_last.contains("warm") or BootTrace.prev_last.contains("frame "):
+			safe["warm"] = true
+		if BootTrace.prev_last.contains("van"):
+			safe["vans"] = true
+	var render_line := BootTrace.render_safe(safe, BootTrace.prev_last != "" and not new_build)   # phones only
 	BootTrace.save_safe(safe)
 	if render_line != "":
 		prev_boot += ("\n" if prev_boot != "" else "") + render_line
@@ -68,6 +73,7 @@ func _ready() -> void:
 		prev_boot += "\nحالت امن: مدل‌های بزرگ بار نمی‌شوند."
 	if safe.get("warm", false):
 		_skip_warm = true
+		BootTrace.safe_warm = true
 		prev_boot += "\nحالت امن: آماده‌سازی شیدرها رد می‌شود."
 	if safe.get("vans", false):
 		CarModels.no_vans = true
@@ -78,9 +84,9 @@ func _ready() -> void:
 		var pl := Label.new()
 		pl.text = prev_boot
 		pl.add_theme_font_override("font", load("res://fonts/Vazirmatn-Bold.ttf"))
-		pl.add_theme_font_size_override("font_size", 16)
+		pl.add_theme_font_size_override("font_size", 14)
 		pl.position = Vector2(16, 16)
-		pl.size = Vector2(1240, 300)
+		pl.size = Vector2(1240, 600)
 		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		loading.add_child(pl)
 	await get_tree().process_frame
@@ -171,7 +177,16 @@ func _ready() -> void:
 	ui.show_title(true)
 	music.play("calm")
 	BootTrace.mark("warm up")
+	# phase 5f: the first frames with the 3D view on are traced when the GPU has drawn them, so the next
+	# trace tells a crash while drawing ("warm car X" with no "frame" after it) from one between frames
+	var drawn := [0]
+	var on_drawn := func():
+		drawn[0] += 1
+		if drawn[0] <= 40:
+			BootTrace.mark("frame %d drawn" % drawn[0])
+	RenderingServer.frame_post_draw.connect(on_drawn)
 	await _warm_up()
+	RenderingServer.frame_post_draw.disconnect(on_drawn)
 	BootTrace.mark("ready")
 	loading.queue_free()
 	set_process(true)
@@ -2175,10 +2190,9 @@ func _gate3_test() -> String:
 	day_night.set_hour(23.0)
 	var night_sun := day_night._sun.light_energy
 	var night_shadow := day_night._sun.shadow_enabled
-	var night_bright := day_night._env.adjustment_brightness
 	day_night.set_hour(12.0)
 	print("DAYNIGHT 23:00 sun %.2f shadow %s, 12:00 sun %.2f shadow %s, clock %s" % [night_sun, night_shadow, day_night._sun.light_energy, day_night._sun.shadow_enabled, day_night.clock_fa()])
-	if night_sun > 0.4 or night_shadow or night_bright > 0.6 or day_night._sun.light_energy < 1.0 or not day_night._sun.shadow_enabled:
+	if night_sun > 0.4 or night_shadow or day_night._sun.light_energy < 1.0 or not day_night._sun.shadow_enabled:
 		return "day/night does not change the light"
 	day_night.set_hour(DayNight.START_HOUR)
 	var m0 := Progress.money

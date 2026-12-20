@@ -72,7 +72,13 @@ static func _tex_paths(id: String) -> Array:
 static var slowest := [0.0, -1, ""]
 
 ## One build step: 0 = waiting for the loader thread, 1 = did some work, 2 = finished.
+## Safe mode: when the previous run died while loading a landmark model, this run skips them all so the
+## game opens (the trace on the loading screen still shows where it died).
+static var disabled := false
+
 func step() -> int:
+	if disabled:
+		return 2
 	var st := _state
 	var t0 := Time.get_ticks_usec()
 	if st in [0, 2, 4, 8] or (st == 10 and _req < _paths.size()):

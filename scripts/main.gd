@@ -50,6 +50,9 @@ func _ready() -> void:
 	# behind it so the first car or walker that comes into view does not stall a frame.
 	set_process(false)
 	var prev_boot := BootTrace.previous()   # phase 5: what stopped the last run, for a screenshot
+	if BootTrace.prev_last.contains(" model "):
+		ModelsV2.disabled = true
+		prev_boot += "\nحالت امن: مدل‌های بزرگ این بار بار نمی‌شوند."
 	BootTrace.start()
 	var loading := _loading_screen()
 	if prev_boot != "":

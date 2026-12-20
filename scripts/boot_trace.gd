@@ -9,6 +9,8 @@ const PATH := "user://boot_trace.txt"
 const LOG := "user://logs/godot.log"
 
 static var _f: FileAccess
+## The last line the previous run wrote when it did not reach "ready" ("" otherwise).
+static var prev_last := ""
 static var _t0 := 0
 
 ## The previous run's trace when it did not reach "ready" (else ""), plus the end of its log.
@@ -19,6 +21,7 @@ static func previous() -> String:
 	if txt == "" or txt.ends_with("ready"):
 		return ""
 	var lines := txt.split("\n")
+	prev_last = lines[lines.size() - 1]
 	var out := "اجرای قبلی اینجا متوقف شد:\n" + "\n".join(lines.slice(maxi(lines.size() - 4, 0)))
 	var logs := _log_tail(8)
 	if logs != "":

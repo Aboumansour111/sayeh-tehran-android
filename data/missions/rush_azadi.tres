@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "rush"
+line = "free"
+kind = "rush"
+title = "پیک سریع"
+intro = "یک بستهٔ فوری از میدان آزادی. نشانی روی نقشه است؛ هرچه زودتر برسانی، انعام بیشتری می‌گیری."
+objective = "بستهٔ فوری را به نشانهٔ زرد روی نقشه برسان."
+start = "taxi_drop"
+goal = "rush_goal"
+goal_fa = "نشانی بسته"
+time = 150.0
+reward = 40
+rep = 1
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+requires = PackedStringArray()
+enabled = true
+repeatable = true

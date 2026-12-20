@@ -12,7 +12,7 @@ enum State { IDLE, TO_START, PICKUP, RUN, OVER }
 
 ## Phase 2: the jobs are data (data/missions/*.tres, MissionDef), read once into DEFS as dictionaries.
 ## The old suspect chase stays as a file (enabled = false) for the tests; the new story does not show it.
-const FILES := ["courier", "student", "taxi", "chase_legacy"]
+const FILES := ["courier", "student", "taxi", "chase_legacy", "rush_azadi", "race_saeedi"]
 static var DEFS: Array = _load_defs()
 
 static func _load_defs() -> Array:
@@ -43,6 +43,11 @@ var _route_i := 0
 var _close_t := 0.0
 var _hits_at_pickup := 0.0
 var _over_t := 0.0
+var cps := PackedVector3Array()   # phase 3: race checkpoints still to pass (first = next)
+var cps_total := 0
+const CP_R := 14.0
+const RUSH_MIN := 450.0
+const RUSH_MAX := 950.0
 var result := ""          # last outcome, for the smoke test: "ok:<id>" or "fail:<id>"
 
 func setup(p_main: Node, index: Dictionary) -> void:
@@ -117,6 +122,10 @@ func goal() -> Vector3:
 	if state == State.RUN:
 		if def()["kind"] == "chase" and is_instance_valid(suspect_car):
 			return suspect_car.global_position
+		if def()["kind"] == "race" and not cps.is_empty():
+			return cps[0]
+		if def()["kind"] == "rush":
+			return points["rush_goal"]
 		return points[def()["goal"]]
 	return Vector3.INF
 
@@ -159,6 +168,16 @@ func begin(i: int) -> void:
 			state = State.RUN
 			main.ui.objective.text = d["objective"]
 			_show_goal(points[d["goal"]])
+		"rush":
+			state = State.RUN
+			points["rush_goal"] = _rush_goal(points[d["start"]])
+			main.ui.objective.text = d["objective"]
+			_show_goal(points["rush_goal"])
+		"race":
+			state = State.RUN
+			_plan_race(points[d["start"]], points[d["goal"]], float(d["checkpoint_m"]))
+			main.ui.objective.text = d["objective"] + " (۱ از %s)" % Progress.fa_num(cps_total)
+			_show_goal(cps[0])
 		"chase":
 			state = State.RUN
 			_spawn_suspect()
@@ -196,9 +215,13 @@ func _tick(pp: Vector3, car: Car, delta: float) -> void:
 	if d["kind"] == "chase":
 		_chase(car, delta)
 		return
+	if d["kind"] == "race":
+		_race(car)
+		return
 	if car == null:
 		return   # the job is done by car
-	if absf(car.speed) < 3.0 and _flat(car.global_position, points[d["goal"]]) < GOAL_R:
+	var gp: Vector3 = points["rush_goal"] if d["kind"] == "rush" else points[d["goal"]]
+	if absf(car.speed) < 3.0 and _flat(car.global_position, gp) < GOAL_R:
 		var extra := ""
 		_fare = 0
 		if d["id"] == "taxi":
@@ -210,6 +233,45 @@ func _tick(pp: Vector3, car: Car, delta: float) -> void:
 			rider.visible = true
 			rider.global_position = car.global_position + car.global_transform.basis.x * 2.5
 		succeed("رسید. زمان باقی‌مانده: " + main._clock(t_left) + "." + extra)
+
+# ---------------------------------------------------------------- phase 3: rush and race
+
+## A road-graph point RUSH_MIN..RUSH_MAX m (straight line) from p, picked at random.
+func _rush_goal(p: Vector3) -> Vector3:
+	var astar: AStar3D = main.ui.map.astar
+	var ids := astar.get_point_ids()
+	for k in 200:
+		var q := astar.get_point_position(ids[main.rng.randi() % ids.size()])
+		var dd := _flat(p, q)
+		if dd > RUSH_MIN and dd < RUSH_MAX and main.streamer.box().grow(-60.0).has_point(Vector2(q.x, q.z)):
+			return q
+	return points["courier_drop"]
+
+## Checkpoints every `step` metres along the road route from a to b; the last one is b.
+func _plan_race(a: Vector3, b: Vector3, step: float) -> void:
+	var astar: AStar3D = main.ui.map.astar
+	var path := astar.get_point_path(astar.get_closest_point(a), astar.get_closest_point(b))
+	cps = PackedVector3Array()
+	var acc := 0.0
+	for k in range(1, path.size()):
+		acc += path[k - 1].distance_to(path[k])
+		if acc >= step and k < path.size() - 1:
+			cps.append(path[k])
+			acc = 0.0
+	cps.append(b)
+	cps_total = cps.size()
+
+func _race(car: Car) -> void:
+	if car == null or cps.is_empty():
+		return
+	if _flat(car.global_position, cps[0]) < CP_R:
+		cps.remove_at(0)
+		if cps.is_empty():
+			succeed("رسیدی! زمان باقی‌مانده: " + main._clock(t_left) + ".")
+			return
+		Sfx.play(main, "ui-click", -4.0)
+		main.ui.objective.text = def()["objective"] + " (%s از %s)" % [Progress.fa_num(cps_total - cps.size() + 1), Progress.fa_num(cps_total)]
+		_show_goal(cps[0])
 
 # ---------------------------------------------------------------- chase
 
@@ -283,6 +345,8 @@ func succeed(text: String) -> void:
 	done[d["id"]] = true
 	result = "ok:" + d["id"]
 	var pay := int(d["reward"]) + _fare
+	if d["kind"] in ["race", "rush"]:
+		pay += int(maxf(t_left, 0.0) * float(d["bonus_per_s"]))
 	_fare = 0
 	Progress.add_money(pay)
 	Progress.add_rep(int(d["rep"]))

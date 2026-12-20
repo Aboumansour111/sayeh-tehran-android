@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "race_saeedi"
+line = "free"
+kind = "race"
+title = "مسابقهٔ زمانی سعیدی"
+intro = "مسیر بزرگراه سعیدی تا آزادگان. از همهٔ دروازه‌ها رد شو و پیش از تمام شدن وقت به خط پایان برس."
+objective = "از دروازه‌های زرد بگذر"
+start = "chase_start"
+goal = "chase_end"
+goal_fa = "خط پایان"
+time = 200.0
+reward = 60
+rep = 1
+checkpoint_m = 180.0
+bonus_per_s = 0.8
+requires = PackedStringArray()
+enabled = true
+repeatable = true

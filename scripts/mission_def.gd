@@ -22,6 +22,9 @@ extends Resource
 ## Reward in thousand toman, and the reputation change on success.
 @export var reward := 50
 @export var rep := 2
+## race: metres between checkpoints along the route. race and rush: extra pay per second left.
+@export var checkpoint_m := 160.0
+@export var bonus_per_s := 0.5
 ## Ids that must be done first.
 @export var requires := PackedStringArray()
 ## Shown on the map in this version.
@@ -32,4 +35,4 @@ extends Resource
 func to_dict() -> Dictionary:
 	return {"id": id, "line": line, "kind": kind, "title": title, "intro": intro, "objective": objective,
 		"start": start, "goal": goal, "goal_fa": goal_fa, "time": time, "reward": reward, "rep": rep,
-		"requires": requires, "enabled": enabled, "repeatable": repeatable}
+		"checkpoint_m": checkpoint_m, "bonus_per_s": bonus_per_s, "requires": requires, "enabled": enabled, "repeatable": repeatable}

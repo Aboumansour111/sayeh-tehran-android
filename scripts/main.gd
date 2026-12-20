@@ -1945,11 +1945,12 @@ func _gate3_test() -> String:
 	player.enter(c, true)
 	for i in Missions.DEFS.size():
 		var d: Dictionary = Missions.DEFS[i]
-		missions.open()
 		var sp: Vector3 = missions.points[d["start"]]
 		streamer.stream_now(sp)
 		c.global_transform = Transform3D(Basis.IDENTITY, sp + Vector3(0, 0, 1.5))
 		c.speed = 0.0
+		await _wait(2)   # phase 2: the player is at the new start before the markers open (two share spots)
+		missions.open()
 		await _wait(3)
 		if missions.current != i:
 			return "mission %s did not start at its marker" % d["id"]
@@ -1975,11 +1976,25 @@ func _gate3_test() -> String:
 				c.global_transform = Transform3D(sc.global_transform.basis, sc.global_position + sc.global_transform.basis.z * 8.0)
 				c.speed = 0.0
 				await get_tree().physics_frame
+		elif d["kind"] == "race":
+			print("MISSION race: %d checkpoints" % missions.cps_total)
+			if missions.cps_total < 3:
+				return "race: only %d checkpoints" % missions.cps_total
+			var guard := 0
+			while missions.state == Missions.State.RUN and not missions.cps.is_empty() and guard < 60:
+				guard += 1
+				var cp: Vector3 = missions.cps[0]
+				streamer.stream_now(cp)
+				c.global_transform = Transform3D(Basis.IDENTITY, cp + Vector3(0, 0, 1.5))
+				c.speed = 0.0
+				await _wait(2)
 		else:
 			await _wait(3)
 			if missions.state == Missions.State.PICKUP:
 				await _wait(3)
-			var gp: Vector3 = missions.points[d["goal"]]
+			var gp: Vector3 = missions.points["rush_goal"] if d["kind"] == "rush" else missions.points[d["goal"]]
+			if d["kind"] == "rush":
+				print("MISSION rush: drop %.0f m away" % missions._flat(missions.points[d["start"]], gp))
 			streamer.stream_now(gp)
 			c.global_transform = Transform3D(Basis.IDENTITY, gp + Vector3(0, 0, 1.5))
 			c.speed = 0.0

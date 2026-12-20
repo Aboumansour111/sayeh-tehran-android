@@ -49,11 +49,24 @@ func _ready() -> void:
 	# Loading screen first: building the city takes a few seconds on a phone, then shaders are warmed up
 	# behind it so the first car or walker that comes into view does not stall a frame.
 	set_process(false)
+	var prev_boot := BootTrace.previous()   # phase 5: what stopped the last run, for a screenshot
+	BootTrace.start()
 	var loading := _loading_screen()
+	if prev_boot != "":
+		var pl := Label.new()
+		pl.text = prev_boot
+		pl.add_theme_font_override("font", load("res://fonts/Vazirmatn-Bold.ttf"))
+		pl.add_theme_font_size_override("font_size", 16)
+		pl.position = Vector2(16, 16)
+		pl.size = Vector2(1240, 300)
+		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		loading.add_child(pl)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_render_scale()
+	BootTrace.mark("render scale")
 	_environment()
+	BootTrace.mark("environment")
 	Sfx.buses()
 	music = Music.new()
 	add_child(music)
@@ -63,17 +76,20 @@ func _ready() -> void:
 	amb.volume_db = -14.0
 	amb.autoplay = true
 	add_child(amb)
+	BootTrace.mark("audio")
 	gun_sfx = AudioStreamPlayer.new()
 	gun_sfx.bus = "SFX"
 	gun_sfx.stream = Sfx.gunshot()
 	gun_sfx.volume_db = -4.0
 	add_child(gun_sfx)
 	City.build(self)
+	BootTrace.mark("city")
 	var tower := Landmarks.azadi_tower()
 	add_child(tower)
 	var milad := Landmarks.milad_tower()
 	milad.position = MILAD_POS
 	add_child(milad)   # v9.3: real height at its real (1:5) place; no longer scaled up
+	BootTrace.mark("landmarks")
 	var mb := StaticBody3D.new()
 	var mcs := CollisionShape3D.new()
 	var mcy := CylinderShape3D.new()
@@ -86,7 +102,9 @@ func _ready() -> void:
 	streamer = Streamer.new()
 	add_child(streamer)
 	Places.build(self, streamer.index)
+	BootTrace.mark("places")
 	bicycles = ModelsV2.park_bicycles(self)   # v9.5 gate B
+	BootTrace.mark("bicycles")
 	add_child(Landmarks.alborz_backdrop())
 	ui = TouchUI.new()
 	add_child(ui)
@@ -94,24 +112,32 @@ func _ready() -> void:
 	player = Player.new()
 	add_child(player)
 	player.setup(ui)
+	BootTrace.mark("ui and player")
 	player.global_position = START_POS
 	player.yaw = _yaw_to(START_POS, MILAD_POS)
 	_spawn_cars()
+	BootTrace.mark("cars")
 	_spawn_street_traffic()
+	BootTrace.mark("traffic")
 	_spawn_people()
+	BootTrace.mark("people")
 	street_walkers = StreetWalkers.new()
 	add_child(street_walkers)
 	street_walkers.setup(streamer, _look)
+	BootTrace.mark("walkers")
 	_make_marker()
 	_make_garage()
 	ui.map.streamer = streamer
 	missions = Missions.new()
 	add_child(missions)
 	missions.setup(self, streamer.index)
+	BootTrace.mark("missions")
 	collectibles = Collectibles.new()   # phase 5: the hidden marks
 	add_child(collectibles)
 	collectibles.setup(self, ui.map.astar)
+	BootTrace.mark("marks")
 	streamer.stream_now(START_POS)
+	BootTrace.mark("stream")
 	title_cam = Camera3D.new()
 	title_cam.fov = 62.0
 	title_cam.cull_mask &= ~Streamer.MAP_LAYER
@@ -121,7 +147,9 @@ func _ready() -> void:
 	title_cam.current = true
 	ui.show_title(true)
 	music.play("calm")
+	BootTrace.mark("warm up")
 	await _warm_up()
+	BootTrace.mark("ready")
 	loading.queue_free()
 	set_process(true)
 	var args := OS.get_cmdline_user_args()
@@ -205,6 +233,7 @@ func _warm_up() -> void:
 		var bm := c.visual.get_node_or_null("Body") as MeshInstance3D
 		if bm and bm.mesh is ArrayMesh:
 			CarDamage.prewarm(bm.mesh as ArrayMesh)
+	BootTrace.mark("warm up: car bodies read")
 	var cam := get_viewport().get_camera_3d()
 	# Headless (CI smoke test) has no renderer: nothing to compile, and frame_post_draw never fires.
 	if cam == null or DisplayServer.get_name() == "headless":

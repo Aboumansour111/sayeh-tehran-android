@@ -80,6 +80,8 @@ static var slowest := [0.0, -1, ""]
 func step() -> int:
 	var st := _state
 	var t0 := Time.get_ticks_usec()
+	if st in [0, 2, 4, 8]:
+		BootTrace.mark("model %s state %d" % [model, st])
 	var r := _step()
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
 	if ms > float(slowest[0]):

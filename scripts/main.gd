@@ -1084,6 +1084,7 @@ func bench() -> String:
 	print("BENCH stream_cross tiles_built=%d slowest_step=%.1f ms (%s, loading included) in_frame_slowest_step=%.2f ms (%s) max_build_per_frame=%.2f ms budget=%.1f (CPU, relative)" % [
 		streamer.built_total, streamer.slowest_step_ms, Streamer.STAGES[maxi(streamer.slowest_stage, 0)],
 		streamer.frame_step_ms, ("models" if streamer.frame_step_stage == -2 else Streamer.STAGES[maxi(streamer.frame_step_stage, 0)]), streamer.max_frame_build_ms, Streamer.BUDGET_MS])
+	print("BENCH models slowest_step=%.2f ms (state %d, %s)" % [ModelsV2.slowest[0], ModelsV2.slowest[1], ModelsV2.slowest[2]])
 	player.global_position = START_POS
 	Engine.max_fps = old_fps
 	return "\n".join(out)
@@ -2080,9 +2081,10 @@ func _gate3_test() -> String:
 	day_night.set_hour(23.0)
 	var night_sun := day_night._sun.light_energy
 	var night_shadow := day_night._sun.shadow_enabled
+	var night_bright := day_night._env.adjustment_brightness
 	day_night.set_hour(12.0)
 	print("DAYNIGHT 23:00 sun %.2f shadow %s, 12:00 sun %.2f shadow %s, clock %s" % [night_sun, night_shadow, day_night._sun.light_energy, day_night._sun.shadow_enabled, day_night.clock_fa()])
-	if night_sun > 0.4 or night_shadow or day_night._sun.light_energy < 1.0 or not day_night._sun.shadow_enabled:
+	if night_sun > 0.4 or night_shadow or night_bright > 0.6 or day_night._sun.light_energy < 1.0 or not day_night._sun.shadow_enabled:
 		return "day/night does not change the light"
 	day_night.set_hour(DayNight.START_HOUR)
 	var m0 := Progress.money

@@ -30,6 +30,7 @@ var _state := 0
 var _paths: Array = []
 var _lod1: Node3D
 var _scenes := {}
+var _req := 0
 
 ## Puts a model at (x, z) facing yaw (the model's front is -Z) and clears the city round it.
 static func place(parent: Node3D, streamer: Node, id: String, at: Vector3, yaw: float, far := false) -> ModelsV2:
@@ -54,14 +55,53 @@ func load_now() -> void:
 	while step() != 2:
 		pass
 
+## The tex/ files of a model (named after its first word: azadi_, office_, ...). In an export the
+## folder lists the .import files, so the suffix is taken off.
+static var _tex_files := PackedStringArray()
+static var _tex_listed := false
+static func _tex_paths(id: String) -> Array:
+	var out := []
+	var pre := id.split("_")[0] + "_"
+	if not _tex_listed:
+		_tex_listed = true
+		var d := DirAccess.open(DIR + "tex")
+		if d != null:
+			_tex_files = d.get_files()
+	for f in _tex_files:
+		var n := f.trim_suffix(".import").trim_suffix(".remap")
+		if n.ends_with(".png") and n.begins_with(pre) and not out.has(DIR + "tex/" + n):
+			out.append(DIR + "tex/" + n)
+	return out
+
+## Phase 5: the slowest single step so far, [ms, state, model] (BENCH prints it).
+static var slowest := [0.0, -1, ""]
+
 ## One build step: 0 = waiting for the loader thread, 1 = did some work, 2 = finished.
 func step() -> int:
+	var st := _state
+	var t0 := Time.get_ticks_usec()
+	var r := _step()
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0
+	if ms > float(slowest[0]):
+		slowest = [ms, st, model]
+	return r
+
+func _step() -> int:
 	match _state:
 		0:
 			_paths = [DIR + model + "_LOD0.glb", DIR + model + "_LOD1.glb"]
-			for p in _paths:
-				ResourceLoader.load_threaded_request(p)
-			_state = 1
+			# phase 5: the model's shared textures load on the loader thread too (a 512 px picture loaded
+			# on the main thread inside a material slice took several ms)
+			_paths.append_array(_tex_paths(model))
+			_req = 0
+			_state = 10
+			return 1
+		10:
+			# one load request a step (each one costs a little on the main thread)
+			ResourceLoader.load_threaded_request(_paths[_req])
+			_req += 1
+			if _req >= _paths.size():
+				_state = 1
 			return 1
 		1:
 			for p in _paths:

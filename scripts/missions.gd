@@ -14,9 +14,16 @@ enum State { IDLE, TO_START, PICKUP, RUN, OVER }
 ## The old suspect chase stays as a file (enabled = false) for the tests; the new story does not show it.
 const FILES := ["courier", "student", "taxi", "chase_legacy", "rush_azadi", "race_saeedi",
 	"a1_first_order", "a2_airport_parcel", "a3_hurried_fare", "a4_rival", "a5_office", "a6_first_hire",
-	"b1_club_azadi", "b2_club_ekbatan", "c1_niloufar", "c2_cargo_photo"]
+	"b1_club_azadi", "b2_club_ekbatan", "c1_niloufar", "c2_cargo_photo",
+	"a7_univ_contract", "a8_enghelab_books", "a9_univ_rival", "b3_club_enghelab", "c3_old_bookseller", "c4_laleh_bench"]
 ## Phase 4: chapter 1 ends when these are done.
 const CHAPTER1 := ["a6", "b2", "c2"]
+## Phase 5: each chapter ends when the last job of its three lines is done: [jobs, save flag, closing line].
+## Chapter 2 (Enghelab and the university) opens when chapter 1 is done (its first jobs require a6, b2, c2).
+const CHAPTERS := [
+	[["a6", "b2", "c2"], "chapter1_done", "پایان فصل ۱: میدان آزادی و فرودگاه.\nشرکت پیک آرش راه افتاد؛ فصل ۲ در میدان انقلاب و دانشگاه باز شد."],
+	[["a9", "b3", "c4"], "chapter2_done", "پایان فصل ۲: انقلاب و دانشگاه.\nقرارداد دانشگاه مال شرکت توست و نامه‌های پدربزرگ پیدا شد."],
+]
 static var DEFS: Array = _load_defs()
 
 static func _load_defs() -> Array:
@@ -54,6 +61,7 @@ const RUSH_MIN := 450.0
 const RUSH_MAX := 950.0
 var props_total := 0
 var chapter_end := false   # set once chapter 1 ends (smoke test)
+var chapter2_end := false  # phase 5
 var result := ""          # last outcome, for the smoke test: "ok:<id>" or "fail:<id>"
 
 func setup(p_main: Node, index: Dictionary) -> void:
@@ -107,6 +115,8 @@ const CH1_POINTS := {
 	"azadi_west": Vector2(-204, 0), "ekbatan": Vector2(-549, -93.5), "ekbatan_west": Vector2(-619, -90.5),
 	"airport_gate": Vector2(-623, 54), "airport_cargo": Vector2(-699.5, 12), "apadana": Vector2(-182, -311.5),
 	"sadeghieh": Vector2(106.5, -485.5), "tehransar_hub": Vector2(-1434, 6),
+	# phase 5, chapter 2: Enghelab Square and the university, Laleh Park
+	"enghelab": Vector2(940, -30), "enghelab_west": Vector2(860, -18), "laleh": Vector2(993, -215),
 }
 var force_enabled := {}   # id -> true (tests)
 func available(d: Dictionary) -> bool:
@@ -408,24 +418,29 @@ func succeed(text: String) -> void:
 		Progress.flags[String(d["sets"])] = true
 		if String(d["sets"]) == "office":
 			StoryProps.set_office(true)
-	var ch_end := false
-	if not Progress.flags.get("chapter1_done", false):
-		ch_end = true
-		for k in CHAPTER1:
+	var ch_line := ""
+	for ch in CHAPTERS:
+		if Progress.flags.get(ch[1], false):
+			continue
+		var all_done := true
+		for k in ch[0]:
 			if not Progress.is_done(k):
-				ch_end = false
-		if ch_end:
-			Progress.flags["chapter1_done"] = true
+				all_done = false
+		if all_done:
+			Progress.flags[ch[1]] = true
+			ch_line = ch[2]
+			if ch[1] == "chapter1_done":
+				chapter_end = true
+			else:
+				chapter2_end = true
 	Progress.save()
 	Sfx.play(main, "mission-success", -3.0)
 	var paid := (" +%s هزار تومان." % Progress.fa_num(pay)) if pay > 0 and d["id"] != "taxi" else ""
 	var outro := String(d["outro"])
 	main.say("مأموریت «" + d["title"] + "» انجام شد. " + text + paid + ("\n" + outro if outro != "" else ""), 7.0 if outro != "" else 5.0)
 	_end()
-	if ch_end:
-		chapter_end = true
-		get_tree().create_timer(7.5).timeout.connect(func():
-			main.say("پایان فصل ۱: میدان آزادی و فرودگاه.\nشرکت پیک آرش راه افتاد؛ ادامهٔ ماجرای نیلوفر در فصل ۲.", 9.0))
+	if ch_line != "":
+		get_tree().create_timer(7.5).timeout.connect(func(): main.say(ch_line, 9.0))
 
 func fail(text: String) -> void:
 	result = "fail:" + def()["id"]

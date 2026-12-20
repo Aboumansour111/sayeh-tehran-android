@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "a8"
+line = "a"
+kind = "deliver"
+title = "کتاب‌های خیابان انقلاب"
+intro = "کتابخانهٔ دانشکده چند کارتن کتاب از کتاب‌فروشی‌های خیابان انقلاب خریده. کارتن‌ها را تا در پارک لاله برسان؛ انبار کتابخانه آنجاست."
+objective = "کارتن‌های کتاب را به پارک لاله برسان."
+start = "enghelab"
+goal = "laleh"
+goal_fa = "انبار کتابخانه کنار پارک لاله"
+outro = "کتاب‌ها سالم رسید. یک مشکل ماند: «پیک‌رسان» هم برای همین قرارداد پیشنهاد داده."
+time = 150
+reward = 150
+rep = 3
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a7")
+enabled = true
+repeatable = false

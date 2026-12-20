@@ -29,6 +29,7 @@ var bicycles: Array = []
 
 var gun_sfx: AudioStreamPlayer
 var streamer: Streamer
+var day_night: DayNight   # phase 5
 var missions: Missions
 var _last_car: Car = null
 var _area := ""
@@ -120,6 +121,9 @@ func _ready() -> void:
 	loading.queue_free()
 	set_process(true)
 	var args := OS.get_cmdline_user_args()
+	if not args.is_empty():   # phase 5: tests and shots keep the golden hour unless they set the time
+		day_night.paused = true
+		day_night.set_hour(DayNight.START_HOUR)
 	for a in args:
 		if a.begins_with("--shot="):
 			_shots(a.substr(7))
@@ -284,6 +288,8 @@ func _environment() -> void:
 	fill.shadow_enabled = false
 	fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	add_child(fill)
+	day_night = DayNight.new(env, sm, sun, fill)   # phase 5
+	add_child(day_night)
 
 func _spawn_cars() -> void:
 	# A row of parked cars on the outer lane, south side, one of each model
@@ -733,6 +739,8 @@ func _on_button(id: String) -> void:
 				title_cam.current = false
 				var had := Progress.load_game()
 				StoryProps.set_office(Progress.flags.get("office", false))
+				if had and Progress.flags.has("hour"):
+					day_night.set_hour(float(Progress.flags["hour"]))   # phase 5
 				if had:
 					say("خوش برگشتی، آرش. کارهای تازه روی نقشه منتظرند.", 4.0)
 				else:
@@ -1449,6 +1457,14 @@ func _shots_map(dir: String) -> void:
 		await _save(dir, sv[0])
 		if sv[0] == "40_story_office":
 			await Profiler.report(self, sv[0], dir.path_join("profile.txt"), false)
+	# phase 5: the same street at night (shadow pass off)
+	day_night.set_hour(23.0)
+	streamer.stream_now(START_POS)
+	player.global_position = START_POS
+	await _wait(20)
+	await _save(dir, "43_night")
+	await Profiler.report(self, "43_night", dir.path_join("profile.txt"), false)
+	day_night.set_hour(DayNight.START_HOUR)
 	# v9.5 gate B: riding the 125 round the square (leaning into the curve), then a parked bicycle
 	player.global_position = bike.global_position
 	streamer.stream_now(bike.global_position)
@@ -2043,6 +2059,17 @@ func _gate3_test() -> String:
 		if missions.result != "ok:" + String(d["id"]):
 			return "mission %s not won (%s, state %d)" % [d["id"], missions.result, missions.state]
 	missions.force_enabled.clear()
+	day_night.set_hour(23.0)
+	var night_sun := day_night._sun.light_energy
+	var night_shadow := day_night._sun.shadow_enabled
+	day_night.set_hour(12.0)
+	print("DAYNIGHT 23:00 sun %.2f shadow %s, 12:00 sun %.2f shadow %s, clock %s" % [night_sun, night_shadow, day_night._sun.light_energy, day_night._sun.shadow_enabled, day_night.clock_fa()])
+	if night_sun > 0.4 or night_shadow or day_night._sun.light_energy < 1.0 or not day_night._sun.shadow_enabled:
+		return "day/night does not change the light"
+	day_night.set_hour(DayNight.START_HOUR)
+	print("CHAPTER 2 end: %s, univ contract %s" % [missions.chapter2_end, Progress.flags.get("univ_contract", false)])
+	if not missions.chapter2_end or not Progress.flags.get("chapter2_done", false):
+		return "chapter 2 did not end"
 	print("CHAPTER 1 end: %s, office %s; story props %d, office sign '%s'" % [missions.chapter_end, Progress.flags.get("office", false), missions.props_total, StoryProps.office_sign.text])
 	for i in 900:
 		if streamer.extra_steps.is_empty():
@@ -2053,7 +2080,7 @@ func _gate3_test() -> String:
 		if (sm as ModelsV2).model in ["office_shop", "post_depot", "cargo_board", "race_arch"] and (sm as ModelsV2).loaded and sm.get_node_or_null("LOD1") != null:
 			story_models += 1
 	print("STORY MODELS loaded %d" % story_models)
-	if story_models < 5:
+	if story_models < 6:
 		return "story models loaded %d" % story_models
 	if missions.props_total < 5 or StoryProps.office_sign.text != "پیک آرش":
 		return "story props: %d placed, sign '%s'" % [missions.props_total, StoryProps.office_sign.text]

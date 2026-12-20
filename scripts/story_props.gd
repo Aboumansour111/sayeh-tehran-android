@@ -24,7 +24,7 @@ static func build(parent: Node3D, points: Dictionary, astar: AStar3D, streamer: 
 	n += _place(root, _office(), points, astar, "azadi_north", "office")
 	n += _place(root, _depot(), points, astar, "ekbatan", "depot")
 	n += _place(root, _board(), points, astar, "airport_cargo", "cargo")
-	for k in ["azadi_west", "ekbatan_west"]:
+	for k in ["azadi_west", "ekbatan_west", "enghelab_west"]:   # phase 5: the chapter 2 race too
 		n += _place(root, _arch("شروع مسابقه"), points, astar, k, "arch", true)
 	set_office(Progress.flags.get("office", false))
 	return n

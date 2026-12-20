@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "a7"
+line = "a"
+kind = "deliver"
+title = "قرارداد دانشگاه"
+intro = "دانشگاه تهران دنبال یک شرکت پیک برای نامه‌های دانشکده‌هاست. نمونه‌کار می‌خواهند: یک بسته از دفترت تا سردر دانشگاه، سر وقت."
+objective = "بسته را به سردر دانشگاه تهران برسان."
+start = "azadi_north"
+goal = "courier_drop"
+goal_fa = "سردر دانشگاه تهران"
+outro = "مسئول دبیرخانه راضی بود؛ گفت اگر کتاب‌های کتابخانه را هم سالم برسانی، قرارداد را امضا می‌کند."
+time = 200
+reward = 180
+rep = 3
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a6", "b2", "c2")
+enabled = true
+repeatable = false

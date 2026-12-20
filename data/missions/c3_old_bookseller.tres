@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "c3"
+line = "c"
+kind = "visit"
+title = "کتاب‌فروش قدیمی"
+intro = "نیلوفر: «روی بستهٔ نامه‌ها مهر یک کتاب‌فروشی در خیابان انقلاب خورده. پدربزرگ جوانی‌اش آنجا کار می‌کرد. برو ببین کسی یادش هست؟»"
+objective = "به کتاب‌فروشی خیابان انقلاب برو."
+start = "azadi_south"
+goal = "enghelab"
+goal_fa = "کتاب‌فروشی خیابان انقلاب"
+outro = "کتاب‌فروش پیر پدربزرگ را می‌شناخت: «هر جمعه روی یک نیمکت در پارک لاله برای مادربزرگت نامه می‌نوشت.»"
+time = 200
+reward = 60
+rep = 2
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a6", "b2", "c2")
+enabled = true
+repeatable = false

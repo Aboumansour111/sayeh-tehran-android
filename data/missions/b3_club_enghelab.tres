@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "b3"
+line = "b"
+kind = "race"
+title = "مسابقهٔ باشگاهی: انقلاب تا آزادی"
+intro = "باشگاه رانندگی امشب خیابان آزادی را از میدان انقلاب تا میدان آزادی بسته. مسیر مستقیم و سریع است؛ از همهٔ دروازه‌ها رد شو."
+objective = "از دروازه‌های زرد بگذر"
+start = "enghelab_west"
+goal = "azadi_east"
+goal_fa = "خط پایان"
+outro = "داور باشگاه: «رانندگی‌ات حرفه‌ای شده. مسابقهٔ بعدی کنار ورزشگاه آزادی است.»"
+time = 120
+reward = 160
+rep = 3
+checkpoint_m = 180.0
+bonus_per_s = 1.0
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a6", "b2", "c2")
+enabled = true
+repeatable = true

@@ -123,6 +123,9 @@ func _process(delta: float) -> void:
 			if ems > frame_step_ms:
 				frame_step_ms = ems
 				frame_step_stage = -2
+			# v9.5 A: no further step once the remaining budget is smaller than the one just taken
+			if Time.get_ticks_usec() - t0 + int(ems * 1000.0) >= budget:
+				break
 			if r != 0:
 				continue
 		if _job.is_empty():

@@ -76,20 +76,39 @@ func step() -> int:
 			_state = 2
 			return 1
 		2:
-			var n := _inst(_paths[0])
-			_ranges(n, 0.0, LOD0_END, true)
+			_pending = _inst(_paths[0])
+			_queue_meshes(_pending, 0.0, LOD0_END, true)
 			_state = 3
 			return 1
 		3:
-			_lod1 = _inst(_paths[1])
-			_ranges(_lod1, LOD0_END, LOD1_END, true)
-			if far_lod1:
-				var f := _inst(_paths[1])
-				f.name = "LOD1_far"
-				_ranges(f, LOD1_END, 0.0, false)
-			_state = 4
+			if _work_slice():
+				add_child(_pending)
+				_state = 4
 			return 1
 		4:
+			_lod1 = _inst(_paths[1])
+			_pending = _lod1
+			_queue_meshes(_lod1, LOD0_END, LOD1_END, true)
+			_state = 5
+			return 1
+		5:
+			if _work_slice():
+				add_child(_pending)
+				_state = 6 if far_lod1 else 8
+			return 1
+		6:
+			var f := _inst(_paths[1])
+			f.name = "LOD1_far"
+			_pending = f
+			_queue_meshes(f, LOD1_END, 0.0, false)
+			_state = 7
+			return 1
+		7:
+			if _work_slice():
+				add_child(_pending)
+				_state = 8
+			return 1
+		8:
 			if collide:
 				_collision(_lod1)
 			loaded = true
@@ -97,13 +116,41 @@ func step() -> int:
 			return 2
 	return 2
 
+## v9.5 A (stream budget): instantiating, putting on the shared materials and setting the visibility
+## ranges are separate steps; the materials and ranges go a few meshes at a time (SLICE_MS), and the
+## copy joins the scene only when all its meshes are done.
+const SLICE_MS := 0.8
+var _pending: Node3D
+var _work: Array = []    # [GeometryInstance3D, begin, end, shadow]
+
 func _inst(path: String) -> Node3D:
 	var ps: PackedScene = _scenes[path]
 	var n: Node3D = ps.instantiate()
 	n.name = "LOD0" if path.ends_with("LOD0.glb") else "LOD1"
-	add_child(n)
-	apply_materials(n, model)
 	return n
+
+func _queue_meshes(n: Node, begin: float, end: float, shadow: bool) -> void:
+	if n is GeometryInstance3D:
+		_work.append([n, begin, end, shadow])
+	for c in n.get_children():
+		_queue_meshes(c, begin, end, shadow)
+
+## Materials and ranges for the queued meshes until SLICE_MS is used; true when the queue is empty.
+func _work_slice() -> bool:
+	var t0 := Time.get_ticks_usec()
+	while not _work.is_empty():
+		var w: Array = _work.pop_back()
+		var g := w[0] as GeometryInstance3D
+		if g is MeshInstance3D:
+			var mi := g as MeshInstance3D
+			for s in mi.mesh.get_surface_count():
+				var m := mi.mesh.surface_get_material(s)
+				if m != null:
+					mi.set_surface_override_material(s, _shared(m, model))
+		_range_one(g, w[1], w[2], w[3])
+		if Time.get_ticks_usec() - t0 > int(SLICE_MS * 1000.0):
+			break
+	return _work.is_empty()
 
 ## Every surface takes the shared material of its name: imported settings (transparency, colour factor)
 ## kept, the shared base colour texture put on.
@@ -143,14 +190,16 @@ static func _shared(m: Material, id: String) -> Material:
 
 static func _ranges(n: Node, begin: float, end: float, shadow: bool) -> void:
 	if n is GeometryInstance3D:
-		var g := n as GeometryInstance3D
-		g.visibility_range_begin = begin
-		g.visibility_range_begin_margin = MARGIN if begin > 0.0 else 0.0
-		g.visibility_range_end = end
-		g.visibility_range_end_margin = MARGIN if end > 0.0 else 0.0
-		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_range_one(n as GeometryInstance3D, begin, end, shadow)
 	for c in n.get_children():
 		_ranges(c, begin, end, shadow)
+
+static func _range_one(g: GeometryInstance3D, begin: float, end: float, shadow: bool) -> void:
+	g.visibility_range_begin = begin
+	g.visibility_range_begin_margin = MARGIN if begin > 0.0 else 0.0
+	g.visibility_range_end = end
+	g.visibility_range_end_margin = MARGIN if end > 0.0 else 0.0
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## Box collision in the model's frame (the headless smoke test has no mesh data for trimeshes):
 ## the gate's two halves leave its 13 m middle passage open for people on foot; the terminal is one

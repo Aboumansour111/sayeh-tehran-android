@@ -36,6 +36,12 @@ var _area_check := 0.0
 var _free_t := -1.0   # seconds until free roam opens after the first case
 var music: Music
 
+## Phase 2: save when the phone sends the game to the background or closes it.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if phase == Phase.FREE and OS.get_cmdline_user_args().is_empty():
+			Progress.save()
+
 func _ready() -> void:
 	rng.seed = 20261218
 	# Loading screen first: building the city takes a few seconds on a phone, then shaders are warmed up
@@ -718,15 +724,18 @@ func _on_button(id: String) -> void:
 	if id != "fire" and id != "horn":
 		Sfx.play(self, "ui-click", -10.0)
 	match id:
-		"start":
-			if phase == Phase.TITLE:
-				_start()
-		"free":
+		"start", "free":
+			# Phase 2 (new story): both title taps open the city; the old undercover case (_start) is
+			# kept for the smoke test only.
 			if phase == Phase.TITLE:
 				ui.show_title(false)
 				player.cam.current = true
 				title_cam.current = false
-				say("تو «آرش» هستی، مأمور مخفی. شهر بزرگ‌تر شده: چهار مأموریت تازه روی نقشه است.", 4.5)
+				var had := Progress.load_game()
+				if had:
+					say("خوش برگشتی، آرش. کارهای تازه روی نقشه منتظرند.", 4.0)
+				else:
+					say("تو «آرش» هستی، پیک جوانی که می‌خواهد شرکت پیک خودش را راه بیندازد. از کارهای کوچک شروع کن.", 5.5)
 				_start_free()
 		"car":
 			if player.busy > 0.0:
@@ -804,6 +813,7 @@ func _start_free() -> void:
 	ui.set_button_visible("action", false)
 	ui.timer_lbl.text = ""
 	ui.objective.text = "گشت آزاد: به یکی از نشانه‌های آبی روی نقشه برو."
+	Progress.changed = true
 	missions.open()
 
 func _fire() -> void:
@@ -1928,6 +1938,8 @@ func _gate3_test() -> String:
 			return "graph: no route to " + k
 	# the four jobs
 	var c := cars[1]
+	missions.force_enabled["chase"] = true   # phase 2: the old chase is off in the story, still tested
+	var money0 := Progress.money
 	_start_free()
 	player.global_position = c.global_position + Vector3(2, 0, 0)
 	player.enter(c, true)
@@ -1975,6 +1987,17 @@ func _gate3_test() -> String:
 		print("MISSION %s: %s" % [d["id"], missions.result])
 		if missions.result != "ok:" + String(d["id"]):
 			return "mission %s not won (%s, state %d)" % [d["id"], missions.result, missions.state]
+	missions.force_enabled.clear()
+	print("PROGRESS after the jobs: money %d (was %d), rep %d, done %s" % [Progress.money, money0, Progress.rep, str(Progress.done)])
+	if Progress.money <= money0:
+		return "progress: the jobs paid nothing"
+	var perr := _progress_test()
+	if perr != "":
+		return perr
+	missions.open()
+	for i in Missions.DEFS.size():
+		if Missions.DEFS[i]["id"] == "chase" and missions.starts[i].visible:
+			return "phase 2: the old chase is still on the map"
 	# edge of the world: drive at the west wall
 	var b := streamer.box()
 	var wp := Vector3(b.position.x + 30.0, 0, missions.points["taxi_pickup"].z)
@@ -1989,6 +2012,35 @@ func _gate3_test() -> String:
 		return "edge wall: car got out at x=%.1f" % c.global_position.x
 	player.leave(true)
 	streamer.stream_now(START_POS)
+	return ""
+
+## Phase 2: save file round trip, a broken file and a newer version both start a new game.
+func _progress_test() -> String:
+	var path := "user://sayeh_save_test.json"
+	var m := Progress.money
+	var r := Progress.rep
+	var d := Progress.done.duplicate()
+	if not Progress.save(path):
+		return "progress: cannot save"
+	Progress.reset()
+	if not Progress.load_game(path) or Progress.money != m or Progress.rep != r or Progress.done.size() != d.size():
+		return "progress: load did not give back the saved game"
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("{broken")
+	f.close()
+	if Progress.load_game(path) or Progress.money != Progress.START_MONEY:
+		return "progress: a broken file was not a new game"
+	f = FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"version": Progress.VERSION + 1, "money": 5}))
+	f.close()
+	if Progress.load_game(path):
+		return "progress: a newer save version was accepted"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	# put the played game back for the rest of the test
+	Progress.money = m
+	Progress.rep = r
+	Progress.done = d
+	print("PROGRESS save/load ok (v%d)" % Progress.VERSION)
 	return ""
 
 func _tile_rect(file: String) -> Array:

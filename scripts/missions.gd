@@ -1,6 +1,6 @@
 class_name Missions
 extends Node3D
-## v9.3 gate 3: the four jobs on the expanded map (v9 brief). After the first case, or straight from the
+## v9.3 gate 3 / phase 2: the jobs on the expanded map, read from data/missions (MissionDef). After the first case, or straight from the
 ## title with «گشت آزاد», the map shows four starts; drive into one to begin.
 ##   courier  book parcel from the square to the University of Tehran gate (east), against the clock
 ##   chase    a suspect car down the Saeedi highway toward Azadegan (south), timed
@@ -10,20 +10,21 @@ extends Node3D
 
 enum State { IDLE, TO_START, PICKUP, RUN, OVER }
 
-const DEFS := [
-	{"id": "courier", "title": "پیک کتاب", "start": "courier_pickup", "goal": "courier_drop", "time": 170.0,
-		"intro": "بستهٔ کتاب برای کتابخانهٔ دانشگاه تهران. پیش از تمام شدن وقت به سردر دانشگاه در خیابان انقلاب برسان.",
-		"goal_fa": "سردر دانشگاه تهران"},
-	{"id": "chase", "title": "تعقیب در سعیدی", "start": "chase_start", "goal": "chase_end", "time": 150.0,
-		"intro": "یک خودروی مظنون در بزرگراه سعیدی به سمت آزادگان می‌رود. پیش از رسیدنش به ته بزرگراه متوقفش کن: کنارش بمان یا آن‌قدر بزن که از کار بیفتد.",
-		"goal_fa": "مظنون"},
-	{"id": "student", "title": "رساندن دانشجو", "start": "student_pickup", "goal": "student_drop", "time": 160.0,
-		"intro": "یک دانشجو در پونک دیرش شده. سوارش کن و به دانشگاه علوم و تحقیقات برسان.",
-		"goal_fa": "دانشگاه علوم و تحقیقات"},
-	{"id": "taxi", "title": "مسافر تهرانسر", "start": "taxi_pickup", "goal": "taxi_drop", "time": 220.0,
-		"intro": "مسافری در تهرانسر به میدان آزادی می‌رود. سوارش کن و سالم برسان؛ هر ضربه از کرایه کم می‌کند.",
-		"goal_fa": "میدان آزادی"},
-]
+## Phase 2: the jobs are data (data/missions/*.tres, MissionDef), read once into DEFS as dictionaries.
+## The old suspect chase stays as a file (enabled = false) for the tests; the new story does not show it.
+const FILES := ["courier", "student", "taxi", "chase_legacy"]
+static var DEFS: Array = _load_defs()
+
+static func _load_defs() -> Array:
+	var out := []
+	for f in FILES:
+		var r := load("res://data/missions/%s.tres" % f) as MissionDef
+		if r == null:
+			push_error("Missions: cannot load " + f)
+			continue
+		out.append(r.to_dict())
+	return out
+
 const START_R := 9.0
 const GOAL_R := 10.0
 
@@ -68,13 +69,30 @@ static func _column(col: Color, r: float) -> Node3D:
 
 ## Free roam: show the starts that are not done yet (all again once all four are done).
 func open() -> void:
-	if done.size() >= DEFS.size():
-		done.clear()
+	var avail := 0
+	var left := 0
+	for d in DEFS:
+		if available(d):
+			avail += 1
+			if not done.has(d["id"]):
+				left += 1
+	if left == 0 and avail > 0:
+		done.clear()   # every job done once this round: all of them again
 	state = State.IDLE
 	current = -1
 	goal_marker.visible = false
 	for i in DEFS.size():
-		starts[i].visible = not done.has(DEFS[i]["id"])
+		starts[i].visible = available(DEFS[i]) and not done.has(DEFS[i]["id"])
+
+## Phase 2: shown on the map when enabled (or forced on by a test) and its required jobs are done.
+var force_enabled := {}   # id -> true (tests)
+func available(d: Dictionary) -> bool:
+	if not (bool(d["enabled"]) or force_enabled.has(d["id"])):
+		return false
+	for r in d["requires"]:
+		if not Progress.is_done(String(r)):
+			return false
+	return true
 
 func active() -> bool:
 	return state in [State.PICKUP, State.RUN]
@@ -97,7 +115,7 @@ func goal() -> Vector3:
 	if state == State.PICKUP:
 		return points[def()["start"]]
 	if state == State.RUN:
-		if def()["id"] == "chase" and is_instance_valid(suspect_car):
+		if def()["kind"] == "chase" and is_instance_valid(suspect_car):
 			return suspect_car.global_position
 		return points[def()["goal"]]
 	return Vector3.INF
@@ -136,15 +154,15 @@ func begin(i: int) -> void:
 	t_left = d["time"]
 	result = ""
 	main.say(d["title"] + ": " + d["intro"], 6.0)
-	match String(d["id"]):
-		"courier":
+	match String(d["kind"]):
+		"deliver":
 			state = State.RUN
-			main.ui.objective.text = "بستهٔ کتاب را به سردر دانشگاه تهران برسان (با ماشین)."
+			main.ui.objective.text = d["objective"]
 			_show_goal(points[d["goal"]])
 		"chase":
 			state = State.RUN
 			_spawn_suspect()
-			main.ui.objective.text = "خودروی مظنون (قرمز) را پیش از ته بزرگراه سعیدی متوقف کن."
+			main.ui.objective.text = d["objective"]
 			goal_marker.visible = false
 		_:
 			state = State.PICKUP
@@ -172,18 +190,20 @@ func _tick(pp: Vector3, car: Car, delta: float) -> void:
 			state = State.RUN
 			_hits_at_pickup = car.health
 			main.say("مسافر سوار شد.", 2.5)
-			main.ui.objective.text = "مسافر را به " + d["goal_fa"] + " برسان."
+			main.ui.objective.text = d["objective"]
 			_show_goal(points[d["goal"]])
 		return
-	if d["id"] == "chase":
+	if d["kind"] == "chase":
 		_chase(car, delta)
 		return
 	if car == null:
 		return   # the job is done by car
 	if absf(car.speed) < 3.0 and _flat(car.global_position, points[d["goal"]]) < GOAL_R:
 		var extra := ""
+		_fare = 0
 		if d["id"] == "taxi":
 			var lost := clampf(_hits_at_pickup - car.health, 0.0, 100.0)
+			_fare = int(maxf(60.0 - lost * 0.6, 10.0))
 			extra = " کرایه: %d هزار تومان." % int(maxf(60.0 - lost * 0.6, 10.0))
 		if rider:
 			rider.process_mode = Node.PROCESS_MODE_INHERIT
@@ -214,7 +234,7 @@ func _spawn_suspect() -> void:
 	_close_t = 0.0
 
 func _physics_process(delta: float) -> void:
-	if state != State.RUN or current < 0 or def()["id"] != "chase" or not is_instance_valid(suspect_car):
+	if state != State.RUN or current < 0 or def()["kind"] != "chase" or not is_instance_valid(suspect_car):
 		return
 	drive_suspect(delta)
 
@@ -255,15 +275,28 @@ func _chase(car: Car, delta: float) -> void:
 
 # ---------------------------------------------------------------- outcome
 
+var _fare := 0
+
+## Phase 2: a finished job pays its reward (or the fare), raises reputation and is saved.
 func succeed(text: String) -> void:
-	done[def()["id"]] = true
-	result = "ok:" + def()["id"]
+	var d := def()
+	done[d["id"]] = true
+	result = "ok:" + d["id"]
+	var pay := int(d["reward"]) + _fare
+	_fare = 0
+	Progress.add_money(pay)
+	Progress.add_rep(int(d["rep"]))
+	Progress.finish(d["id"])
+	Progress.save()
 	Sfx.play(main, "mission-success", -3.0)
-	main.say("مأموریت «" + def()["title"] + "» انجام شد. " + text, 5.0)
+	var paid := (" +%s هزار تومان." % Progress.fa_num(pay)) if pay > 0 and d["id"] != "taxi" else ""
+	main.say("مأموریت «" + d["title"] + "» انجام شد. " + text + paid, 5.0)
 	_end()
 
 func fail(text: String) -> void:
 	result = "fail:" + def()["id"]
+	Progress.add_rep(-1)
+	Progress.save()
 	Sfx.play(main, "mission-fail", -3.0)
 	main.say("مأموریت «" + def()["title"] + "» ناموفق بود. " + text, 5.0)
 	_end()
@@ -281,7 +314,12 @@ func _end() -> void:
 		get_tree().create_timer(4.0).timeout.connect(func(): if is_instance_valid(r): r.queue_free())
 	rider = null
 
-## Running over someone during a job fails it (Arash is police).
+## Running over someone during a job fails it (Arash's name as a courier is at stake).
 func on_run_over() -> void:
+	# phase 2: a fine and a hit to reputation, no chase
+	Progress.add_money(-20)
+	Progress.add_rep(-3)
 	if active():
-		fail("یک شهروند را زیر گرفتی.")
+		fail("یک عابر را زیر گرفتی. ۲۰ هزار تومان جریمه شدی.")
+	else:
+		main.say("یک عابر را زیر گرفتی. ۲۰ هزار تومان جریمه و اعتبارت کم شد.", 3.5)

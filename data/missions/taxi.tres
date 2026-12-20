@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "taxi"
+line = "free"
+kind = "ride"
+title = "مسافر تهرانسر"
+intro = "مسافری در تهرانسر به میدان آزادی می‌رود. سوارش کن و سالم برسان؛ هر ضربه از کرایه کم می‌کند."
+objective = "مسافر را به میدان آزادی برسان."
+start = "taxi_pickup"
+goal = "taxi_drop"
+goal_fa = "میدان آزادی"
+time = 220.0
+reward = 0
+rep = 1
+requires = PackedStringArray()
+enabled = true
+repeatable = true

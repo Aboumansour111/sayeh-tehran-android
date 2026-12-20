@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "courier"
+line = "free"
+kind = "deliver"
+title = "پیک کتاب"
+intro = "بستهٔ کتاب برای کتابخانهٔ دانشگاه تهران. پیش از تمام شدن وقت به سردر دانشگاه در خیابان انقلاب برسان."
+objective = "بستهٔ کتاب را به سردر دانشگاه تهران برسان (با ماشین)."
+start = "courier_pickup"
+goal = "courier_drop"
+goal_fa = "سردر دانشگاه تهران"
+time = 170.0
+reward = 80
+rep = 2
+requires = PackedStringArray()
+enabled = true
+repeatable = true

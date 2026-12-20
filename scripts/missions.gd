@@ -52,6 +52,7 @@ var cps_total := 0
 const CP_R := 14.0
 const RUSH_MIN := 450.0
 const RUSH_MAX := 950.0
+var props_total := 0
 var chapter_end := false   # set once chapter 1 ends (smoke test)
 var result := ""          # last outcome, for the smoke test: "ok:<id>" or "fail:<id>"
 
@@ -74,6 +75,7 @@ func setup(p_main: Node, index: Dictionary) -> void:
 		m.global_position = points[d["start"]]
 		m.visible = false
 		starts.append(m)
+	props_total = StoryProps.build(self, points, astar)   # phase 4: the chapter's places
 	goal_marker = _column(Color(1.0, 0.78, 0.2, 0.30), 2.4)
 	add_child(goal_marker)
 	goal_marker.visible = false
@@ -404,6 +406,8 @@ func succeed(text: String) -> void:
 	Progress.finish(d["id"])
 	if String(d["sets"]) != "":
 		Progress.flags[String(d["sets"])] = true
+		if String(d["sets"]) == "office":
+			StoryProps.set_office(true)
 	var ch_end := false
 	if not Progress.flags.get("chapter1_done", false):
 		ch_end = true

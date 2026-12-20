@@ -732,6 +732,7 @@ func _on_button(id: String) -> void:
 				player.cam.current = true
 				title_cam.current = false
 				var had := Progress.load_game()
+				StoryProps.set_office(Progress.flags.get("office", false))
 				if had:
 					say("خوش برگشتی، آرش. کارهای تازه روی نقشه منتظرند.", 4.0)
 				else:
@@ -1846,7 +1847,7 @@ func _gate_b_test() -> String:
 			return "model %s has no LOD0/LOD1" % id
 		if not is_equal_approx(m.scale.x, 1.0):
 			return "model %s scale %.2f" % [id, m.scale.x]
-	if Streamer.clear_zones.size() != 3:
+	if Streamer.clear_zones.size() != 3 + StoryProps.zones:   # the owner's three models + the story props
 		return "clear zones %d" % Streamer.clear_zones.size()
 	if bicycles.size() < 8:
 		return "bicycles %d" % bicycles.size()
@@ -2022,7 +2023,9 @@ func _gate3_test() -> String:
 		if missions.result != "ok:" + String(d["id"]):
 			return "mission %s not won (%s, state %d)" % [d["id"], missions.result, missions.state]
 	missions.force_enabled.clear()
-	print("CHAPTER 1 end: %s, office %s" % [missions.chapter_end, Progress.flags.get("office", false)])
+	print("CHAPTER 1 end: %s, office %s; story props %d, office sign '%s'" % [missions.chapter_end, Progress.flags.get("office", false), missions.props_total, StoryProps.office_sign.text])
+	if missions.props_total < 5 or StoryProps.office_sign.text != "پیک آرش":
+		return "story props: %d placed, sign '%s'" % [missions.props_total, StoryProps.office_sign.text]
 	if not missions.chapter_end or not Progress.flags.get("office", false):
 		return "chapter 1 did not end (or no office)"
 	print("PROGRESS after the jobs: money %d (was %d), rep %d, done %s" % [Progress.money, money0, Progress.rep, str(Progress.done)])

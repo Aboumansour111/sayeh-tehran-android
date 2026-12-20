@@ -25,6 +25,16 @@ extends Resource
 ## race: metres between checkpoints along the route. race and rush: extra pay per second left.
 @export var checkpoint_m := 160.0
 @export var bonus_per_s := 0.5
+## "visit": reach the goal any way. "photo": reach the goal on foot and take a picture with the
+## reporter's camera (the old fire button).
+## Paid when the job starts (e.g. the office); the job is not offered while the wallet is short.
+@export var cost := 0
+## A flag set in the save when the job is done (e.g. "office").
+@export var sets := ""
+## The rider's model for "ride" jobs.
+@export var rider_model := "npc_business"
+## Said after the reward line (story beat).
+@export_multiline var outro := ""
 ## Ids that must be done first.
 @export var requires := PackedStringArray()
 ## Shown on the map in this version.
@@ -35,4 +45,4 @@ extends Resource
 func to_dict() -> Dictionary:
 	return {"id": id, "line": line, "kind": kind, "title": title, "intro": intro, "objective": objective,
 		"start": start, "goal": goal, "goal_fa": goal_fa, "time": time, "reward": reward, "rep": rep,
-		"checkpoint_m": checkpoint_m, "bonus_per_s": bonus_per_s, "requires": requires, "enabled": enabled, "repeatable": repeatable}
+		"checkpoint_m": checkpoint_m, "bonus_per_s": bonus_per_s, "cost": cost, "sets": sets, "rider_model": rider_model, "outro": outro, "requires": requires, "enabled": enabled, "repeatable": repeatable}

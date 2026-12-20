@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "b2"
+line = "b"
+kind = "race"
+title = "مسابقهٔ باشگاهی: اکباتان تا تهرانسر"
+intro = "مسیر بسته‌شدهٔ باشگاه از اکباتان تا تهرانسر. رانندگان باتجربه هم آمده‌اند."
+objective = "از دروازه‌های زرد بگذر"
+start = "ekbatan_west"
+goal = "tehransar_hub"
+goal_fa = "خط پایان"
+outro = "اسم آرش در جدول باشگاه بالا رفت."
+time = 150.0
+reward = 150
+rep = 3
+checkpoint_m = 170.0
+bonus_per_s = 1.0
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("b1")
+enabled = true
+repeatable = true

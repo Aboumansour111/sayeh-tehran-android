@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "a4"
+line = "a"
+kind = "deliver"
+title = "رقیب بزرگ"
+intro = "شرکت بزرگ «پیک‌رسان» قول داده این سفارش را نیم ساعته برساند و قیمت را شکسته. اگر تو زودتر برسانی، مشتری با تو قرارداد می‌بندد."
+objective = "از «پیک‌رسان» زودتر به صادقیه برس."
+start = "azadi_north"
+goal = "sadeghieh"
+goal_fa = "صادقیه"
+outro = "زودتر رسیدی. مشتری قرارداد ماهانه را به آرش داد، نه به «پیک‌رسان»."
+time = 95.0
+reward = 110
+rep = 4
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a3")
+enabled = true
+repeatable = false

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "b1"
+line = "b"
+kind = "race"
+title = "مسابقهٔ باشگاهی: آزادی تا مهرآباد"
+intro = "باشگاه رانندگی امشب مسیر میدان آزادی تا فرودگاه را بسته و مسابقه گذاشته. از همهٔ دروازه‌ها رد شو."
+objective = "از دروازه‌های زرد بگذر"
+start = "azadi_west"
+goal = "airport_gate"
+goal_fa = "خط پایان"
+outro = "داور باشگاه گفت مسابقهٔ بعدی در اکباتان است."
+time = 110.0
+reward = 100
+rep = 2
+checkpoint_m = 150.0
+bonus_per_s = 1.0
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray()
+enabled = true
+repeatable = true

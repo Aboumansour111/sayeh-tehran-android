@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "c2"
+line = "c"
+kind = "photo"
+title = "تابلوی بار فرودگاه"
+intro = "نیلوفر: «در بخش بار فرودگاه تابلوی بسته‌های جامانده هست. پیاده شو و با دوربینم از آن عکس بگیر.»"
+objective = "پیاده به بخش بار فرودگاه برو و با «دوربین» عکس بگیر."
+start = "ekbatan"
+goal = "airport_cargo"
+goal_fa = "بخش بار فرودگاه"
+outro = "روی تابلو اسم پدربزرگ نیلوفر هست؛ مقصد: مشهد! ادامهٔ ماجرا در فصل بعد."
+time = 240.0
+reward = 0
+rep = 2
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("c1", "a2")
+enabled = true
+repeatable = false

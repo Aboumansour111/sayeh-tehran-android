@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "a5"
+line = "a"
+kind = "deliver"
+title = "دفتر اول"
+intro = "وقتش رسیده: یک دفتر کوچک کنار میدان آزادی. ۳۰۰ هزار تومان پیش‌پرداخت دادی؛ قرارداد امضاشده را به بنگاه در آپادانا برسان."
+objective = "قرارداد دفتر را به بنگاه آپادانا برسان."
+start = "azadi_north"
+goal = "apadana"
+goal_fa = "بنگاه آپادانا"
+outro = "دفتر «پیک آرش» کنار میدان آزادی مال توست. از این به بعد بازی آنجا ذخیره می‌شود."
+time = 180.0
+reward = 0
+rep = 5
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 300
+sets = "office"
+rider_model = "npc_business"
+requires = PackedStringArray("a4")
+enabled = true
+repeatable = false

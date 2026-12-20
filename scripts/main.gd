@@ -750,7 +750,13 @@ func _on_button(id: String) -> void:
 			_update_prompts()
 		"fire":
 			if player.car == null:
-				_fire()
+				if phase == Phase.FREE:
+					# phase 4 (new story): the button is Niloufar's camera; the old _fire is kept for the old case
+					Sfx.play(self, "ui-click", -4.0)
+					if not missions.take_photo() and not missions.wants_photo():
+						say("دوربین: اینجا چیزی برای عکس گرفتن نیست.", 2.0)
+				else:
+					_fire()
 		"jump":
 			player.jump()
 		"horn":
@@ -814,6 +820,7 @@ func _start_free() -> void:
 	ui.timer_lbl.text = ""
 	ui.objective.text = "گشت آزاد: به یکی از نشانه‌های آبی روی نقشه برو."
 	Progress.changed = true
+	ui.set_button_text("fire", "دوربین")
 	missions.open()
 
 func _fire() -> void:
@@ -1976,6 +1983,18 @@ func _gate3_test() -> String:
 				c.global_transform = Transform3D(sc.global_transform.basis, sc.global_position + sc.global_transform.basis.z * 8.0)
 				c.speed = 0.0
 				await get_tree().physics_frame
+		elif d["kind"] == "photo":
+			var gp: Vector3 = missions.points[d["goal"]]
+			streamer.stream_now(gp)
+			player.leave(true)
+			player.global_position = gp + Vector3(3, 0, 0)
+			await _wait(3)
+			missions.take_photo()
+			await _wait(2)
+			c.global_transform = Transform3D(Basis.IDENTITY, gp + Vector3(0, 0, 4))
+			player.global_position = c.global_position + Vector3(2, 0, 0)
+			player.enter(c, true)
+			await _wait(2)
 		elif d["kind"] == "race":
 			print("MISSION race: %d checkpoints" % missions.cps_total)
 			if missions.cps_total < 3:
@@ -2003,6 +2022,9 @@ func _gate3_test() -> String:
 		if missions.result != "ok:" + String(d["id"]):
 			return "mission %s not won (%s, state %d)" % [d["id"], missions.result, missions.state]
 	missions.force_enabled.clear()
+	print("CHAPTER 1 end: %s, office %s" % [missions.chapter_end, Progress.flags.get("office", false)])
+	if not missions.chapter_end or not Progress.flags.get("office", false):
+		return "chapter 1 did not end (or no office)"
 	print("PROGRESS after the jobs: money %d (was %d), rep %d, done %s" % [Progress.money, money0, Progress.rep, str(Progress.done)])
 	if Progress.money <= money0:
 		return "progress: the jobs paid nothing"

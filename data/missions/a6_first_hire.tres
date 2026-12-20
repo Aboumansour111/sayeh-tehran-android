@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "a6"
+line = "a"
+kind = "ride"
+title = "اولین همکار"
+intro = "کاوه، یک موتورسوار جوان از تهرانسر، می‌خواهد پیک شرکت تو شود. سوارش کن و به دفتر بیاورش."
+objective = "کاوه را به دفتر کنار میدان آزادی برسان."
+start = "tehransar_hub"
+goal = "azadi_north"
+goal_fa = "دفتر کنار میدان آزادی"
+outro = "کاوه اولین پیک استخدامی شرکت شد. «پیک‌رسان» حالا اسم آرش را می‌شناسد."
+time = 240.0
+reward = 80
+rep = 5
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = ""
+rider_model = "npc_teen"
+requires = PackedStringArray("a5")
+enabled = true
+repeatable = false

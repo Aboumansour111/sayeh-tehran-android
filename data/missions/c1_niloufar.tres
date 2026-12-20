@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "c1"
+line = "c"
+kind = "visit"
+title = "بستهٔ گمشده"
+intro = "نیلوفر، دوست خبرنگار آرش: «بستهٔ نامه‌های قدیمی پدربزرگم سه هفته است گم شده. آخرین بار در انبار اکباتان ثبت شده. کمکم می‌کنی؟»"
+objective = "به انبار پست اکباتان برو."
+start = "azadi_south"
+goal = "ekbatan"
+goal_fa = "انبار پست اکباتان"
+outro = "انباردار گفت بسته را اشتباهی برای بار هوایی فرستاده‌اند؛ به فرودگاه."
+time = 240.0
+reward = 0
+rep = 2
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray()
+enabled = true
+repeatable = false

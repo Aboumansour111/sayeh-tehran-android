@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "a1"
+line = "a"
+kind = "deliver"
+title = "اولین سفارش"
+intro = "اولین مشتری شرکت پیکِ نداشتهٔ آرش: یک جعبه شیرینی برای تولد، از میدان آزادی تا اکباتان. سالم و به‌موقع برسان."
+objective = "جعبهٔ شیرینی را به اکباتان برسان."
+start = "azadi_east"
+goal = "ekbatan"
+goal_fa = "اکباتان"
+outro = "مشتری راضی بود و شمارهٔ آرش را به همسایه‌ها داد."
+time = 150.0
+reward = 60
+rep = 2
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray()
+enabled = true
+repeatable = false

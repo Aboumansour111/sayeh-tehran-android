@@ -12,6 +12,7 @@ static var money := START_MONEY
 static var rep := START_REP      # 0..100, instead of police stars
 static var skill := 0.0          # grows with clean driving on jobs
 static var done := {}            # mission id -> times finished
+static var flags := {}           # story flags ("office", "chapter1_done")
 static var changed := true       # HUD redraws its line only when this is set
 
 static func reset() -> void:
@@ -19,6 +20,7 @@ static func reset() -> void:
 	rep = START_REP
 	skill = 0.0
 	done = {}
+	flags = {}
 	changed = true
 
 static func add_money(k: int) -> void:
@@ -37,7 +39,7 @@ static func is_done(id: String) -> bool:
 	return int(done.get(id, 0)) > 0
 
 static func to_dict() -> Dictionary:
-	return {"version": VERSION, "money": money, "rep": rep, "skill": skill, "done": done}
+	return {"version": VERSION, "money": money, "rep": rep, "skill": skill, "done": done, "flags": flags}
 
 static func from_dict(d: Dictionary) -> bool:
 	if int(d.get("version", 0)) < 1 or int(d.get("version", 0)) > VERSION:
@@ -50,6 +52,11 @@ static func from_dict(d: Dictionary) -> bool:
 	if dd is Dictionary:
 		for k in dd:
 			done[String(k)] = int(dd[k])
+	flags = {}
+	var ff = d.get("flags", {})
+	if ff is Dictionary:
+		for k in ff:
+			flags[String(k)] = bool(ff[k])
 	changed = true
 	return true
 

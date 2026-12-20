@@ -12,7 +12,11 @@ enum State { IDLE, TO_START, PICKUP, RUN, OVER }
 
 ## Phase 2: the jobs are data (data/missions/*.tres, MissionDef), read once into DEFS as dictionaries.
 ## The old suspect chase stays as a file (enabled = false) for the tests; the new story does not show it.
-const FILES := ["courier", "student", "taxi", "chase_legacy", "rush_azadi", "race_saeedi"]
+const FILES := ["courier", "student", "taxi", "chase_legacy", "rush_azadi", "race_saeedi",
+	"a1_first_order", "a2_airport_parcel", "a3_hurried_fare", "a4_rival", "a5_office", "a6_first_hire",
+	"b1_club_azadi", "b2_club_ekbatan", "c1_niloufar", "c2_cargo_photo"]
+## Phase 4: chapter 1 ends when these are done.
+const CHAPTER1 := ["a6", "b2", "c2"]
 static var DEFS: Array = _load_defs()
 
 static func _load_defs() -> Array:
@@ -48,6 +52,7 @@ var cps_total := 0
 const CP_R := 14.0
 const RUSH_MIN := 450.0
 const RUSH_MAX := 950.0
+var chapter_end := false   # set once chapter 1 ends (smoke test)
 var result := ""          # last outcome, for the smoke test: "ok:<id>" or "fail:<id>"
 
 func setup(p_main: Node, index: Dictionary) -> void:
@@ -58,6 +63,11 @@ func setup(p_main: Node, index: Dictionary) -> void:
 		if v is Array:
 			points[k] = Vector3(v[0], 0, v[1])
 	points["courier_drop"] = Places.UNIV_DROP   # v9.5 gate B: in front of the university gate model
+	# phase 4: chapter 1 places, snapped to the route graph (tools: nearest graph point to these)
+	var astar: AStar3D = main.ui.map.astar
+	for k in CH1_POINTS:
+		var v: Vector2 = CH1_POINTS[k]
+		points[k] = astar.get_point_position(astar.get_closest_point(Vector3(v.x, 0, v.y)))
 	for d in DEFS:
 		var m := _column(Color(0.35, 0.85, 1.0, 0.30), 3.0)
 		add_child(m)
@@ -90,9 +100,19 @@ func open() -> void:
 		starts[i].visible = available(DEFS[i]) and not done.has(DEFS[i]["id"])
 
 ## Phase 2: shown on the map when enabled (or forced on by a test) and its required jobs are done.
+const CH1_POINTS := {
+	"azadi_east": Vector2(144, 0), "azadi_north": Vector2(0, -140), "azadi_south": Vector2(0, 140),
+	"azadi_west": Vector2(-204, 0), "ekbatan": Vector2(-549, -93.5), "ekbatan_west": Vector2(-619, -90.5),
+	"airport_gate": Vector2(-623, 54), "airport_cargo": Vector2(-699.5, 12), "apadana": Vector2(-182, -311.5),
+	"sadeghieh": Vector2(106.5, -485.5), "tehransar_hub": Vector2(-1434, 6),
+}
 var force_enabled := {}   # id -> true (tests)
 func available(d: Dictionary) -> bool:
 	if not (bool(d["enabled"]) or force_enabled.has(d["id"])):
+		return false
+	if not bool(d["repeatable"]) and Progress.is_done(d["id"]):
+		return false
+	if Progress.money < int(d["cost"]):
 		return false
 	for r in d["requires"]:
 		if not Progress.is_done(String(r)):
@@ -162,6 +182,8 @@ func begin(i: int) -> void:
 		s.visible = false
 	t_left = d["time"]
 	result = ""
+	if int(d["cost"]) > 0:
+		Progress.add_money(-int(d["cost"]))
 	main.say(d["title"] + ": " + d["intro"], 6.0)
 	match String(d["kind"]):
 		"deliver":
@@ -178,6 +200,10 @@ func begin(i: int) -> void:
 			_plan_race(points[d["start"]], points[d["goal"]], float(d["checkpoint_m"]))
 			main.ui.objective.text = d["objective"] + " (۱ از %s)" % Progress.fa_num(cps_total)
 			_show_goal(cps[0])
+		"visit", "photo":
+			state = State.RUN
+			main.ui.objective.text = d["objective"]
+			_show_goal(points[d["goal"]])
 		"chase":
 			state = State.RUN
 			_spawn_suspect()
@@ -196,7 +222,7 @@ func _show_goal(p: Vector3) -> void:
 func _spawn_rider(p: Vector3) -> void:
 	rider = Npc.new()
 	main.add_child(rider)
-	rider.setup({"model": "npc_teen" if def()["id"] == "student" else "npc_business"}, 0.0, 0.0, 1.0, main.rng)
+	rider.setup({"model": "npc_teen" if def()["id"] == "student" else String(def()["rider_model"])}, 0.0, 0.0, 1.0, main.rng)
 	rider.fixed = true
 	rider.global_position = p + Vector3(4.0, 0, 0)
 
@@ -218,6 +244,12 @@ func _tick(pp: Vector3, car: Car, delta: float) -> void:
 	if d["kind"] == "race":
 		_race(car)
 		return
+	if d["kind"] == "visit":
+		if _flat(pp, points[d["goal"]]) < GOAL_R + 4.0:
+			succeed("")
+		return
+	if d["kind"] == "photo":
+		return   # the camera button finishes it (take_photo)
 	if car == null:
 		return   # the job is done by car
 	var gp: Vector3 = points["rush_goal"] if d["kind"] == "rush" else points[d["goal"]]
@@ -233,6 +265,25 @@ func _tick(pp: Vector3, car: Car, delta: float) -> void:
 			rider.visible = true
 			rider.global_position = car.global_position + car.global_transform.basis.x * 2.5
 		succeed("رسید. زمان باقی‌مانده: " + main._clock(t_left) + "." + extra)
+
+# ---------------------------------------------------------------- phase 4: the reporter's camera
+
+## True while a photo job waits for its picture (the HUD shows the camera button then).
+func wants_photo() -> bool:
+	return state == State.RUN and current >= 0 and def()["kind"] == "photo"
+
+## The camera button: a picture counts within 25 m of the goal, on foot.
+func take_photo() -> bool:
+	if not wants_photo():
+		return false
+	if main.player.car != null:
+		main.say("از ماشین پیاده شو تا عکس بگیری.", 2.5)
+		return false
+	if _flat(main.player.global_position, points[def()["goal"]]) > 25.0:
+		main.say("خیلی دوری؛ نزدیک نشانهٔ زرد عکس بگیر.", 2.5)
+		return false
+	succeed("عکس گرفته شد.")
+	return true
 
 # ---------------------------------------------------------------- phase 3: rush and race
 
@@ -351,11 +402,26 @@ func succeed(text: String) -> void:
 	Progress.add_money(pay)
 	Progress.add_rep(int(d["rep"]))
 	Progress.finish(d["id"])
+	if String(d["sets"]) != "":
+		Progress.flags[String(d["sets"])] = true
+	var ch_end := false
+	if not Progress.flags.get("chapter1_done", false):
+		ch_end = true
+		for k in CHAPTER1:
+			if not Progress.is_done(k):
+				ch_end = false
+		if ch_end:
+			Progress.flags["chapter1_done"] = true
 	Progress.save()
 	Sfx.play(main, "mission-success", -3.0)
 	var paid := (" +%s هزار تومان." % Progress.fa_num(pay)) if pay > 0 and d["id"] != "taxi" else ""
-	main.say("مأموریت «" + d["title"] + "» انجام شد. " + text + paid, 5.0)
+	var outro := String(d["outro"])
+	main.say("مأموریت «" + d["title"] + "» انجام شد. " + text + paid + ("\n" + outro if outro != "" else ""), 7.0 if outro != "" else 5.0)
 	_end()
+	if ch_end:
+		chapter_end = true
+		get_tree().create_timer(7.5).timeout.connect(func():
+			main.say("پایان فصل ۱: میدان آزادی و فرودگاه.\nشرکت پیک آرش راه افتاد؛ ادامهٔ ماجرای نیلوفر در فصل ۲.", 9.0))
 
 func fail(text: String) -> void:
 	result = "fail:" + def()["id"]

@@ -59,7 +59,10 @@ func _ready() -> void:
 		safe["warm"] = true
 	if BootTrace.prev_last.contains("van"):
 		safe["vans"] = true
+	var render_line := BootTrace.render_safe(safe, BootTrace.prev_last != "")   # phase 5e, phones only
 	BootTrace.save_safe(safe)
+	if render_line != "":
+		prev_boot += ("\n" if prev_boot != "" else "") + render_line
 	if safe.get("models", false):
 		ModelsV2.disabled = true
 		prev_boot += "\nحالت امن: مدل‌های بزرگ بار نمی‌شوند."
@@ -218,7 +221,7 @@ var _dyn_acc := 0.0
 var _dyn_n := 0
 
 func _render_scale() -> void:
-	if not OS.has_feature("mobile"):
+	if not OS.has_feature("mobile") or BootTrace.render_is_off("scale"):
 		return
 	var h := float(DisplayServer.window_get_size().y)
 	if h > 0.0:
@@ -228,7 +231,7 @@ func _render_scale() -> void:
 ## v9.3 dynamic resolution (phones only): once a second, if frames took longer than 1/30 s on average
 ## the 3D view renders 5% smaller (down to 0.8 of its size), and back up when they are under 1/40 s.
 func _dynamic_scale(delta: float) -> void:
-	if not OS.has_feature("mobile"):
+	if not OS.has_feature("mobile") or BootTrace.render_is_off("scale"):
 		return
 	_dyn_acc += delta
 	_dyn_n += 1
@@ -331,6 +334,15 @@ func _environment() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.03
 	env.adjustment_saturation = 0.95   # 15% less than before (1.12): the grass and the golden cast were too strong
+	# Phase 5e render safe mode (phones only, see BootTrace.RENDER_KEYS)
+	if BootTrace.render_is_off("adjust"):
+		env.adjustment_enabled = false
+	if BootTrace.render_is_off("fog"):
+		env.fog_enabled = false
+	if BootTrace.render_is_off("sky"):
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.72, 0.68, 0.68)   # about the panorama's average
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

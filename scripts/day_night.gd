@@ -67,7 +67,8 @@ func _apply() -> void:
 	_sun.shadow_enabled = n < 0.6
 	_fill.light_energy = lerpf(_day["fill"], 0.10, n)
 	# the city's baked and unshaded surfaces do not follow the lights: the night is also a darker grade
-	_env.adjustment_brightness = lerpf(_day["bright"], 0.42, n)
+	if _env.adjustment_enabled:   # off on a phone in render safe mode (phase 5e)
+		_env.adjustment_brightness = lerpf(_day["bright"], 0.42, n)
 	CarModels.set_van_lamps(n)   # the vans' head and tail lamps
 
 ## "۱۷:۳۰" style clock text for the map or the pause screen.

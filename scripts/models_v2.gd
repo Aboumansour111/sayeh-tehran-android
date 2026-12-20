@@ -59,12 +59,18 @@ func load_now() -> void:
 ## phone (run 132 and 134 died inside the first model's first step, which only listed this folder).
 ## tools/dev/models_v2_tex.py writes new files here; add them to this list.
 const TEX_FILES := ["azadi_masts_base.png", "azadi_pitch_base.png", "azadi_seating_base.png", "azadi_stadium_base.png", "azadi_track_base.png", "bicycle_frame_base.png", "bicycle_handlebar_base.png", "bicycle_pedals_base.png", "bicycle_wheel_front_base.png", "bicycle_wheel_rear_base.png", "cargo_board_main_base.png", "cargo_board_sign_panel_base.png", "mehrabad_glass_base.png", "mehrabad_terminal_base.png", "motorbike_125_handlebar_base.png", "motorbike_125_wheel_front_base.png", "motorbike_125_wheel_rear_base.png", "motorbike_body_base.png", "office_shop_glass_base.png", "office_shop_main_base.png", "office_shop_sign_panel_base.png", "post_depot_main_base.png", "post_depot_sign_panel_base.png", "race_arch_main_base.png", "race_arch_sign_panel_base.png", "ut_gate_base.png", "ut_gate_booths_base.png", "van_body_base.png", "van_glass_base.png", "van_lights_base.png", "van_wheel_base.png"]
+## Phase 5e: the pictures with no committed .import (imported lossless, no mipmaps). Render safe mode
+## "tex" (phones) leaves them off and the surfaces keep their imported material.
+const LOSSLESS_TEX := ["cargo_board_main_base.png", "cargo_board_sign_panel_base.png", "office_shop_glass_base.png", "office_shop_main_base.png", "office_shop_sign_panel_base.png", "post_depot_main_base.png", "post_depot_sign_panel_base.png", "race_arch_main_base.png", "race_arch_sign_panel_base.png", "van_body_base.png", "van_glass_base.png", "van_lights_base.png", "van_wheel_base.png"]
+static func _tex_ok(file: String) -> bool:
+	return not (BootTrace.render_is_off("tex") and LOSSLESS_TEX.has(file))
+
 static func _tex_paths(id: String) -> Array:
 	var out := []
 	var pre := id.split("_")[0] + "_"
 	for f in TEX_FILES:
 		var n: String = f
-		if n.begins_with(pre):
+		if n.begins_with(pre) and _tex_ok(n):
 			out.append(DIR + "tex/" + n)
 	return out
 
@@ -224,7 +230,7 @@ static func _shared(m: Material, id: String) -> Material:
 		var sm := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
 		var base := m.resource_name.trim_suffix("_baked")
 		for p in [DIR + "tex/" + id + "_" + base + "_base.png", DIR + "tex/" + base + "_base.png"]:
-			if ResourceLoader.exists(p):
+			if ResourceLoader.exists(p) and _tex_ok(p.get_file()):
 				sm.albedo_texture = load(p)
 				break
 		sm.normal_enabled = false

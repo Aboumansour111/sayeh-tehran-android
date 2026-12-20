@@ -80,7 +80,7 @@ static var slowest := [0.0, -1, ""]
 func step() -> int:
 	var st := _state
 	var t0 := Time.get_ticks_usec()
-	if st in [0, 2, 4, 8]:
+	if st in [0, 2, 4, 8] or (st == 10 and _req < _paths.size()):
 		BootTrace.mark("model %s state %d" % [model, st])
 	var r := _step()
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
@@ -92,21 +92,26 @@ func _step() -> int:
 	match _state:
 		0:
 			_paths = [DIR + model + "_LOD0.glb", DIR + model + "_LOD1.glb"]
-			# phase 5: the model's shared textures load on the loader thread too (a 512 px picture loaded
-			# on the main thread inside a material slice took several ms)
+			# phase 5: the model's shared textures are loaded before the material slices (a 512 px picture
+			# loaded inside a material slice made one step 17 ms)
 			_paths.append_array(_tex_paths(model))
 			_req = 0
 			_state = 10
 			return 1
 		10:
-			# one load request a step (each one costs a little on the main thread)
-			ResourceLoader.load_threaded_request(_paths[_req])
+			# One file a step, on the main thread. Run 130 (GLBs and pictures on the loader thread) stopped
+			# at the first model on the owner's phone (Compatibility renderer); a GLB load is a longer step
+			# but safe. State 1 is kept for a later return to threaded loads.
+			var p: String = _paths[_req]
+			_scenes[p] = load(p)
 			_req += 1
 			if _req >= _paths.size():
 				_state = 1
 			return 1
 		1:
 			for p in _paths:
+				if _scenes.has(p):
+					continue
 				var s := ResourceLoader.load_threaded_get_status(p)
 				if s == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 					return 0
@@ -115,7 +120,8 @@ func _step() -> int:
 					_state = 9
 					return 2
 			for p in _paths:
-				_scenes[p] = ResourceLoader.load_threaded_get(p)
+				if not _scenes.has(p):
+					_scenes[p] = ResourceLoader.load_threaded_get(p)
 			_state = 2
 			return 1
 		2:

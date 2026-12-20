@@ -68,6 +68,7 @@ func _apply() -> void:
 	_fill.light_energy = lerpf(_day["fill"], 0.10, n)
 	# the city's baked and unshaded surfaces do not follow the lights: the night is also a darker grade
 	_env.adjustment_brightness = lerpf(_day["bright"], 0.42, n)
+	CarModels.set_van_lamps(n)   # the vans' head and tail lamps
 
 ## "۱۷:۳۰" style clock text for the map or the pause screen.
 func clock_fa() -> String:

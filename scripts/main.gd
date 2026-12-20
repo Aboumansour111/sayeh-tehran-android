@@ -135,6 +135,7 @@ func _ready() -> void:
 	collectibles = Collectibles.new()   # phase 5: the hidden marks
 	add_child(collectibles)
 	collectibles.setup(self, ui.map.astar)
+	_park_vans()
 	BootTrace.mark("marks")
 	streamer.stream_now(START_POS)
 	BootTrace.mark("stream")
@@ -380,6 +381,23 @@ var _street_ids := PackedInt64Array()
 var _street_t := 0.0
 var _srng := RandomNumberGenerator.new()
 
+## Phase 5: a pickup van parked by Arash's office and one at the post depot (the player can take them).
+var vans: Array = []
+func _park_vans() -> void:
+	for spot in [["Story_office", Vector3(7.5, 0, -3.5)], ["Story_depot", Vector3(-12.5, 0, -6.0)]]:
+		var prop := missions.find_child(spot[0], true, false) as Node3D
+		if prop == null:
+			continue
+		var c := Car.new()
+		add_child(c)
+		c.setup("van_pickup", Color.WHITE)
+		c.world = self
+		c.damaged.connect(_on_damaged.bind(c))
+		c.global_transform = prop.global_transform * Transform3D(Basis(Vector3.UP, PI * 0.5), spot[1])
+		cars.append(c)
+		vans.append(c)
+		_set_range(c, 160.0)
+
 func _spawn_street_traffic() -> void:
 	_srng.seed = 9413
 	var models := CarModels.model_names()
@@ -387,7 +405,9 @@ func _spawn_street_traffic() -> void:
 		var c := Car.new()
 		add_child(c)
 		var mdl: String = models[_srng.randi() % models.size()]
-		var taxi := _srng.randf() < 0.3 and mdl != "tara"
+		if k % 6 == 2:
+			mdl = "van_pickup"   # phase 5: one street car in six is the owner's pickup van
+		var taxi := _srng.randf() < 0.3 and mdl != "tara" and mdl != "van_pickup"
 		c.setup(mdl, CarModels.TAXI_YELLOW if taxi else CarModels.PAINTS[_srng.randi() % CarModels.PAINTS.size()], taxi)
 		c.mode = Car.Mode.TRAFFIC
 		c.world = self
@@ -2121,6 +2141,25 @@ func _gate3_test() -> String:
 	print("MARKS %d placed, picked %d, +%d, found %d" % [collectibles.points.size(), got, Progress.money - m0, collectibles.found()])
 	if collectibles.points.size() < 20 or got != 0 or Progress.money - m0 != Collectibles.REWARD:
 		return "hidden marks: %d placed, picked %d" % [collectibles.points.size(), got]
+	var nvan := 0
+	for sc in street_cars:
+		if sc.model == "van_pickup":
+			nvan += 1
+	var v0: Car = vans[0] if vans.size() > 0 else null
+	var wheel_moved := false
+	if v0:
+		var spin: Array = v0.visual.get_meta("spin")
+		var wn := (spin[0] as Dictionary)["node"] as Node3D
+		var b0 := wn.transform
+		CarModels.roll_wheels(v0.visual, 1.0, 0.3)
+		wheel_moved = not wn.transform.is_equal_approx(b0)
+		CarModels.roll_wheels(v0.visual, 0.0, 0.0)
+	day_night.set_hour(23.0)
+	var lamp_night := CarModels.van_lamp.emission_energy_multiplier if CarModels.van_lamp else 0.0
+	day_night.set_hour(DayNight.START_HOUR)
+	print("VANS street %d, parked %d, wheels turn %s, lamps at 23:00 %.1f" % [nvan, vans.size(), wheel_moved, lamp_night])
+	if nvan < 1 or vans.size() < 2 or not wheel_moved or lamp_night < 1.0:
+		return "vans: street %d parked %d wheels %s lamps %.1f" % [nvan, vans.size(), wheel_moved, lamp_night]
 	print("CHAPTER 2 end: %s, univ contract %s; CHAPTER 3 end: %s, stadium %s, letters %s" % [missions.chapter2_end, Progress.flags.get("univ_contract", false), missions.chapter3_end, Progress.flags.get("stadium_contract", false), Progress.flags.get("letters_home", false)])
 	if not missions.chapter2_end or not Progress.flags.get("chapter2_done", false):
 		return "chapter 2 did not end"

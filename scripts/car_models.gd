@@ -22,11 +22,62 @@ const BIKES := {
 	"motorbike_125": {"fa": "موتور ۱۲۵", "len": 1.95, "wid": 0.70, "wheel_r": 0.30, "pitch": 1.15, "bike": true,
 		"seat_y": 0.80, "seat_z": 0.12},
 }
+## Phase 5: the owner's pickup van (assets/models_v4, CC0): street traffic and parked by the courier
+## office and the depot. Origin on the rear axle, front -Z; wheel_* roll about their local X.
+const VANS := {
+	"van_pickup": {"fa": "وانت", "len": 4.82, "wid": 1.66, "wheel_r": 0.32, "pitch": 0.9, "z_min": -3.56, "z_max": 1.25},
+}
+const VAN_DIR := "res://assets/models_v4/"
+const VAN_LOD0_END := 120.0
+const VAN_LOD1_END := 250.0
+## The vans' lamp material, shared: DayNight turns its glow up at night (one material for every van).
+static var van_lamp: StandardMaterial3D
 const BIKE_LOD0_END := 35.0
 const BIKE_LOD1_END := 250.0
 
 static func spec(model: String) -> Dictionary:
+	if VANS.has(model):
+		return VANS[model]
 	return BIKES[model] if BIKES.has(model) else MODELS[model]
+
+## Lamp glow 0 (day) .. 1 (night).
+static func set_van_lamps(night: float) -> void:
+	if van_lamp:
+		van_lamp.emission_energy_multiplier = 2.2 * night
+
+## The van: LOD0 to VAN_LOD0_END, LOD1 to VAN_LOD1_END, both in a "Model" pivot that centres the body
+## on the car's origin; ModelsV2's shared materials (tex/van_*_base.png), the lamps on van_lamp.
+static func _build_van(model: String) -> Node3D:
+	var m: Dictionary = VANS[model]
+	var root := Node3D.new()
+	var pivot := Node3D.new()
+	pivot.name = "Model"
+	pivot.position.z = -(float(m["z_min"]) + float(m["z_max"])) * 0.5
+	root.add_child(pivot)
+	var spin: Array = []
+	for lod in 2:
+		var inst: Node3D = load("%s%s_LOD%d.glb" % [VAN_DIR, model, lod]).instantiate()
+		inst.name = "LOD%d" % lod
+		pivot.add_child(inst)
+		ModelsV2.apply_materials(inst, model)
+		var lamps := inst.get_node_or_null("van_lights") as MeshInstance3D
+		if lamps:
+			if van_lamp == null:
+				van_lamp = (lamps.get_surface_override_material(0) as StandardMaterial3D).duplicate()
+				van_lamp.emission_enabled = true
+				van_lamp.emission = Color(1.0, 0.92, 0.75)
+				van_lamp.emission_texture = van_lamp.albedo_texture
+				van_lamp.emission_energy_multiplier = 0.0
+			lamps.set_surface_override_material(0, van_lamp)
+		ModelsV2._ranges(inst, 0.0 if lod == 0 else VAN_LOD0_END, VAN_LOD0_END if lod == 0 else VAN_LOD1_END, lod == 0)
+		for w in ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"]:
+			var n := inst.get_node_or_null(w) as Node3D
+			if n:
+				spin.append({"node": n, "base": n.transform, "centre": Vector3.ZERO, "axis": Vector3.RIGHT,
+					"front": w.begins_with("wheel_f"), "up": Vector3.UP})
+	root.set_meta("spin", spin)
+	root.set_meta("box", AABB(Vector3(-m["wid"] * 0.5, 0, -m["len"] * 0.5), Vector3(m["wid"], 1.8, m["len"])))
+	return root
 
 ## Motorbike: LOD0 near, LOD1 far, both in a "Lean" pivot at the ground (the body leans in turns);
 ## wheel_front and wheel_rear roll about their own axle (local Y of the GLB node), handlebar turns about
@@ -293,6 +344,8 @@ static func _rel_xform(n: Node3D, root: Node3D) -> Transform3D:
 static func build(model: String, paint: Color, taxi := false) -> Node3D:
 	if BIKES.has(model):
 		return _build_bike(model)
+	if VANS.has(model):
+		return _build_van(model)
 	var m: Dictionary = MODELS[model]
 	var root := Node3D.new()
 	var pivot := Node3D.new()

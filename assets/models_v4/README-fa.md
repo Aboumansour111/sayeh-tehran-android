@@ -22,3 +22,6 @@
 - ۲ فایل GLB (LOD0 و LOD1)
 - ۲ رندر پیش‌نمایش: `van_pickup_front34.png` و `van_pickup_back34.png`
 - `LICENSE.txt` — مجوز CC0
+
+## نکتهٔ بازی
+در مخزن بازی تصویرهای جاسازی‌شدهٔ این دو GLB با `tools/dev/strip_glb_images.py` حذف شده‌اند (حجم APK)؛ رنگ پایهٔ کوچک‌شدهٔ هر متریال در `assets/models_v2/tex/van_*_base.png` است. نسخهٔ کامل در کامیت 86a3855 مانده است.

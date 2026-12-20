@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "b4"
+line = "b"
+kind = "race"
+title = "مسابقهٔ باشگاهی: ارم تا تهرانسر"
+intro = "فینال فصل باشگاه: از کنار پارک ارم، پشت ورزشگاه آزادی، تا تهرانسر؛ مسیر بسته و پر پیچ. جایزه بزرگ است."
+objective = "از دروازه‌های زرد بگذر"
+start = "eram"
+goal = "tehransar_hub"
+goal_fa = "خط پایان"
+outro = "قهرمان فصل باشگاه شدی! داور: «سال بعد هم منتظرت هستیم.»"
+time = 130
+reward = 300
+rep = 4
+checkpoint_m = 160.0
+bonus_per_s = 1.2
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a9", "b3", "c4")
+enabled = true
+repeatable = true

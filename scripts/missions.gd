@@ -15,14 +15,16 @@ enum State { IDLE, TO_START, PICKUP, RUN, OVER }
 const FILES := ["courier", "student", "taxi", "chase_legacy", "rush_azadi", "race_saeedi",
 	"a1_first_order", "a2_airport_parcel", "a3_hurried_fare", "a4_rival", "a5_office", "a6_first_hire",
 	"b1_club_azadi", "b2_club_ekbatan", "c1_niloufar", "c2_cargo_photo",
-	"a7_univ_contract", "a8_enghelab_books", "a9_univ_rival", "b3_club_enghelab", "c3_old_bookseller", "c4_laleh_bench"]
+	"a7_univ_contract", "a8_enghelab_books", "a9_univ_rival", "b3_club_enghelab", "c3_old_bookseller", "c4_laleh_bench",
+	"a10_team_shirts", "a11_late_fan", "a12_stadium_contract", "b4_club_stadium", "c5_aunt_arrives", "c6_letters_home"]
 ## Phase 4: chapter 1 ends when these are done.
 const CHAPTER1 := ["a6", "b2", "c2"]
 ## Phase 5: each chapter ends when the last job of its three lines is done: [jobs, save flag, closing line].
 ## Chapter 2 (Enghelab and the university) opens when chapter 1 is done (its first jobs require a6, b2, c2).
 const CHAPTERS := [
 	[["a6", "b2", "c2"], "chapter1_done", "پایان فصل ۱: میدان آزادی و فرودگاه.\nشرکت پیک آرش راه افتاد؛ فصل ۲ در میدان انقلاب و دانشگاه باز شد."],
-	[["a9", "b3", "c4"], "chapter2_done", "پایان فصل ۲: انقلاب و دانشگاه.\nقرارداد دانشگاه مال شرکت توست و نامه‌های پدربزرگ پیدا شد."],
+	[["a9", "b3", "c4"], "chapter2_done", "پایان فصل ۲: انقلاب و دانشگاه.\nقرارداد دانشگاه مال شرکت توست؛ فصل ۳ در ورزشگاه آزادی و غرب تهران باز شد."],
+	[["a12", "b4", "c6"], "chapter3_done", "پایان فصل ۳: ورزشگاه و غرب تهران.\n«پیک آرش» حالا یک شرکت واقعی است و نامه‌ها به خانه رسید. شهر هنوز پر از کار است."],
 ]
 static var DEFS: Array = _load_defs()
 
@@ -62,6 +64,7 @@ const RUSH_MAX := 950.0
 var props_total := 0
 var chapter_end := false   # set once chapter 1 ends (smoke test)
 var chapter2_end := false  # phase 5
+var chapter3_end := false
 var result := ""          # last outcome, for the smoke test: "ok:<id>" or "fail:<id>"
 
 func setup(p_main: Node, index: Dictionary) -> void:
@@ -117,6 +120,8 @@ const CH1_POINTS := {
 	"sadeghieh": Vector2(106.5, -485.5), "tehransar_hub": Vector2(-1434, 6),
 	# phase 5, chapter 2: Enghelab Square and the university, Laleh Park
 	"enghelab": Vector2(940, -30), "enghelab_west": Vector2(860, -18), "laleh": Vector2(993, -215),
+	# phase 5, chapter 3: Azadi Stadium and the west
+	"stadium_gate": Vector2(-1010, -470), "stadium_west": Vector2(-1296, -330), "eram": Vector2(-860, -440),
 }
 var force_enabled := {}   # id -> true (tests)
 func available(d: Dictionary) -> bool:
@@ -431,8 +436,10 @@ func succeed(text: String) -> void:
 			ch_line = ch[2]
 			if ch[1] == "chapter1_done":
 				chapter_end = true
-			else:
+			elif ch[1] == "chapter2_done":
 				chapter2_end = true
+			else:
+				chapter3_end = true
 	Progress.save()
 	Sfx.play(main, "mission-success", -3.0)
 	var paid := (" +%s هزار تومان." % Progress.fa_num(pay)) if pay > 0 and d["id"] != "taxi" else ""

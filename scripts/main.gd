@@ -30,6 +30,7 @@ var bicycles: Array = []
 var gun_sfx: AudioStreamPlayer
 var streamer: Streamer
 var day_night: DayNight   # phase 5
+var collectibles: Collectibles
 var missions: Missions
 var _last_car: Car = null
 var _area := ""
@@ -107,6 +108,9 @@ func _ready() -> void:
 	missions = Missions.new()
 	add_child(missions)
 	missions.setup(self, streamer.index)
+	collectibles = Collectibles.new()   # phase 5: the hidden marks
+	add_child(collectibles)
+	collectibles.setup(self, ui.map.astar)
 	streamer.stream_now(START_POS)
 	title_cam = Camera3D.new()
 	title_cam.fov = 62.0
@@ -511,14 +515,28 @@ func _garage(delta: float) -> void:
 	if c == null or c.damage_level == 0 or c.global_position.distance_to(GARAGE_POS) > 4.0 or absf(c.speed) > 3.0:
 		_repair_t = 0.0
 		return
+	var cost := repair_cost(c)   # phase 5: the garage charges by the damage
 	if _repair_t == 0.0:
+		if Progress.money < cost:
+			_repair_t = -1.0   # said once until the car leaves the bay
+			say("تعمیر %s هزار تومان است؛ پولت کافی نیست." % Progress.fa_num(cost), 3.0)
+			return
 		Sfx.play3d(c, Sfx.v3("repair_ratchet"), -2.0, 0.03, 8.0)
-		say("در حال تعمیر...", 1.5)
+		say("در حال تعمیر... %s هزار تومان" % Progress.fa_num(cost), 1.5)
+	if _repair_t < 0.0:
+		return
 	_repair_t += delta
 	if _repair_t >= 1.5:
 		c.repair()
+		Progress.add_money(-cost)
+		Progress.save()
 		_repair_t = 0.0
-		say("ماشین تعمیر شد.", 2.0)
+		say("ماشین تعمیر شد. -%s هزار تومان" % Progress.fa_num(cost), 2.0)
+
+## Phase 5: 15 thousand toman per damage stage (a motorbike or bicycle half of that).
+static func repair_cost(c: Car) -> int:
+	var per := 8 if c.is_bike else 15
+	return per * maxi(c.damage_level, 1)
 
 # ---------------------------------------------------------------- game loop
 
@@ -2067,9 +2085,16 @@ func _gate3_test() -> String:
 	if night_sun > 0.4 or night_shadow or day_night._sun.light_energy < 1.0 or not day_night._sun.shadow_enabled:
 		return "day/night does not change the light"
 	day_night.set_hour(DayNight.START_HOUR)
-	print("CHAPTER 2 end: %s, univ contract %s" % [missions.chapter2_end, Progress.flags.get("univ_contract", false)])
+	var m0 := Progress.money
+	var got := collectibles.collect_near(collectibles.points[0])
+	print("MARKS %d placed, picked %d, +%d, found %d" % [collectibles.points.size(), got, Progress.money - m0, collectibles.found()])
+	if collectibles.points.size() < 20 or got != 0 or Progress.money - m0 != Collectibles.REWARD:
+		return "hidden marks: %d placed, picked %d" % [collectibles.points.size(), got]
+	print("CHAPTER 2 end: %s, univ contract %s; CHAPTER 3 end: %s, stadium %s, letters %s" % [missions.chapter2_end, Progress.flags.get("univ_contract", false), missions.chapter3_end, Progress.flags.get("stadium_contract", false), Progress.flags.get("letters_home", false)])
 	if not missions.chapter2_end or not Progress.flags.get("chapter2_done", false):
 		return "chapter 2 did not end"
+	if not missions.chapter3_end or not Progress.flags.get("chapter3_done", false):
+		return "chapter 3 did not end"
 	print("CHAPTER 1 end: %s, office %s; story props %d, office sign '%s'" % [missions.chapter_end, Progress.flags.get("office", false), missions.props_total, StoryProps.office_sign.text])
 	for i in 900:
 		if streamer.extra_steps.is_empty():
@@ -2080,7 +2105,7 @@ func _gate3_test() -> String:
 		if (sm as ModelsV2).model in ["office_shop", "post_depot", "cargo_board", "race_arch"] and (sm as ModelsV2).loaded and sm.get_node_or_null("LOD1") != null:
 			story_models += 1
 	print("STORY MODELS loaded %d" % story_models)
-	if story_models < 6:
+	if story_models < 7:
 		return "story models loaded %d" % story_models
 	if missions.props_total < 5 or StoryProps.office_sign.text != "پیک آرش":
 		return "story props: %d placed, sign '%s'" % [missions.props_total, StoryProps.office_sign.text]

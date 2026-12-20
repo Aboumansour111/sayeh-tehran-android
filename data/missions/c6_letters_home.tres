@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "c6"
+line = "c"
+kind = "ride"
+title = "نامه‌ها به خانه"
+intro = "پدربزرگ در پارک ارم منتظر است؛ همان‌جا که اولین بار با مادربزرگ قدم زده بودند. عمه‌بزرگ و نامه‌ها را به او برسان."
+objective = "عمه‌بزرگ را به پارک ارم برسان."
+start = "airport_gate"
+goal = "eram"
+goal_fa = "پارک ارم"
+outro = "پدربزرگ نامه‌ها را بغل کرد و خندید. نیلوفر: «بهترین داستانی که تا حالا نوشته‌ام.» ماجرای بستهٔ گمشده تمام شد."
+time = 220
+reward = 150
+rep = 5
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = "letters_home"
+rider_model = "npc_business"
+requires = PackedStringArray("c5")
+enabled = true
+repeatable = false

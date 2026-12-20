@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "a10"
+line = "a"
+kind = "deliver"
+title = "پیراهن‌های تیم"
+intro = "یک کارگاه دوخت در تهرانسر پیراهن‌های تیم فوتبال محله را دوخته. بازی ساعت دیگر کنار ورزشگاه آزادی شروع می‌شود؛ برسانشان."
+objective = "پیراهن‌ها را به در ورزشگاه آزادی برسان."
+start = "tehransar_hub"
+goal = "stadium_gate"
+goal_fa = "در ورزشگاه آزادی"
+outro = "مربی تیم شمارهٔ دفترت را گرفت: «ورزشگاه هر هفته بار دارد.»"
+time = 170
+reward = 200
+rep = 3
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a9", "b3", "c4")
+enabled = true
+repeatable = false

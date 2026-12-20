@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "a12"
+line = "a"
+kind = "deliver"
+title = "قرارداد ورزشگاه"
+intro = "مدیر ورزشگاه می‌خواهد پیک ثابت داشته باشد. «پیک‌رسان» هم آمده؛ هر کس مدارک را زودتر به میدان آزادی برساند، برنده است."
+objective = "زودتر از رقیب به میدان آزادی (غرب) برس."
+start = "stadium_gate"
+goal = "azadi_west"
+goal_fa = "میدان آزادی (غرب)"
+outro = "ورزشگاه هم مشتری «پیک آرش» شد. شرکتت حالا در غرب تهران حرفی برای گفتن دارد."
+time = 115
+reward = 380
+rep = 5
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = "stadium_contract"
+rider_model = "npc_business"
+requires = PackedStringArray("a11")
+enabled = true
+repeatable = false

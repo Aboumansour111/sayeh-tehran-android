@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "c5"
+line = "c"
+kind = "visit"
+title = "مسافر مشهد"
+intro = "نیلوفر: «عمه‌بزرگم خودش نامه‌ها را از مشهد می‌آورد! پروازش الان می‌نشیند. برو فرودگاه، من در راهم.»"
+objective = "به ورودی فرودگاه مهرآباد برو."
+start = "ekbatan"
+goal = "airport_gate"
+goal_fa = "ورودی فرودگاه"
+outro = "عمه‌بزرگ با یک بستهٔ نامه‌های بسته‌شده با روبان از سالن آمد بیرون."
+time = 200
+reward = 60
+rep = 2
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a9", "b3", "c4")
+enabled = true
+repeatable = false

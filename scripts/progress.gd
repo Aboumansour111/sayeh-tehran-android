@@ -56,7 +56,8 @@ static func from_dict(d: Dictionary) -> bool:
 	var ff = d.get("flags", {})
 	if ff is Dictionary:
 		for k in ff:
-			flags[String(k)] = bool(ff[k])
+			var v = ff[k]
+			flags[String(k)] = float(v) if (v is float or v is int) else bool(v)   # phase 5: the hour is a number
 	changed = true
 	return true
 

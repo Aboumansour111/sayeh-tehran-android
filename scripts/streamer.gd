@@ -16,6 +16,7 @@ const BUDGET_MS := 2.5
 const LOOK_AHEAD_S := 3.0
 const SHAPES_PER_STEP := 32
 const POINTS_PER_STEP := 4
+const ROAD_SLICE_US := 700   # v9.5 A: a roads step stops after the point that passes this
 const BLOCK_CELL := 160.0
 const BLOCK_RANGE := 480.0
 const FURN_CELL := 80.0
@@ -427,7 +428,9 @@ func _roads(j: Dictionary) -> bool:
 	var road: SurfaceTool = j["road_st"]
 	var walk: SurfaceTool = j["walk_st"]
 	var budget := POINTS_PER_STEP
-	while budget > 0 and j["road_i"] < roads.size():
+	# v9.5 A: also time-sliced, so a run of long, painted segments does not blow the frame budget
+	var rt0 := Time.get_ticks_usec()
+	while budget > 0 and j["road_i"] < roads.size() and (budget == POINTS_PER_STEP or Time.get_ticks_usec() - rt0 < ROAD_SLICE_US):
 		var ri: int = j["road_i"]
 		var r: Array = roads[ri]
 		var cls: int = int(r[0])

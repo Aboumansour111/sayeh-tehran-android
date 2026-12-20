@@ -2,20 +2,21 @@ class_name StoryProps
 extends RefCounted
 ## Phase 4: small code-built places for chapter 1, so the story spots are more than a marker on a street:
 ## Arash's office by Azadi Square, the Ekbatan post depot, the airport's lost-cargo board, and the club
-## race arches. Each is one vertex-coloured mesh (one draw) plus at most one sign, drawn only nearby,
-## set beside the road (not on it) using the route graph's direction there.
+## race arches. The meshes are the owner's CC0 pack v3 (assets/models_v2, README-v3-fa.md), loaded through
+## ModelsV2 inside the streamer's budget (LOD0 to 120 m, LOD1 to 300 m, 2-3 draws each); their sign panels
+## are blank and the game puts the Persian text on them. Set beside the road (not on it) using the route
+## graph's direction there; an arch spans the road.
 
-const RANGE := 260.0
+const LOD1_END := 300.0
 const SIGN_RANGE := 120.0
 const SIDE := 15.0   # metres from the road's centre line
 
-static var _mat: StandardMaterial3D
+static var _streamer: Node
 static var zones := 0   # clear zones added (smoke test)
 static var office_sign: Label3D   # "for rent" until the office is bought
 
-static func build(parent: Node3D, points: Dictionary, astar: AStar3D) -> int:
-	if _mat == null:
-		_mat = MeshKit.material(0.8)
+static func build(parent: Node3D, points: Dictionary, astar: AStar3D, streamer: Node = null) -> int:
+	_streamer = streamer
 	var root := Node3D.new()
 	root.name = "StoryProps"
 	parent.add_child(root)
@@ -61,22 +62,29 @@ static func _place(root: Node3D, prop: Node3D, points: Dictionary, astar: AStar3
 		Streamer.clear_zones.append([Vector2(at.x, at.z) + Vector2(side.x, side.z) * 4.0, Vector2(14, 14), 0.0])
 	return 1
 
-static func _mesh(st: SurfaceTool) -> MeshInstance3D:
-	var mi := MeshKit.mesh_instance(st, _mat)
-	mi.visibility_range_end = RANGE
-	mi.visibility_range_end_margin = 10.0
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
+## The owner's model, loaded in the streamer's budget (or at once without a streamer, in tools).
+static func _model(n: Node3D, id: String) -> void:
+	var m := ModelsV2.new()
+	m.name = "Model_" + id
+	m.model = id
+	m.collide = false   # the prop's own boxes below
+	m.lod1_end = LOD1_END
+	n.add_child(m)
+	if _streamer != null:
+		_streamer.extra_steps.append(m.step)
+	else:
+		m.load_now()
 
-static func _sign(text: String, y: float, size := 64) -> Label3D:
+## Persian text on a blank sign panel, read from the road side (-Z) or, with back, from behind.
+static func _sign(text: String, at: Vector3, size := 64, back := false) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
 	l.font = load("res://fonts/Vazirmatn-Bold.ttf")
 	l.font_size = size
 	l.pixel_size = 0.02
 	l.outline_size = 10
-	l.position = Vector3(0, y, -0.05)
-	l.rotation.y = PI   # reads from the road side (-Z)
+	l.position = at
+	l.rotation.y = 0.0 if back else PI
 	l.visibility_range_end = SIGN_RANGE
 	return l
 
@@ -90,64 +98,38 @@ static func _body(n: Node3D, size: Vector3, at: Vector3) -> void:
 	b.add_child(cs)
 	n.add_child(b)
 
-## A narrow shopfront office: walls, a glass front, an awning in the company's orange.
+## Arash's office: the ground floor of a two-storey brick house (8 x 6 m, 7 m), orange awning.
 static func _office() -> Node3D:
 	var n := Node3D.new()
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var wall := Color(0.86, 0.82, 0.74)
-	var glass := Color(0.32, 0.42, 0.48)
-	var orange := Color(0.92, 0.48, 0.14)
-	MeshKit.box(st, Vector3(-4, 0, 0), Vector3(4, 4.2, 6), wall)
-	MeshKit.box(st, Vector3(-3.2, 0.3, -0.05), Vector3(3.2, 2.7, 0.0), glass)
-	MeshKit.box(st, Vector3(-4.2, 2.9, -1.6), Vector3(4.2, 3.1, 0), orange)
-	MeshKit.box(st, Vector3(-4.2, 3.3, -0.2), Vector3(4.2, 4.0, 0), Color(0.15, 0.15, 0.17))
-	n.add_child(_mesh(st))
-	office_sign = _sign("", 3.65, 56)
+	_model(n, "office_shop")
+	office_sign = _sign("", Vector3(-0.8, 4.05, -0.21), 52)
 	n.add_child(office_sign)
-	_body(n, Vector3(8, 4.2, 6), Vector3(0, 2.1, 3))
+	_body(n, Vector3(8.2, 7.0, 6.0), Vector3(0, 3.5, 3.0))
 	return n
 
-## A long post shed with a roller door and a loading ramp.
+## The post depot: a metal shed (18 x 10 m) with two roller doors and a loading dock.
 static func _depot() -> Node3D:
 	var n := Node3D.new()
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	MeshKit.box(st, Vector3(-9, 0, 0), Vector3(9, 5.5, 10), Color(0.70, 0.72, 0.70))
-	MeshKit.box(st, Vector3(-9.3, 5.5, -0.5), Vector3(9.3, 5.9, 10.5), Color(0.38, 0.40, 0.42))
-	for x in [-5.0, 2.0]:
-		MeshKit.box(st, Vector3(x - 2.4, 0, -0.06), Vector3(x + 2.4, 3.8, 0), Color(0.55, 0.57, 0.58))
-	MeshKit.box(st, Vector3(-8, 0, -2.5), Vector3(8, 1.0, 0), Color(0.62, 0.60, 0.56))
-	MeshKit.box(st, Vector3(-3.2, 4.2, -0.1), Vector3(3.2, 5.2, 0), Color(0.10, 0.36, 0.62))
-	n.add_child(_mesh(st))
-	n.add_child(_sign("انبار پست", 4.7, 56))
-	_body(n, Vector3(18, 5.5, 10), Vector3(0, 2.75, 5))
+	_model(n, "post_depot")
+	n.add_child(_sign("انبار پست", Vector3(0, 4.55, -0.19), 56))
+	_body(n, Vector3(18.6, 6.0, 10.0), Vector3(0, 3.0, 5.0))
+	_body(n, Vector3(16.0, 1.0, 2.4), Vector3(0, 0.5, -1.2))
 	return n
 
-## The lost-cargo notice board: a framed panel on two posts.
+## The airport's lost-cargo board: a 6 x 2.5 m panel on two posts, trolleys and suitcases.
 static func _board() -> Node3D:
 	var n := Node3D.new()
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for x in [-3.1, 2.9]:
-		MeshKit.box(st, Vector3(x, 0, 0), Vector3(x + 0.2, 3.6, 0.2), Color(0.25, 0.26, 0.28))
-	MeshKit.box(st, Vector3(-3.2, 1.2, -0.05), Vector3(3.2, 3.6, 0.15), Color(0.95, 0.95, 0.92))
-	MeshKit.box(st, Vector3(-3.2, 3.3, -0.07), Vector3(3.2, 3.6, 0.0), Color(0.85, 0.20, 0.15))
-	for r in 4:
-		MeshKit.box(st, Vector3(-2.8, 1.5 + r * 0.42, -0.08), Vector3(1.6 - r * 0.5, 1.7 + r * 0.42, -0.05), Color(0.30, 0.30, 0.32))
-	n.add_child(_mesh(st))
-	n.add_child(_sign("بار جامانده", 3.95, 48))
+	_model(n, "cargo_board")
+	n.add_child(_sign("بار جامانده", Vector3(0, 3.35, -0.03), 44))
+	_body(n, Vector3(6.2, 4.0, 0.6), Vector3(0, 2.0, 0.06))
 	return n
 
-## A club race arch across the road: two posts and a banner, 12 m high so trucks pass.
+## A club race arch across the road: two truss columns 26 m apart, a 7.5 m banner, start lights.
 static func _arch(text: String) -> Node3D:
 	var n := Node3D.new()
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var w := 13.0
-	for s in [-1.0, 1.0]:
-		MeshKit.box(st, Vector3(s * w - 0.4, 0, -0.4), Vector3(s * w + 0.4, 7.5, 0.4), Color(0.12, 0.12, 0.14))
-	MeshKit.box(st, Vector3(-w - 0.4, 6.0, -0.15), Vector3(w + 0.4, 7.5, 0.15), Color(0.95, 0.78, 0.15))
-	n.add_child(_mesh(st))
-	n.add_child(_sign(text, 6.75, 72))
+	_model(n, "race_arch")
+	n.add_child(_sign(text, Vector3(0, 6.75, -0.03), 72))
+	n.add_child(_sign(text, Vector3(0, 6.75, 0.11), 72, true))
+	for x in [-13.6, 13.6]:
+		_body(n, Vector3(1.2, 7.5, 1.6), Vector3(x, 3.75, 0.0))
 	return n

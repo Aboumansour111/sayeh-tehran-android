@@ -1429,6 +1429,26 @@ func _shots_map(dir: String) -> void:
 		if v[0] in ["33_univ_gate", "35_airport", "36_stadium"]:
 			await Profiler.report(self, v[0], dir.path_join("profile.txt"), false)
 	await Profiler.report(self, "34_milad", dir.path_join("profile.txt"))
+	# phase 4: the chapter 1 places with the owner's pack v3 models
+	for sv in [["40_story_office", "Story_office", Vector3(5, 0.1, -16)], ["41_story_depot", "Story_depot", Vector3(6, 0.1, -22)],
+			["42_story_arch", "Story_arch", Vector3(6, 0.1, -24)]]:
+		var prop := find_child(sv[1], true, false) as Node3D
+		if prop == null:
+			continue
+		var eye: Vector3 = prop.global_transform * (sv[2] as Vector3)
+		streamer.stream_now(eye)
+		player.global_position = eye
+		player.yaw = _yaw_to(eye, prop.global_transform * Vector3(0, 3, 0))
+		player.pitch = 0.05
+		ui.message.text = ""
+		await _wait(30)
+		for i in 600:
+			if streamer.extra_steps.is_empty():
+				break
+			await get_tree().process_frame
+		await _save(dir, sv[0])
+		if sv[0] == "40_story_office":
+			await Profiler.report(self, sv[0], dir.path_join("profile.txt"), false)
 	# v9.5 gate B: riding the 125 round the square (leaning into the curve), then a parked bicycle
 	player.global_position = bike.global_position
 	streamer.stream_now(bike.global_position)
@@ -2024,6 +2044,17 @@ func _gate3_test() -> String:
 			return "mission %s not won (%s, state %d)" % [d["id"], missions.result, missions.state]
 	missions.force_enabled.clear()
 	print("CHAPTER 1 end: %s, office %s; story props %d, office sign '%s'" % [missions.chapter_end, Progress.flags.get("office", false), missions.props_total, StoryProps.office_sign.text])
+	for i in 900:
+		if streamer.extra_steps.is_empty():
+			break
+		await get_tree().process_frame
+	var story_models := 0   # pack v3 models loaded with both LODs
+	for sm in find_children("Model_*", "ModelsV2", true, false):
+		if (sm as ModelsV2).model in ["office_shop", "post_depot", "cargo_board", "race_arch"] and (sm as ModelsV2).loaded and sm.get_node_or_null("LOD1") != null:
+			story_models += 1
+	print("STORY MODELS loaded %d" % story_models)
+	if story_models < 5:
+		return "story models loaded %d" % story_models
 	if missions.props_total < 5 or StoryProps.office_sign.text != "پیک آرش":
 		return "story props: %d placed, sign '%s'" % [missions.props_total, StoryProps.office_sign.text]
 	if not missions.chapter_end or not Progress.flags.get("office", false):

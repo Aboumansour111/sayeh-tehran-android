@@ -75,7 +75,7 @@ func setup(p_main: Node, index: Dictionary) -> void:
 		m.global_position = points[d["start"]]
 		m.visible = false
 		starts.append(m)
-	props_total = StoryProps.build(self, points, astar)   # phase 4: the chapter's places
+	props_total = StoryProps.build(self, points, astar, main.get("streamer"))   # phase 4: the chapter's places
 	goal_marker = _column(Color(1.0, 0.78, 0.2, 0.30), 2.4)
 	add_child(goal_marker)
 	goal_marker.visible = false

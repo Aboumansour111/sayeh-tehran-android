@@ -24,6 +24,7 @@ static var _mats := {}   # material name -> shared StandardMaterial3D with the s
 var model := ""
 var far_lod1 := false     # the stadium: past LOD1_END still drawn with LOD1, without shadows
 var collide := true
+var lod1_end := LOD1_END   # phase 4: the small story props end sooner
 var loaded := false       # smoke test and shots
 var _state := 0
 var _paths: Array = []
@@ -88,7 +89,7 @@ func step() -> int:
 		4:
 			_lod1 = _inst(_paths[1])
 			_pending = _lod1
-			_queue_meshes(_lod1, LOD0_END, LOD1_END, true)
+			_queue_meshes(_lod1, LOD0_END, lod1_end, true)
 			_state = 5
 			return 1
 		5:

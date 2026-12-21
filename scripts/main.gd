@@ -868,6 +868,9 @@ func _music_for_state() -> String:
 
 func _update_prompts() -> void:
 	ui.set_drive_mode(player.car != null)
+	# Phase 9g: «برگرداندن ماشین» only when the car is wedged (gas held 1.5 s without moving) or wrecked
+	if player.car:
+		ui.set_button_visible("reset", player.car.stuck_t > 1.5 or player.car.dead)
 	music.play(_music_for_state())
 	ui.set_button_text("radio", "رادیو\n" + Music.STATION_FA[ui.station])
 	# car button

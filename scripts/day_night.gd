@@ -76,6 +76,7 @@ func _apply() -> void:
 	if backdrop:
 		backdrop.albedo_color = BACKDROP_DAY.lerp(BACKDROP_NIGHT, n)
 	CarModels.set_van_lamps(n)   # the vans' head and tail lamps
+	Streamer.set_night(get_tree() if is_inside_tree() else null, n)   # Phase 9g: lamp light pools
 
 ## "۱۷:۳۰" style clock text for the map or the pause screen.
 func clock_fa() -> String:

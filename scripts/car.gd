@@ -520,7 +520,12 @@ func _knocked(delta: float) -> bool:
 	knock_spin = move_toward(knock_spin, 0.0, SPIN_FRICTION * delta)
 	return true
 
+## Phase 9g: seconds the driver has held gas or reverse without moving (wedged); the reset button
+## shows only then.
+var stuck_t := 0.0
+
 func drive(throttle: float, steer_in: float, delta: float) -> void:
+	stuck_t = stuck_t + delta if absf(throttle) > 0.3 and absf(speed) < 1.2 else maxf(stuck_t - delta * 2.0, 0.0)
 	if collision_mask == 0:
 		collision_mask = 1 | 2 | City.LAYER_KERB   # driven (also by the smoke test while PARKED)
 	_skid_cool = maxf(_skid_cool - delta, 0.0)

@@ -784,6 +784,26 @@ func _furniture_cell(j: Dictionary) -> bool:
 			mi.visibility_range_end = 190.0
 			mi.visibility_range_end_margin = 6.0
 			node.add_child(mi)
+	# Phase 9g: a warm pool of light on the ground under every lamp at night (one additive MultiMesh
+	# per cell, hidden in the day; no real lights, the Compatibility renderer pays per light).
+	if not lamps.is_empty():
+		var pm := MultiMesh.new()
+		pm.transform_format = MultiMesh.TRANSFORM_3D
+		pm.mesh = _pool_mesh()
+		pm.instance_count = lamps.size()
+		for i in lamps.size():
+			var lx: Transform3D = lamps[i]
+			var toward := -lx.basis.z.normalized()
+			toward.y = 0.0
+			pm.set_instance_transform(i, Transform3D(Basis(), Vector3(lx.origin.x, 0.05, lx.origin.z) + toward * 2.2))
+		var pmi := MultiMeshInstance3D.new()
+		pmi.name = "LampPools"
+		pmi.multimesh = pm
+		pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pmi.visibility_range_end = 160.0
+		pmi.visible = night_on
+		pmi.add_to_group("lamp_pools")
+		node.add_child(pmi)
 	var props := [[cell[2], "bench", 120.0], [cell[3], "stop", 220.0]]
 	for pr in props:
 		var list: Array = pr[0]
@@ -872,6 +892,41 @@ static func _sign_mesh() -> ArrayMesh:
 	var m := st.commit()
 	m.surface_set_material(0, MeshKit.material(0.5))
 	return m
+
+static var night_on := false
+static var _pool: PlaneMesh
+
+static func _pool_mesh() -> PlaneMesh:
+	if _pool == null:
+		_pool = PlaneMesh.new()
+		_pool.size = Vector2(9.0, 9.0)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		m.albedo_color = Color(1.0, 0.74, 0.42, 0.55)
+		var g := GradientTexture2D.new()
+		g.width = 64
+		g.height = 64
+		g.fill = GradientTexture2D.FILL_RADIAL
+		g.fill_from = Vector2(0.5, 0.5)
+		g.fill_to = Vector2(1.0, 0.5)
+		var gr := Gradient.new()
+		gr.set_color(0, Color(1, 1, 1, 1))
+		gr.set_color(1, Color(1, 1, 1, 0))
+		g.gradient = gr
+		m.albedo_texture = g
+		_pool.material = m
+	return _pool
+
+## Phase 9g: day_night calls this; the pools fade in with the night.
+static func set_night(tree: SceneTree, n: float) -> void:
+	night_on = n > 0.05
+	if _pool and _pool.material:
+		(_pool.material as StandardMaterial3D).albedo_color = Color(1.0, 0.74, 0.42, 0.6 * n)
+	if tree:
+		tree.call_group("lamp_pools", "set_visible", night_on)
 
 static func _cars_fx() -> Dictionary:
 	return _fx.get("cars", {})

@@ -1,5 +1,6 @@
-class_name Progress
-extends RefCounted
+extends Node
+## Autoload "Progress" (project.godot). Was a static-only class; on the owner's Adreno phone touching its
+## static state crashed at startup, so the state now lives on one node that stays alive.
 ## Phase 2: the player's progress (wallet, reputation, driving skill, finished missions), kept in one
 ## local, versioned JSON file. Fully offline. A missing or broken file starts a new game.
 
@@ -8,14 +9,14 @@ const VERSION := 1
 const START_MONEY := 100   # thousand toman
 const START_REP := 50
 
-static var money := START_MONEY
-static var rep := START_REP      # 0..100, instead of police stars
-static var skill := 0.0          # grows with clean driving on jobs
-static var done := {}            # mission id -> times finished
-static var flags := {}           # story flags ("office", "chapter1_done")
-static var changed := true       # HUD redraws its line only when this is set
+var money := START_MONEY
+var rep := START_REP      # 0..100, instead of police stars
+var skill := 0.0          # grows with clean driving on jobs
+var done := {}            # mission id -> times finished
+var flags := {}           # story flags ("office", "chapter1_done")
+var changed := true       # HUD redraws its line only when this is set
 
-static func reset() -> void:
+func reset() -> void:
 	money = START_MONEY
 	rep = START_REP
 	skill = 0.0
@@ -23,25 +24,25 @@ static func reset() -> void:
 	flags = {}
 	changed = true
 
-static func add_money(k: int) -> void:
+func add_money(k: int) -> void:
 	money = maxi(money + k, 0)
 	changed = true
 
-static func add_rep(k: int) -> void:
+func add_rep(k: int) -> void:
 	rep = clampi(rep + k, 0, 100)
 	changed = true
 
-static func finish(id: String) -> void:
+func finish(id: String) -> void:
 	done[id] = int(done.get(id, 0)) + 1
 	changed = true
 
-static func is_done(id: String) -> bool:
+func is_done(id: String) -> bool:
 	return int(done.get(id, 0)) > 0
 
-static func to_dict() -> Dictionary:
+func to_dict() -> Dictionary:
 	return {"version": VERSION, "money": money, "rep": rep, "skill": skill, "done": done, "flags": flags}
 
-static func from_dict(d: Dictionary) -> bool:
+func from_dict(d: Dictionary) -> bool:
 	if int(d.get("version", 0)) < 1 or int(d.get("version", 0)) > VERSION:
 		return false
 	money = maxi(int(d.get("money", START_MONEY)), 0)
@@ -61,7 +62,7 @@ static func from_dict(d: Dictionary) -> bool:
 	changed = true
 	return true
 
-static func save(path := PATH) -> bool:
+func save(path := PATH) -> bool:
 	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
@@ -71,7 +72,7 @@ static func save(path := PATH) -> bool:
 	# write then rename, so a crash mid-write never leaves a half file
 	return DirAccess.rename_absolute(tmp, path) == OK
 
-static func load_game(path := PATH) -> bool:
+func load_game(path := PATH) -> bool:
 	reset()
 	if not FileAccess.file_exists(path):
 		return false
@@ -88,12 +89,12 @@ static func load_game(path := PATH) -> bool:
 	return true
 
 ## "۱۲۰ هزار تومان" with Persian digits.
-static func fa_num(n: int) -> String:
+func fa_num(n: int) -> String:
 	var s := str(n)
 	var out := ""
 	for ch in s:
 		out += "۰۱۲۳۴۵۶۷۸۹"[int(ch)] if ch >= "0" and ch <= "9" else ch
 	return out
 
-static func hud_line() -> String:
+func hud_line() -> String:
 	return "کیف پول: %s هزار تومان   اعتبار: %s" % [fa_num(money), fa_num(rep)]

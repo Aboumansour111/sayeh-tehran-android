@@ -416,7 +416,7 @@ func _check_btn_bg() -> void:
 
 func _process(_d: float) -> void:
 	_check_btn_bg()
-	if Progress.changed and wallet_lbl:
+	if wallet_lbl and wallet_lbl.visible and Progress.changed:   # only after the title, never during loading
 		Progress.changed = false
 		wallet_lbl.text = Progress.hud_line()
 	if _area_t > 0.0:

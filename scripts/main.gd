@@ -45,6 +45,9 @@ func _notification(what: int) -> void:
 			Progress.save()
 
 func _ready() -> void:
+	# Touch the Progress class once on the main thread before any threaded loading starts
+	# (bisect: first touching it from the HUD during loading crashed on an Adreno phone).
+	Progress.reset()
 	rng.seed = 20261218
 	# Loading screen first: building the city takes a few seconds on a phone, then shaders are warmed up
 	# behind it so the first car or walker that comes into view does not stall a frame.

@@ -163,6 +163,7 @@ static func _avg(tex: Texture2D) -> Color:
 static func _far_mesh(root: Node3D, body: Array, spin: Array) -> ArrayMesh:
 	var paint := SurfaceTool.new()
 	paint.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var painted := false
 	var rest := SurfaceTool.new()
 	rest.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var parts: Array = body.duplicate()
@@ -182,6 +183,7 @@ static func _far_mesh(root: Node3D, body: Array, spin: Array) -> ArrayMesh:
 				continue   # the 405's baked ground shadow (a transparent quad)
 			if mat != null and mat.has_meta("paint"):
 				paint.append_from(_coloured(mi.mesh, s, Color.WHITE), 0, xf)
+				painted = true
 				continue
 			var col := Color(0.5, 0.5, 0.5)
 			if mat is BaseMaterial3D:
@@ -199,8 +201,10 @@ static func _far_mesh(root: Node3D, body: Array, spin: Array) -> ArrayMesh:
 		_far_rest.vertex_color_is_srgb = true
 		_far_rest.roughness = 0.6
 	var out := ArrayMesh.new()
-	var paint_arr := paint.commit_to_arrays()
-	if paint_arr.is_empty() or (paint_arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
+	# Phase 9j: a model with no paint surface (the classy cars keep their own colours) leaves the
+	# paint tool empty, and its arrays then hold null instead of a vertex array
+	var paint_arr: Array = paint.commit_to_arrays() if painted else []
+	if paint_arr.is_empty() or not (paint_arr[Mesh.ARRAY_VERTEX] is PackedVector3Array) or (paint_arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
 		# no paint surface in this model: keep surface 0 as a tiny empty-looking triangle so indices hold
 		paint.clear()
 		paint.begin(Mesh.PRIMITIVE_TRIANGLES)

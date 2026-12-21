@@ -611,13 +611,16 @@ func _update_street_traffic(delta: float) -> void:
 func _look(rng2: RandomNumberGenerator) -> Dictionary:
 	# everyday Tehran passers-by; the red hoodie is kept for the suspect and his look-alike
 	# the businessman and the elder are heavier meshes, so they are rarer
-	var pick := rng2.randi() % 8
+	# Phase 9h: about four in ten are women (two models, headscarf in two styles and seven colours)
+	var pick := rng2.randi() % 13
 	match pick:
 		0: return {"model": "npc_business"}
 		1: return {"model": "npc_elder"}
 		2, 3: return {"model": "npc_worker"}
 		4: return {"model": "npc_teen", "skin": "grey", "cap": rng2.randf() < 0.3}
-		_: return {"model": "npc_teen"}
+		5, 6: return {"model": "npc_teen"}
+		7, 8, 9: return {"model": "npc_w_office"}
+		_: return {"model": "npc_w_coat"}
 
 func _spawn_people() -> void:
 	var walk_grow := Geo.ROAD_W + Geo.WALK_W * 0.5

@@ -8,7 +8,9 @@ extends Node3D
 ##   skin   : optional variant of the base color texture, e.g. "red" -> baseColor_red.jpg
 ##   cap    : true to put a dark baseball cap on the head
 
-const MODELS := ["npc_business", "npc_elder", "npc_teen", "npc_worker"]
+const MODELS := ["npc_business", "npc_elder", "npc_teen", "npc_worker", "npc_w_office", "npc_w_coat"]
+## Phase 9h: women passers-by (Grab3D CC0, shrunk in sayeh-asset-tools) always wear a headscarf,
+## some pulled forward over the hair, some looser with the front hair showing (owner's brief).
 ## Phase 8b: the player model, built from CC0 MakeHuman assets (sayeh-asset-tools); "arash" is the old one.
 const PLAYER_MODEL := "arash"   # Phase 9a: back to the old Arash (owner: the MakeHuman one looked bad, face unreadable)
 const CAP_SCENE := "res://assets/props/cap/cap.gltf"
@@ -92,6 +94,8 @@ func build(look: Dictionary) -> void:
 	player.seek(randf() * 0.5, true)
 	if look.get("cap", false):
 		_add_cap()
+	if model_name.begins_with("npc_w_"):
+		_add_scarf(1 + randi() % 2, randi() % SCARF_COLS.size())
 	ok = true
 
 static func _variant_mat(mname: String, variant: String, base: Material) -> Material:
@@ -236,6 +240,99 @@ func _add_cap() -> void:
 	# cap origin sits at its band; drop it a little so it hugs the skull
 	var want := Transform3D(Basis().scaled(Vector3.ONE * inv * 1.08), Vector3(hr.origin.x, top - 0.085 * inv, hr.origin.z + 0.005 * inv))
 	cap.transform = hr.affine_inverse() * want
+
+# ---- Phase 9h: headscarf, made here (no asset): a hood over the skull with an opening for the face and
+# a drape to the shoulders. Style 1 covers the hairline, style 2 sits back and leaves the neck freer.
+const SCARF_COLS := [Color(0.08, 0.08, 0.09), Color(0.12, 0.15, 0.28), Color(0.62, 0.52, 0.40),
+	Color(0.38, 0.10, 0.14), Color(0.42, 0.43, 0.45), Color(0.20, 0.30, 0.26), Color(0.70, 0.62, 0.55)]
+static var _scarf_meshes := {}
+static var _scarf_mats := {}
+
+static func _scarf_mesh(style: int) -> ArrayMesh:
+	if _scarf_meshes.has(style):
+		return _scarf_meshes[style]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const R := 0.125
+	const COLS := 20
+	var rows := [-0.95, -0.6, -0.25, 0.1, 0.45, 0.8, 1.15, 1.57]
+	var win_t := 0.95 if style == 1 else 1.05
+	var win_p := 0.50 if style == 1 else 0.95
+	var pt := func(th: float, ph: float) -> Vector3:
+		return Vector3(sin(th) * cos(ph) * R, sin(ph) * R * 1.15, cos(th) * cos(ph) * R * 1.12)
+	for ri in rows.size() - 1:
+		for ci in COLS:
+			var t0 := TAU * ci / COLS - PI
+			var t1 := TAU * (ci + 1) / COLS - PI
+			var p0: float = rows[ri]
+			var p1: float = rows[ri + 1]
+			var tc := (t0 + t1) * 0.5
+			var pc := (p0 + p1) * 0.5
+			if absf(tc) < win_t and pc < win_p:
+				continue   # the face
+			if style == 2 and cos(tc) * cos(pc) > 0.5 and pc < 1.2:
+				continue   # pushed back: the front of the hair shows
+			var a: Vector3 = pt.call(t0, p0)
+			var b: Vector3 = pt.call(t1, p0)
+			var c: Vector3 = pt.call(t1, p1)
+			var d: Vector3 = pt.call(t0, p1)
+			MeshKit.quad(st, a, b, c, d, (a + c) * 0.5, Color.WHITE)
+	# drape from under the hood to the shoulders, open at the front
+	var y0: float = sin(-0.95) * R * 1.15
+	var win_d := 0.45 if style == 1 else 0.9
+	for ci in COLS:
+		var t0 := TAU * ci / COLS - PI
+		var t1 := TAU * (ci + 1) / COLS - PI
+		if absf((t0 + t1) * 0.5) < win_d:
+			continue
+		var r0 := R * cos(-0.95)
+		var back0 := maxf(0.0, -cos(t0))
+		var back1 := maxf(0.0, -cos(t1))
+		var a := Vector3(sin(t0) * r0, y0, cos(t0) * r0 * 1.12)
+		var b := Vector3(sin(t1) * r0, y0, cos(t1) * r0 * 1.12)
+		var c := Vector3(sin(t1) * 0.19, -0.27 - 0.08 * back1, cos(t1) * 0.15)
+		var d := Vector3(sin(t0) * 0.19, -0.27 - 0.08 * back0, cos(t0) * 0.15)
+		MeshKit.quad(st, a, b, c, d, (a + c) * 0.5 + Vector3(0, 0.1, 0), Color.WHITE)
+	var m := st.commit()
+	_scarf_meshes[style] = m
+	return m
+
+static func _scarf_mat(ci: int) -> StandardMaterial3D:
+	if not _scarf_mats.has(ci):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = SCARF_COLS[ci]
+		m.roughness = 0.95
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.rim_enabled = true
+		m.rim = 0.3
+		_scarf_mats[ci] = m
+	return _scarf_mats[ci]
+
+func _add_scarf(style: int, ci: int) -> void:
+	var head := skel.find_bone("Head")
+	if head < 0:
+		return
+	var att := BoneAttachment3D.new()
+	att.bone_name = "Head"
+	skel.add_child(att)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _scarf_mesh(style)
+	mi.material_override = _scarf_mat(ci)
+	mi.visibility_range_end = 140.0
+	att.add_child(mi)
+	var top := mesh.get_aabb().end.y
+	var hr := skel.get_bone_global_rest(head)
+	var sk_scale := 1.0
+	var n: Node = skel
+	while n != null and n != self:
+		if n is Node3D:
+			sk_scale *= (n as Node3D).scale.x
+		n = n.get_parent()
+	var inv := 1.0 / maxf(sk_scale, 0.0001)
+	top *= inv
+	# skeleton space faces +Z (glTF); the hood's centre a little below the crown
+	var want := Transform3D(Basis().scaled(Vector3.ONE * inv), Vector3(hr.origin.x, top - 0.125 * inv, hr.origin.z + 0.005 * inv))
+	mi.transform = hr.affine_inverse() * want
 
 func add_gun() -> void:
 	if _hand_bone < 0:

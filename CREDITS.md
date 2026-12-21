@@ -27,6 +27,8 @@ Rigged versions with walk and run clips; reduced to 5.5k-15k triangles and 512/1
 | Hoodie Teen (rigged) | Pedestrians, suspect and look-alikes | https://grab3d.com/models/characters/hoodie-teen/ |
 | Construction Worker (rigged) | Pedestrians | https://grab3d.com/models/characters/construction-worker/ |
 | Baseball Cap | Suspect's cap (darkened) | https://grab3d.com/models/props/baseball-cap/ |
+| Business Woman (rigged) | Women passers-by (headscarf added in code) | https://grab3d.com/models/characters/business-woman/ |
+| Judge (rigged) | Women passers-by, long dark jacket as a manto (headscarf added in code) | https://grab3d.com/models/characters/judge/ |
 
 Font: Vazirmatn (SIL OFL 1.1).
 

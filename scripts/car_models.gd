@@ -816,37 +816,46 @@ static func grips(visual: Node3D) -> Array:
 	if not h.is_inside_tree():
 		return []
 	if not h.has_meta("grips"):
+		# Phase 9b: from the bar's vertices (9a used its bounding-box corners, which sit down at the
+		# fork's foot, so the hands were pulled down and hung). The grip is the average of the
+		# vertices within 4 cm of each end along the bike's sideways axis, moved 5 cm inwards.
 		var inv := h.global_transform.affine_inverse()
 		var side := (inv.basis * visual.global_transform.basis.x).normalized()
-		var lo := INF
-		var hi := -INF
-		var p_lo := Vector3.ZERO
-		var p_hi := Vector3.ZERO
+		var pts := PackedVector3Array()
 		var stack: Array = [h]
 		while not stack.is_empty():
 			var n: Node = stack.pop_back()
 			stack.append_array(n.get_children())
 			if n is MeshInstance3D and (n as MeshInstance3D).mesh:
 				var mi := n as MeshInstance3D
-				var box := mi.mesh.get_aabb()
 				var t := inv * mi.global_transform
-				for i in 8:
-					var c := t * box.get_endpoint(i)
-					var k := c.dot(side)
-					if k < lo:
-						lo = k
-						p_lo = c
-					if k > hi:
-						hi = k
-						p_hi = c
-		if hi - lo < 0.2:
+				for si in mi.mesh.get_surface_count():
+					var arr := mi.mesh.surface_get_arrays(si)
+					var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+					for v in vs:
+						pts.append(t * v)
+		var lo := INF
+		var hi := -INF
+		for v in pts:
+			var k := v.dot(side)
+			lo = minf(lo, k)
+			hi = maxf(hi, k)
+		var s_lo := Vector3.ZERO
+		var s_hi := Vector3.ZERO
+		var n_lo := 0
+		var n_hi := 0
+		for v in pts:
+			var k := v.dot(side)
+			if k < lo + 0.04:
+				s_lo += v
+				n_lo += 1
+			elif k > hi - 0.04:
+				s_hi += v
+				n_hi += 1
+		if hi - lo < 0.2 or n_lo == 0 or n_hi == 0:
 			h.set_meta("grips", [])
 		else:
-			# grip centre: halfway up the bar's end, 4 cm in from each end
-			var mid := (p_lo + p_hi) * 0.5
-			var g_l := mid + side * (lo - mid.dot(side) + 0.05)
-			var g_r := mid + side * (hi - mid.dot(side) - 0.05)
-			h.set_meta("grips", [g_l, g_r])
+			h.set_meta("grips", [s_lo / n_lo + side * 0.05, s_hi / n_hi - side * 0.05])
 	var g: Array = h.get_meta("grips")
 	if g.is_empty():
 		return []

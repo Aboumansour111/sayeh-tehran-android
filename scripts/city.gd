@@ -383,7 +383,7 @@ static func _trunk_mesh() -> ArrayMesh:
 			st.add_vertex(v[0])
 	var mesh := st.commit()
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = load("res://assets/tex/muse_bark_diff.jpg")
+	m.albedo_texture = load("res://assets/tex/chenar_bark.jpg")   # Phase 9e: mottled plane-tree bark
 	m.roughness = 0.95
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS

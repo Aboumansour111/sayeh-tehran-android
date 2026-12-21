@@ -8,7 +8,9 @@ extends Node3D
 ##   skin   : optional variant of the base color texture, e.g. "red" -> baseColor_red.jpg
 ##   cap    : true to put a dark baseball cap on the head
 
-const MODELS := ["npc_business", "npc_elder", "npc_teen", "npc_worker"]
+const MODELS := ["npc_business", "npc_elder", "npc_teen", "npc_worker", "npc_mh_elder"]
+## Phase 8b: the player model, built from CC0 MakeHuman assets (sayeh-asset-tools); "arash" is the old one.
+const PLAYER_MODEL := "arash_mh"
 const CAP_SCENE := "res://assets/props/cap/cap.gltf"
 
 static var _scenes := {}
@@ -19,6 +21,7 @@ var root: Node3D
 var skel: Skeleton3D
 var player: AnimationPlayer
 var mesh: MeshInstance3D
+var meshes: Array[MeshInstance3D] = []
 var gun: Node3D
 var cap: Node3D
 var cur := ""
@@ -46,32 +49,41 @@ func build(look: Dictionary) -> void:
 	add_child(root)
 	skel = _find(root, "Skeleton3D") as Skeleton3D
 	player = _find(root, "AnimationPlayer") as AnimationPlayer
-	mesh = _find(root, "MeshInstance3D") as MeshInstance3D
+	# Phase 8b: the MakeHuman people are several skinned meshes (body, clothes, hair, eyes, brows);
+	# `mesh` is the body (most vertices), every part gets the same treatment.
+	meshes.clear()
+	_all_meshes(root, meshes)
+	for m in meshes:
+		if mesh == null or m.mesh.surface_get_array_len(0) > mesh.mesh.surface_get_array_len(0):
+			mesh = m
 	if skel == null or player == null or mesh == null:
 		push_error("Person: %s has no skeleton/animation/mesh" % model_name)
 		return
-	mesh.visibility_range_end = 140.0
-	mesh.visibility_range_end_margin = 10.0
 	var variant: String = look.get("skin", "")
 	if variant != "":
 		mesh.set_surface_override_material(0, _variant_mat(model_name, variant, mesh.mesh.surface_get_material(0)))
 	# v9.5 A5: the glTF people read plasticky in the sun; every surface gets a matte copy (shared)
-	for si in mesh.mesh.get_surface_count():
-		var am := mesh.get_active_material(si)
-		if am is StandardMaterial3D:
-			mesh.set_surface_override_material(si, _matte(am as StandardMaterial3D))
+	for mi in meshes:
+		mi.visibility_range_end = 140.0
+		mi.visibility_range_end_margin = 10.0
+		for si in mi.mesh.get_surface_count():
+			var am := mi.get_active_material(si)
+			if am is StandardMaterial3D:
+				mi.set_surface_override_material(si, _matte(am as StandardMaterial3D))
 	# Phase 8: no two passers-by alike: height 94-106%, build 96-104%, and clothes in one of four
 	# shades of the model's own texture (shared materials, so no per-person draw cost).
-	if model_name != "arash":
+	if not model_name.begins_with("arash"):
 		var h := randf_range(0.94, 1.06)
 		var w := h * randf_range(0.96, 1.04)
 		root.scale = Vector3(w, h, w)
 		var shade := randi() % 4
 		if shade > 0:
-			for si in mesh.mesh.get_surface_count():
-				var am := mesh.get_active_material(si)
-				if am is StandardMaterial3D:
-					mesh.set_surface_override_material(si, _shaded(am as StandardMaterial3D, shade))
+			for mi in meshes:
+				if mi != mesh:   # clothes and hair take the shade, skin keeps its colour
+					for si in mi.mesh.get_surface_count():
+						var am := mi.get_active_material(si)
+						if am is StandardMaterial3D:
+							mi.set_surface_override_material(si, _shaded(am as StandardMaterial3D, shade))
 	_make_idle()
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_arm_bone = skel.find_bone("RightArm")
@@ -118,6 +130,12 @@ static func _shaded(src: StandardMaterial3D, shade: int) -> StandardMaterial3D:
 		m.albedo_color = src.albedo_color * SHADES[shade]
 		_shades[key] = m
 	return _shades[key]
+
+static func _all_meshes(n: Node, out: Array[MeshInstance3D]) -> void:
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+		out.append(n)
+	for c in n.get_children():
+		_all_meshes(c, out)
 
 static func _find(n: Node, cls: String) -> Node:
 	if n.is_class(cls):

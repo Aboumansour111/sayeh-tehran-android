@@ -300,7 +300,7 @@ func _warm_up() -> void:
 		c.position = Vector3(x, 0, 0)
 		x += 2.5
 		await get_tree().process_frame
-	for pm in Person.MODELS + ["arash"]:
+	for pm in Person.MODELS + [Person.PLAYER_MODEL]:
 		BootTrace.mark("warm person " + str(pm))
 		var p := Person.new()
 		hold.add_child(p)

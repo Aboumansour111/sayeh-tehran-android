@@ -33,7 +33,7 @@ func setup(p_ui: TouchUI) -> void:
 	ui = p_ui
 	body = Person.new()
 	add_child(body)
-	body.build({"model": "arash"})
+	body.build({"model": Person.PLAYER_MODEL})
 	body.add_gun()
 	var cs := CollisionShape3D.new()
 	col = cs

@@ -29,6 +29,7 @@ var title_box: Control
 var credits_box: Control
 var credits_btn: Control
 var free_btn: Control
+var _wallet_txt := ""   # bisect B1: Progress read every frame, no label
 var area_lbl: Label   # v9.3: neighbourhood name, fades in and out at the bottom
 var _area_t := 0.0
 var font_b: FontFile
@@ -222,7 +223,7 @@ func _build_title() -> void:
 	t.offset_bottom = 120
 	title_box.add_child(t)
 	var s := _label(font_r, 28, HORIZONTAL_ALIGNMENT_CENTER)
-	s.text = "یک مأمور مخفی در میدان آزادی"
+	s.text = "آرش، پیک جوان تهران"
 	s.anchor_left = 0; s.anchor_right = 1; s.anchor_top = 0.12; s.anchor_bottom = 0.12
 	s.offset_top = 110; s.offset_bottom = 160
 	title_box.add_child(s)
@@ -408,6 +409,9 @@ func _check_btn_bg() -> void:
 
 func _process(_d: float) -> void:
 	_check_btn_bg()
+	if Progress.changed:
+		Progress.changed = false
+		_wallet_txt = Progress.hud_line()
 	if _area_t > 0.0:
 		_area_t = maxf(_area_t - _d, 0.0)
 		area_lbl.modulate.a = clampf(minf((4.0 - _area_t) / 0.6, _area_t / 0.9), 0.0, 1.0)

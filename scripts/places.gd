@@ -8,7 +8,7 @@ extends RefCounted
 const GRASS := Color(0.55, 0.68, 0.45)
 ## v9.5 gate B, the owner's positions (x east, z south)
 const UNIV_GATE := Vector3(1026, 0, -108)
-const TERMINAL := Vector3(-648, 0, 224)
+const TERMINAL := Vector3(-648, 0, 140)   # Phase 9i: north of the runway (it stood on it)
 const STADIUM := Vector3(-1129, 0, -548)
 ## the courier's drop, in front of the gate on the Enghelab Street side
 const UNIV_DROP := Vector3(1026, 0, -92)

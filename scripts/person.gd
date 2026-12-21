@@ -60,6 +60,18 @@ func build(look: Dictionary) -> void:
 		var am := mesh.get_active_material(si)
 		if am is StandardMaterial3D:
 			mesh.set_surface_override_material(si, _matte(am as StandardMaterial3D))
+	# Phase 8: no two passers-by alike: height 94-106%, build 96-104%, and clothes in one of four
+	# shades of the model's own texture (shared materials, so no per-person draw cost).
+	if model_name != "arash":
+		var h := randf_range(0.94, 1.06)
+		var w := h * randf_range(0.96, 1.04)
+		root.scale = Vector3(w, h, w)
+		var shade := randi() % 4
+		if shade > 0:
+			for si in mesh.mesh.get_surface_count():
+				var am := mesh.get_active_material(si)
+				if am is StandardMaterial3D:
+					mesh.set_surface_override_material(si, _shaded(am as StandardMaterial3D, shade))
 	_make_idle()
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_arm_bone = skel.find_bone("RightArm")
@@ -89,8 +101,23 @@ static func _matte(src: StandardMaterial3D) -> StandardMaterial3D:
 		m.roughness_texture = null
 		m.metallic_specular = 0.25
 		m.clearcoat_enabled = false
+		# Phase 8 (owner: people look artificial): a soft rim of sky light on the silhouette, as cloth
+		# and skin catch it, instead of the flat cut-out look.
+		m.rim_enabled = true
+		m.rim = 0.35
+		m.rim_tint = 0.6
 		_mattes[key] = m
 	return _mattes[key]
+
+const SHADES := [Color(1, 1, 1), Color(0.86, 0.88, 0.95), Color(1.0, 0.93, 0.84), Color(0.80, 0.80, 0.80)]
+static var _shades := {}
+static func _shaded(src: StandardMaterial3D, shade: int) -> StandardMaterial3D:
+	var key := "%d:%d" % [src.get_instance_id(), shade]
+	if not _shades.has(key):
+		var m := src.duplicate() as StandardMaterial3D
+		m.albedo_color = src.albedo_color * SHADES[shade]
+		_shades[key] = m
+	return _shades[key]
 
 static func _find(n: Node, cls: String) -> Node:
 	if n.is_class(cls):

@@ -416,6 +416,33 @@ static func _impostor_mesh() -> ArrayMesh:
 	mesh.custom_aabb = AABB(Vector3(-w * 0.5, 0, -w * 0.5), Vector3(w, h, w))
 	return mesh
 
+## Phase 8 (owner: "every tree looks the same"): one chenar varies per instance without new textures.
+## Height and width scale apart, a slight lean, a mirrored crown on half of them (negative x scale; the
+## cards are double sided), and an instance colour the foliage shaders read: r = leaf tint (yellow-green
+## .. blue-green), g = brightness, b = mirror flag for the camera-facing far card.
+static func tree_variant(rng: RandomNumberGenerator, at: Vector3, s0: float, s1: float) -> Array:
+	var s := rng.randf_range(s0, s1)
+	var sw := s * rng.randf_range(0.82, 1.18)
+	var sh := s * rng.randf_range(0.85, 1.28)
+	var mirror := rng.randf() < 0.5
+	var b := Basis(Vector3.UP, rng.randf() * TAU)
+	b = Basis(Vector3(1, 0, 0), rng.randf_range(-0.05, 0.05)) * b
+	b = Basis(Vector3(0, 0, 1), rng.randf_range(-0.05, 0.05)) * b
+	b = b * Basis.from_scale(Vector3(-sw if mirror else sw, sh, sw))
+	var col := Color(rng.randf(), rng.randf(), 1.0 if mirror else 0.0, 1.0)
+	return [Transform3D(b, at), col]
+
+static func tree_multimesh(mesh: Mesh, list: Array) -> MultiMesh:
+	var m := MultiMesh.new()
+	m.transform_format = MultiMesh.TRANSFORM_3D
+	m.use_colors = true
+	m.mesh = mesh
+	m.instance_count = list.size()
+	for i in list.size():
+		m.set_instance_transform(i, list[i][0])
+		m.set_instance_color(i, list[i][1])
+	return m
+
 static func _trees(root: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2468
@@ -443,16 +470,15 @@ static func _trees(root: Node3D) -> void:
 	# cells. Each cell draws its full crowns (four crossed cards) only up to IMPOSTOR_FROM metres; beyond
 	# that one camera-facing card per tree from a 256 px copy of the crown texture takes over. Trunks
 	# stop at 110 m. Visibility ranges work per drawn instance, so the cells are what make this per tree.
-	var xfs: Array[Transform3D] = []
+	var xfs: Array = []
 	for k in pts.size():
-		var s := rng.randf_range(0.55, 0.85)
-		xfs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), pts[k]))
+		xfs.append(tree_variant(rng, pts[k], 0.55, 0.85))
 	var near_mesh := _tree_mesh()
 	var far_mesh := _impostor_mesh()
 	var trunk_mesh := _trunk_mesh()
 	var cells := {}
 	for k in xfs.size():
-		var o := xfs[k].origin
+		var o: Vector3 = (xfs[k][0] as Transform3D).origin
 		var key := Vector2i(floori(o.x / TREE_CELL), floori(o.z / TREE_CELL))
 		if not cells.has(key):
 			cells[key] = []
@@ -466,12 +492,7 @@ static func _trees(root: Node3D) -> void:
 	for key in cells:
 		var list: Array = cells[key]
 		for part in [["Near", near_mesh, 0.0, IMPOSTOR_FROM], ["Far", far_mesh, IMPOSTOR_FROM, 0.0], ["Trunk", trunk_mesh, 0.0, 110.0]]:
-			var m := MultiMesh.new()
-			m.transform_format = MultiMesh.TRANSFORM_3D
-			m.mesh = part[1]
-			m.instance_count = list.size()
-			for i in list.size():
-				m.set_instance_transform(i, list[i])
+			var m := tree_multimesh(part[1], list)
 			var mi := MultiMeshInstance3D.new()
 			mi.name = "%s_%d_%d" % [part[0], key.x, key.y]
 			mi.multimesh = m
@@ -488,7 +509,7 @@ static func _trees(root: Node3D) -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.instance_count = xfs.size()
 	for k in xfs.size():
-		mm.set_instance_transform(k, xfs[k])
+		mm.set_instance_transform(k, xfs[k][0])
 	# Solid trunks (cars and people stop) and a crown sphere only the camera arm sees,
 	# so the chase camera pulls in instead of passing through the leaf cards.
 	var trunks := StaticBody3D.new()

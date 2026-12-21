@@ -677,8 +677,7 @@ func _furniture_plan(j: Dictionary) -> void:
 							cells[key][2].append(xf)
 							extra.append(["box", xf * Transform3D(Basis(), Vector3(0, 0.45, 0.0)), Vector3(1.8, 0.9, 0.6)])
 						else:
-							var s := rng.randf_range(0.5, 0.8)
-							cells[key][0].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), q))
+							cells[key][0].append(City.tree_variant(rng, q, 0.5, 0.8))
 							extra.append([q, 0.3])
 						count_all += 1
 					# v9.5 A5: cars parked along the kerb of the main streets (both sides, about half the slots)
@@ -720,12 +719,7 @@ func _furniture_cell(j: Dictionary) -> bool:
 	var lamps: Array = cell[1]
 	if not trees.is_empty():
 		for part in [["near", 0.0, City.IMPOSTOR_FROM + 40.0], ["far", City.IMPOSTOR_FROM + 40.0, 260.0], ["trunk", 0.0, 150.0]]:
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = _fx[part[0]]
-			mm.instance_count = trees.size()
-			for i in trees.size():
-				mm.set_instance_transform(i, trees[i])
+			var mm := City.tree_multimesh(_fx[part[0]], trees)
 			var mi := MultiMeshInstance3D.new()
 			mi.name = "Trees_" + part[0]
 			mi.multimesh = mm

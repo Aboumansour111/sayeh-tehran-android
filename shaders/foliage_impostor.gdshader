@@ -5,17 +5,23 @@ render_mode cull_disabled, depth_draw_opaque, shadows_disabled, skip_vertex_tran
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform float alpha_cut = 0.5;
 uniform float rough = 0.9;
+varying vec3 tint;
 void vertex() {
+	tint = mix(vec3(1.06, 1.03, 0.80), vec3(0.84, 0.98, 0.93), COLOR.r) * (0.80 + 0.34 * COLOR.g);
+	if (COLOR.b > 0.5) {
+		UV.x = 1.0 - UV.x;   // mirrored crown (City.tree_variant)
+	}
 	vec3 up = MODEL_MATRIX[1].xyz;
 	float s = length(MODEL_MATRIX[0].xyz);
+	float hs = length(MODEL_MATRIX[1].xyz);
 	vec3 to_cam = INV_VIEW_MATRIX[3].xyz - MODEL_MATRIX[3].xyz;
 	vec3 side = normalize(cross(normalize(up), to_cam)) * s;
-	vec3 world = MODEL_MATRIX[3].xyz + side * VERTEX.x + up * VERTEX.y;
+	vec3 world = MODEL_MATRIX[3].xyz + side * VERTEX.x + up * VERTEX.y;   // up carries the height scale
 	VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
 }
 void fragment() {
 	vec4 c = texture(albedo_tex, UV);
-	ALBEDO = c.rgb;
+	ALBEDO = c.rgb * tint;
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
 	ROUGHNESS = rough;

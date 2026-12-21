@@ -96,6 +96,7 @@ func build(look: Dictionary) -> void:
 		_add_cap()
 	if model_name.begins_with("npc_w_"):
 		_add_scarf(1 + randi() % 2, randi() % SCARF_COLS.size())
+		_add_manto(Color(0.17, 0.17, 0.19) if model_name == "npc_w_office" else Color(0.07, 0.07, 0.08))
 	ok = true
 
 static func _variant_mat(mname: String, variant: String, base: Material) -> Material:
@@ -253,11 +254,11 @@ static func _scarf_mesh(style: int) -> ArrayMesh:
 		return _scarf_meshes[style]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const R := 0.125
+	const R := 0.138
 	const COLS := 20
 	var rows := [-0.95, -0.6, -0.25, 0.1, 0.45, 0.8, 1.15, 1.57]
 	var win_t := 0.95 if style == 1 else 1.05
-	var win_p := 0.50 if style == 1 else 0.95
+	var win_p := 0.50 if style == 1 else 0.70
 	var pt := func(th: float, ph: float) -> Vector3:
 		return Vector3(sin(th) * cos(ph) * R, sin(ph) * R * 1.15, cos(th) * cos(ph) * R * 1.12)
 	for ri in rows.size() - 1:
@@ -270,8 +271,8 @@ static func _scarf_mesh(style: int) -> ArrayMesh:
 			var pc := (p0 + p1) * 0.5
 			if absf(tc) < win_t and pc < win_p:
 				continue   # the face
-			if style == 2 and cos(tc) * cos(pc) > 0.5 and pc < 1.2:
-				continue   # pushed back: the front of the hair shows
+			if style == 2 and cos(tc) * cos(pc) > 0.82 and pc > 0.3 and pc < 0.9:
+				continue   # pushed back a little: a band of front hair shows (owner: half-and-half, never bare)
 			var a: Vector3 = pt.call(t0, p0)
 			var b: Vector3 = pt.call(t1, p0)
 			var c: Vector3 = pt.call(t1, p1)
@@ -279,7 +280,7 @@ static func _scarf_mesh(style: int) -> ArrayMesh:
 			MeshKit.quad(st, a, b, c, d, (a + c) * 0.5, Color.WHITE)
 	# drape from under the hood to the shoulders, open at the front
 	var y0: float = sin(-0.95) * R * 1.15
-	var win_d := 0.45 if style == 1 else 0.9
+	var win_d := 0.45 if style == 1 else 0.7
 	for ci in COLS:
 		var t0 := TAU * ci / COLS - PI
 		var t1 := TAU * (ci + 1) / COLS - PI
@@ -331,8 +332,61 @@ func _add_scarf(style: int, ci: int) -> void:
 	var inv := 1.0 / maxf(sk_scale, 0.0001)
 	top *= inv
 	# skeleton space faces +Z (glTF); the hood's centre a little below the crown
-	var want := Transform3D(Basis().scaled(Vector3.ONE * inv), Vector3(hr.origin.x, top - 0.125 * inv, hr.origin.z + 0.005 * inv))
+	var want := Transform3D(Basis().scaled(Vector3.ONE * inv), Vector3(hr.origin.x, top - 0.13 * inv, hr.origin.z + 0.0 * inv))
 	mi.transform = hr.affine_inverse() * want
+
+# Phase 9h2 (owner: the coats must be longer): the jacket goes on as a manto to the knee, a flared
+# tube from the hips down, on the Hips bone, coloured like the jacket.
+static var _manto_mesh: ArrayMesh
+static var _manto_mats := {}
+
+static func _manto() -> ArrayMesh:
+	if _manto_mesh:
+		return _manto_mesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const COLS := 18
+	for ci in COLS:
+		var t0 := TAU * ci / COLS
+		var t1 := TAU * (ci + 1) / COLS
+		var a := Vector3(sin(t0) * 0.185, 0.04, cos(t0) * 0.135)
+		var b := Vector3(sin(t1) * 0.185, 0.04, cos(t1) * 0.135)
+		var c := Vector3(sin(t1) * 0.225, -0.44, cos(t1) * 0.185)
+		var d := Vector3(sin(t0) * 0.225, -0.44, cos(t0) * 0.185)
+		MeshKit.quad(st, a, b, c, d, (a + c) * 0.5 * Vector3(1, 0, 1), Color.WHITE)
+	_manto_mesh = st.commit()
+	return _manto_mesh
+
+func _add_manto(col: Color) -> void:
+	var hips := skel.find_bone("Hips")
+	if hips < 0:
+		return
+	var key := col.to_html()
+	if not _manto_mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.roughness = 0.92
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.rim_enabled = true
+		m.rim = 0.3
+		_manto_mats[key] = m
+	var att := BoneAttachment3D.new()
+	att.bone_name = "Hips"
+	skel.add_child(att)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _manto()
+	mi.material_override = _manto_mats[key]
+	mi.visibility_range_end = 140.0
+	att.add_child(mi)
+	var hr := skel.get_bone_global_rest(hips)
+	var sk_scale := 1.0
+	var n: Node = skel
+	while n != null and n != self:
+		if n is Node3D:
+			sk_scale *= (n as Node3D).scale.x
+		n = n.get_parent()
+	var inv := 1.0 / maxf(sk_scale, 0.0001)
+	mi.transform = hr.affine_inverse() * Transform3D(Basis().scaled(Vector3.ONE * inv), hr.origin)
 
 func add_gun() -> void:
 	if _hand_bone < 0:

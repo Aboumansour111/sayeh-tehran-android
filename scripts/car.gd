@@ -539,8 +539,9 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 		_start_t -= delta
 		throttle = minf(throttle, 0.0)   # starter still turning
 	_thr = throttle
-	var acc_k: float = [1.0, 1.0, 1.0, 0.55, 0.4][damage_level]
-	var top: float = MAX_SPEED * float([1.0, 1.0, 1.0, 0.7, 0.55][damage_level])
+	var sp: Dictionary = CarModels.spec(model)   # Phase 9j: per-model top speed and pull
+	var acc_k: float = [1.0, 1.0, 1.0, 0.55, 0.4][damage_level] * float(sp.get("accel", 1.0))
+	var top: float = MAX_SPEED * float([1.0, 1.0, 1.0, 0.7, 0.55][damage_level]) * float(sp.get("speed", 1.0))
 	if damage_level >= 3 and absf(speed) > 2.0:
 		steer_in = clampf(steer_in + pull, -1.0, 1.0)   # bent suspension pulls to one side
 	if damage_level >= 3:

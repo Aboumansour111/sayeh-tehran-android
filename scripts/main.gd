@@ -356,7 +356,7 @@ func _warm_up() -> void:
 	add_child(hold)
 	var x := -6.0
 	hold.global_transform = cam.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -1.0, -12.0))
-	var warm_cars: Array = CarModels.model_names()
+	var warm_cars: Array = CarModels.model_names() + CarModels.premium_names()
 	if not CarModels.no_vans:
 		warm_cars.append("van_pickup")
 	for m in warm_cars:
@@ -458,7 +458,7 @@ func _environment() -> void:
 
 func _spawn_cars() -> void:
 	# A row of parked cars on the outer lane, south side, one of each model
-	var names := ["tara", "dena", "samand", "405", "pars", "pride"]
+	var names := ["tara", "dena", "samand", "405", "pars", "pride"] + CarModels.premium_names()   # Phase 9j
 	for i in names.size():
 		var c := Car.new()
 		add_child(c)

@@ -39,6 +39,8 @@ Modified: real maker badges removed (Tara grille and boot lion and boot letterin
 
 | Model | Author | Used for | Source |
 |---|---|---|---|
+| Mercedes Benz 190 | diw3d | «کلاسیک ۱۹۰» (assets/cars_v2/benz190.glb, reduced to 50k triangles, 1024/512 px textures) | https://sketchfab.com/3d-models/mercedes-benz-190-004b5ef0bc1d4a42940e95bffd01f64e |
+| Porsche 911 (930) Turbo 1975 | Lexyc16 | «توربو ۷۵» (assets/cars_v2/porsche930.glb, 1024/512 px textures) | https://sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136 |
 | 1994 Peugeot 405 GLX (facelift version) | Mehrdad995GTa | Peugeot 405, Pars | https://sketchfab.com/3d-models/b9b69099434c45bdb3265417dd720752 |
 | Vehicle_Pride - Los Angeles Crimes | vj32621 | Pride | https://sketchfab.com/3d-models/aac345a64be7487a8879f13a8ab78aae |
 | IKCO SAMAND X7 (FREE IRANIAN CAR) | Mpgs.studio3DModels (mpgs.studio) | Samand, taxi, Dena | https://sketchfab.com/3d-models/ikco-samand-x7-free-iranian-car-ab580f4bc3c9404d8634bed918d40831 |

@@ -5,16 +5,16 @@ extends RefCounted
 ## faces -Z, centred on X/Z and set on the ground.
 
 const MODELS := {
-	"pride": {"fa": "پراید", "len": 3.90, "wid": 1.60, "wheel_r": 0.27, "file": "pride", "front_pos_z": true, "paint": ["Pride_Body"],
+	"pride": {"fa": "پراید", "speed": 0.85, "accel": 0.85, "len": 3.90, "wid": 1.60, "wheel_r": 0.27, "file": "pride", "front_pos_z": true, "paint": ["Pride_Body"],
 		"door_nodes": {"L": ["Door_Left", "Glass_FL"], "R": ["Door_Right", "Glass_FR"]}, "pitch": 0.95},
-	"405": {"fa": "پژو ۴۰۵", "len": 4.41, "wid": 1.70, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
-	"pars": {"fa": "پژو پارس", "len": 4.48, "wid": 1.72, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
-	"samand": {"fa": "سمند", "len": 4.50, "wid": 1.74, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"], "pitch": 1.0},
+	"405": {"fa": "پژو ۴۰۵", "speed": 1.08, "accel": 1.05, "len": 4.41, "wid": 1.70, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
+	"pars": {"fa": "پژو پارس", "speed": 1.08, "accel": 1.05, "len": 4.48, "wid": 1.72, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
+	"samand": {"fa": "سمند", "speed": 1.06, "accel": 1.05, "len": 4.50, "wid": 1.74, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"], "pitch": 1.0},
 	"tara": {"fa": "تارا", "len": 4.45, "wid": 1.78, "wheel_r": 0.31, "file": "tara", "front_pos_z": true, "paint": ["paint1"], "pitch": 1.02, "door_side": 0.13,
 		# No wheels in the model: body lifted by its ground clearance, borrowed wheels set in the
 		# wheel arches measured from the mesh (axle z in metres from the body centre, front first).
 		"clearance": 0.20, "axles": [-1.342, 1.231], "track": 0.71, "tyre_w": 0.20},
-	"dena": {"fa": "دنا", "len": 4.50, "wid": 1.76, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"], "pitch": 1.0},
+	"dena": {"fa": "دنا", "speed": 1.10, "accel": 1.1, "len": 4.50, "wid": 1.76, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"], "pitch": 1.0},
 }
 ## v9.5 gate B: two-wheelers from assets/models_v2 (ModelsV2 materials); kept out of MODELS so traffic
 ## and the parked rows never pick one. spec() reads either table.
@@ -40,7 +40,7 @@ const BIKE_LOD1_END := 250.0
 static func spec(model: String) -> Dictionary:
 	if VANS.has(model):
 		return VANS[model]
-	return BIKES[model] if BIKES.has(model) else MODELS[model]
+	return BIKES[model] if BIKES.has(model) else (PREMIUM[model] if PREMIUM.has(model) else MODELS[model])
 
 ## Lamp glow 0 (day) .. 1 (night).
 static func set_van_lamps(night: float) -> void:
@@ -317,12 +317,24 @@ static func _coloured(mesh: Mesh, s: int, col: Color) -> ArrayMesh:
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
 	return am
 
+## Phase 9j: the classy cars (Sketchfab, CC BY 4.0) are not street traffic or parked filler: only
+## the showroom row by the square has them. They are much faster than the Iranian cars.
+const PREMIUM := {
+	"benz190": {"fa": "کلاسیک ۱۹۰", "len": 4.45, "wid": 1.68, "wheel_r": 0.31, "file": "benz190", "front_pos_z": true, "paint": [], "pitch": 1.0, "speed": 1.45, "accel": 1.5},
+	"porsche930": {"fa": "توربو ۷۵", "len": 4.29, "wid": 1.78, "wheel_r": 0.32, "file": "porsche930", "front_pos_z": true, "paint": [], "pitch": 1.05, "speed": 1.8, "accel": 2.0},
+}
+
 static func model_names() -> Array:
 	return MODELS.keys()
 
+static func premium_names() -> Array:
+	return PREMIUM.keys()
+
 static func _scene(file: String) -> PackedScene:
 	if not _scenes.has(file):
-		_scenes[file] = load("res://assets/cars/%s.glb" % file)
+		# Phase 9j: the classy cars live in assets/cars_v2 (assets/cars is kept as it is)
+		var dir := "cars_v2" if PREMIUM.has(file) else "cars"
+		_scenes[file] = load("res://assets/%s/%s.glb" % [dir, file])
 	return _scenes[file]
 
 static func _meshes(n: Node, out: Array) -> void:
@@ -347,7 +359,7 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 		return _build_bike(model)
 	if VANS.has(model):
 		return _build_van(model)
-	var m: Dictionary = MODELS[model]
+	var m: Dictionary = PREMIUM[model] if PREMIUM.has(model) else MODELS[model]
 	var root := Node3D.new()
 	var pivot := Node3D.new()
 	pivot.name = "Model"
@@ -492,7 +504,7 @@ static func _merge_body(root: Node3D, pivot: Node3D, spin: Array, model: String,
 		# v9.3 doors: the driver's and passenger's front doors leave the merged body as their own meshes
 		# on a hinge. The Pride ships separate door nodes (Door_Left/Door_Right and their glass); the
 		# other models are one shell, so the triangles inside a side box at the front door are split off.
-		var cfg: Dictionary = MODELS[model]
+		var cfg: Dictionary = spec(model)
 		var bb := AABB()
 		var bfirst := true
 		for mi: MeshInstance3D in done:

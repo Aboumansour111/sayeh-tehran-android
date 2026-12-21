@@ -36,6 +36,12 @@ var _area_check := 0.0
 var _free_t := -1.0   # seconds until free roam opens after the first case
 var music: Music
 
+## Phase 2: save when the phone sends the game to the background or closes it.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if phase == Phase.FREE and OS.get_cmdline_user_args().is_empty():
+			Progress.save()
+
 func _ready() -> void:
 	rng.seed = 20261218
 	# Loading screen first: building the city takes a few seconds on a phone, then shaders are warmed up
@@ -804,6 +810,7 @@ func _start_free() -> void:
 	ui.set_button_visible("action", false)
 	ui.timer_lbl.text = ""
 	ui.objective.text = "گشت آزاد: به یکی از نشانه‌های آبی روی نقشه برو."
+	Progress.changed = true
 	missions.open()
 
 func _fire() -> void:

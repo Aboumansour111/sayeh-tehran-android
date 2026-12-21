@@ -29,7 +29,6 @@ var title_box: Control
 var credits_box: Control
 var credits_btn: Control
 var free_btn: Control
-var wallet_lbl: Label   # phase 2: money and reputation, under the minimap
 var area_lbl: Label   # v9.3: neighbourhood name, fades in and out at the bottom
 var _area_t := 0.0
 var font_b: FontFile
@@ -98,12 +97,6 @@ func _ready() -> void:
 	fps_lbl.position = Vector2(28, 52)
 	fps_lbl.visible = OS.is_debug_build()
 	root.add_child(fps_lbl)
-	wallet_lbl = _label(font_r, 20, HORIZONTAL_ALIGNMENT_LEFT)
-	wallet_lbl.position = Vector2(28, 352)
-	wallet_lbl.add_theme_constant_override("outline_size", 6)
-	wallet_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	wallet_lbl.visible = false
-	root.add_child(wallet_lbl)
 	# v8 stage 5a: minimap (tap = full map)
 	map = Minimap.new()
 	map.visible = false
@@ -229,7 +222,7 @@ func _build_title() -> void:
 	t.offset_bottom = 120
 	title_box.add_child(t)
 	var s := _label(font_r, 28, HORIZONTAL_ALIGNMENT_CENTER)
-	s.text = "آرش، پیک جوان تهران"
+	s.text = "یک مأمور مخفی در میدان آزادی"
 	s.anchor_left = 0; s.anchor_right = 1; s.anchor_top = 0.12; s.anchor_bottom = 0.12
 	s.offset_top = 110; s.offset_bottom = 160
 	title_box.add_child(s)
@@ -347,7 +340,6 @@ func show_title(v: bool) -> void:
 		buttons[id].visible = not v and id != "action" and not DRIVE.has(id)
 	objective.visible = not v
 	timer_lbl.visible = not v
-	wallet_lbl.visible = not v
 	crosshair.visible = not v
 
 ## Neighbourhood banner (GTA style): fades in, holds, fades out over 4 s.
@@ -416,9 +408,6 @@ func _check_btn_bg() -> void:
 
 func _process(_d: float) -> void:
 	_check_btn_bg()
-	if Progress.changed and wallet_lbl:
-		Progress.changed = false
-		wallet_lbl.text = Progress.hud_line()
 	if _area_t > 0.0:
 		_area_t = maxf(_area_t - _d, 0.0)
 		area_lbl.modulate.a = clampf(minf((4.0 - _area_t) / 0.6, _area_t / 0.9), 0.0, 1.0)

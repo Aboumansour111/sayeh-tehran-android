@@ -26,7 +26,16 @@ const CHAPTERS := [
 	[["a9", "b3", "c4"], "chapter2_done", "پایان فصل ۲: انقلاب و دانشگاه.\nقرارداد دانشگاه مال شرکت توست؛ فصل ۳ در ورزشگاه آزادی و غرب تهران باز شد."],
 	[["a12", "b4", "c6"], "chapter3_done", "پایان فصل ۳: ورزشگاه و غرب تهران.\n«پیک آرش» حالا یک شرکت واقعی است و نامه‌ها به خانه رسید. شهر هنوز پر از کار است."],
 ]
-static var DEFS: Array = _load_defs()
+## Phase 5g: filled by load_defs() from setup(), on the main thread after the scene has loaded.
+## It was `static var DEFS: Array = _load_defs()` (since 4c5cc6b, CI #123): load() inside a static
+## initializer runs while main.tscn is still loading, and the owner's phone (Adreno, Android) closed a
+## few seconds later at the first threaded GLB load. #122 (before it) opens, #123 and later close.
+static var DEFS: Array = []
+
+static func load_defs() -> void:
+	if not DEFS.is_empty():
+		return
+	DEFS = _load_defs()
 
 static func _load_defs() -> Array:
 	var out := []
@@ -69,6 +78,7 @@ var result := ""          # last outcome, for the smoke test: "ok:<id>" or "fail
 
 func setup(p_main: Node, index: Dictionary) -> void:
 	main = p_main
+	Missions.load_defs()
 	name = "Missions"
 	for k in index["missions"]:
 		var v = index["missions"][k]

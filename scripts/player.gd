@@ -84,7 +84,7 @@ func _physics_process(delta: float) -> void:
 			thr = 1.0 if car.speed < 14.0 else 0.0
 		if ui:
 			thr += float(ui.is_held("gas")) - float(ui.is_held("brake"))
-			steer += float(ui.is_held("steer_r")) - float(ui.is_held("steer_l"))
+			steer += ui.button_steer(delta)
 		car.drive(clampf(thr, -1.0, 1.0), clampf(steer, -1.0, 1.0), delta)
 		global_position = car.global_position
 		if car.is_bike:

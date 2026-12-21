@@ -44,7 +44,7 @@ var _bg_sig := -1
 var _bg_mesh: ArrayMesh
 
 # ---- v9 controls settings (saved in user://settings.cfg)
-var steer_slider := true   # analog steering slider (true) or the old arrow buttons
+var steer_slider := false  # Phase 8c: arrow buttons are the default again (drawn, GTA-style); slider in settings
 var steer_sens := 1.0
 var look_sens := 1.0
 var left_handed := false   # drive mode: pedals on the left, steering on the right
@@ -118,11 +118,12 @@ func _ready() -> void:
 	_add_button("fire", "شلیک", Vector2(-150, -150), 120)
 	_add_button("action", "شناسایی", Vector2(-300, -110), 96)
 	_add_button("car", "سوار شو", Vector2(-150, -300), 96)
-	_add_button("steer_l", "چپ", Vector2(110, -120), 130, true)
-	_add_button("steer_r", "راست", Vector2(270, -120), 130, true)
-	_add_button("gas", "گاز", Vector2(-110, -150), 110, false, 190)
-	_add_button("brake", "ترمز", Vector2(-250, -110), 110, false, 120)
-	_add_button("horn", "بوق", Vector2(-300, -250), 84)
+	# Phase 8c: driving controls are drawn icons (arrows, pedals, horn) in the shared button mesh
+	_add_button("steer_l", "", Vector2(115, -115), 150, true, 0.0, 0.32)
+	_add_button("steer_r", "", Vector2(290, -115), 150, true, 0.0, 0.32)
+	_add_button("gas", "", Vector2(-110, -160), 116, false, 200)
+	_add_button("brake", "", Vector2(-255, -120), 116, false, 130)
+	_add_button("horn", "", Vector2(-300, -265), 84)
 	_add_button("cam", "دوربین", Vector2(110, -270), 84, true)
 	_add_button("reset", "برگرداندن\nماشین", Vector2(230, -270), 96, true)
 	_add_button("settings", "تنظیمات", Vector2.ZERO, 84, true)
@@ -179,14 +180,14 @@ func is_held(id: String) -> bool:
 			return true
 	return false
 
-func _add_button(id: String, text: String, from_bottom_right: Vector2, size: float, left := false, height := 0.0) -> void:
+func _add_button(id: String, text: String, from_bottom_right: Vector2, size: float, left := false, height := 0.0, round_k := 0.5) -> void:
 	specs[id] = [from_bottom_right, size, left, height]
 	var p := Panel.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.08, 0.10, 0.12, 0.55)
 	sb.border_color = Color(1, 1, 1, 0.55)
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(int(size * 0.5))
+	sb.set_corner_radius_all(int(size * round_k))
 	if id == "fire":   # the fire button keeps its own panel, untouched
 		p.add_theme_stylebox_override("panel", sb)
 	else:
@@ -365,7 +366,18 @@ func _draw_btn_bg() -> void:
 		var p: Control = buttons[id]
 		if p.is_visible_in_tree():
 			var sb: StyleBoxFlat = btn_styles[id]
-			_round_rect(verts, cols, Rect2(p.global_position - o, p.size), float(sb.corner_radius_top_left), float(sb.border_width_left), sb.bg_color, sb.border_color)
+			var r := Rect2(p.global_position - o, p.size)
+			var down := is_held(id)
+			var fill := sb.bg_color
+			var edge := sb.border_color
+			if ICONS.has(id):
+				fill = Color(0.05, 0.07, 0.09, 0.50)
+				edge = ICON_TINT.get(id, Color(1, 1, 1, 0.45))
+			if down:
+				fill = Color(edge.r, edge.g, edge.b, 0.42)
+			_round_rect(verts, cols, r, float(sb.corner_radius_top_left), float(sb.border_width_left) + (1.0 if down else 0.0), fill, edge)
+			if ICONS.has(id):
+				_icon(verts, cols, id, r, Color(1, 1, 1, 0.95 if down else 0.82))
 	if verts.is_empty():
 		return
 	var arr := []
@@ -402,12 +414,73 @@ static func _round_rect(verts: PackedVector2Array, cols: PackedColorArray, r: Re
 			verts.append(v)
 			cols.append(edge)
 
-## Redraws the shared backgrounds when a button shows, hides or moves.
+const ICONS := ["steer_l", "steer_r", "gas", "brake", "horn"]
+const ICON_TINT := {"steer_l": Color(1, 1, 1, 0.55), "steer_r": Color(1, 1, 1, 0.55),
+	"gas": Color(0.35, 0.95, 0.55, 0.75), "brake": Color(1.0, 0.38, 0.32, 0.75), "horn": Color(1.0, 0.85, 0.35, 0.7)}
+
+## Icon glyphs as triangles in the same mesh as the backgrounds (no extra draw call).
+static func _tri(verts: PackedVector2Array, cols: PackedColorArray, a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
+	verts.append(a); verts.append(b); verts.append(c)
+	cols.append(col); cols.append(col); cols.append(col)
+
+static func _quad(verts: PackedVector2Array, cols: PackedColorArray, r: Rect2, col: Color) -> void:
+	_tri(verts, cols, r.position, r.position + Vector2(r.size.x, 0), r.end, col)
+	_tri(verts, cols, r.position, r.end, r.position + Vector2(0, r.size.y), col)
+
+static func _icon(verts: PackedVector2Array, cols: PackedColorArray, id: String, r: Rect2, col: Color) -> void:
+	var c := r.get_center()
+	var s := minf(r.size.x, r.size.y)
+	match id:
+		"steer_l", "steer_r":
+			# a bold double chevron, pointing out of the screen edge it sits nearer to
+			var d := -1.0 if id == "steer_l" else 1.0
+			for k in 2:
+				var x0 := c.x + d * (s * (-0.16 + 0.2 * k))
+				var tip := Vector2(x0 + d * s * 0.16, c.y)
+				var t := s * 0.07
+				var top := Vector2(x0 - d * s * 0.06, c.y - s * 0.24)
+				var bot := Vector2(x0 - d * s * 0.06, c.y + s * 0.24)
+				var a := col if k == 1 else Color(col.r, col.g, col.b, col.a * 0.55)
+				_tri(verts, cols, top, tip, tip - Vector2(d * t * 2.0, 0), a)
+				_tri(verts, cols, top, tip - Vector2(d * t * 2.0, 0), top - Vector2(d * t * 2.0, 0), a)
+				_tri(verts, cols, tip, bot, bot - Vector2(d * t * 2.0, 0), a)
+				_tri(verts, cols, tip, bot - Vector2(d * t * 2.0, 0), tip - Vector2(d * t * 2.0, 0), a)
+		"gas", "brake":
+			# a pedal: plate with grip ridges, and an arrow (up for gas, down for brake)
+			var w := r.size.x * 0.5
+			var h := r.size.y * (0.56 if id == "gas" else 0.42)
+			var plate := Rect2(c - Vector2(w * 0.5, h * 0.5) + Vector2(0, r.size.y * 0.06), Vector2(w, h))
+			_quad(verts, cols, plate, Color(col.r, col.g, col.b, col.a * 0.30))
+			var n := 5 if id == "gas" else 3
+			for i in n:
+				var y := plate.position.y + plate.size.y * (i + 0.5) / n - 3.0
+				_quad(verts, cols, Rect2(Vector2(plate.position.x + 6.0, y), Vector2(plate.size.x - 12.0, 6.0)), col)
+			var ay := r.position.y + r.size.y * 0.13
+			var dir := -1.0 if id == "gas" else 1.0
+			var tipy := ay + (0.0 if id == "gas" else s * 0.12)
+			_tri(verts, cols, Vector2(c.x, tipy + dir * 0.0), Vector2(c.x - s * 0.13, tipy - dir * s * 0.12), Vector2(c.x + s * 0.13, tipy - dir * s * 0.12), col)
+		"horn":
+			# a horn: mouthpiece and flared bell, with two sound arcs as short bars
+			_quad(verts, cols, Rect2(c + Vector2(-s * 0.28, -s * 0.07), Vector2(s * 0.16, s * 0.14)), col)
+			_tri(verts, cols, c + Vector2(-s * 0.12, -s * 0.07), c + Vector2(s * 0.10, -s * 0.22), c + Vector2(s * 0.10, s * 0.22), col)
+			_tri(verts, cols, c + Vector2(-s * 0.12, -s * 0.07), c + Vector2(s * 0.10, s * 0.22), c + Vector2(-s * 0.12, s * 0.07), col)
+			_quad(verts, cols, Rect2(c + Vector2(s * 0.17, -s * 0.12), Vector2(s * 0.05, s * 0.24)), Color(col.r, col.g, col.b, col.a * 0.7))
+			_quad(verts, cols, Rect2(c + Vector2(s * 0.27, -s * 0.18), Vector2(s * 0.05, s * 0.36)), Color(col.r, col.g, col.b, col.a * 0.45))
+
+## Phase 8c: the arrow buttons steer smoothly (about 0.2 s to full lock, quicker back to centre).
+var _btn_steer := 0.0
+func button_steer(delta: float) -> float:
+	var want := float(is_held("steer_r")) - float(is_held("steer_l"))
+	var rate := 9.0 if absf(want) < absf(_btn_steer) or want * _btn_steer < 0.0 else 5.5
+	_btn_steer = move_toward(_btn_steer, want, rate * delta)
+	return _btn_steer
+
+## Redraws the shared backgrounds when a button shows, hides, moves or is pressed.
 func _check_btn_bg() -> void:
 	var sig := 17
 	for id in btn_styles:
 		var p: Control = buttons[id]
-		sig = sig * 31 + (1 if p.is_visible_in_tree() else 0)
+		sig = sig * 31 + (1 if p.is_visible_in_tree() else 0) + (2 if is_held(id) else 0)
 		if p.is_visible_in_tree():
 			sig = sig * 31 + hash(p.global_position) + hash(p.size)
 	if sig != _bg_sig:
@@ -599,7 +672,7 @@ func _load_settings() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS_PATH) != OK:
 		return
-	steer_slider = cf.get_value("controls", "steer_slider", true)
+	steer_slider = cf.get_value("controls", "steer_slider_v2", false)
 	steer_sens = cf.get_value("controls", "steer_sens", 1.0)
 	look_sens = cf.get_value("controls", "look_sens", 1.0)
 	left_handed = cf.get_value("controls", "left_handed", false)
@@ -612,7 +685,7 @@ func _load_settings() -> void:
 
 func _save_settings() -> void:
 	var cf := ConfigFile.new()
-	cf.set_value("controls", "steer_slider", steer_slider)
+	cf.set_value("controls", "steer_slider_v2", steer_slider)
 	cf.set_value("controls", "steer_sens", steer_sens)
 	cf.set_value("controls", "look_sens", look_sens)
 	cf.set_value("controls", "left_handed", left_handed)

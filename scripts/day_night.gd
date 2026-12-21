@@ -18,6 +18,10 @@ var _sun: DirectionalLight3D
 var _fill: DirectionalLight3D
 var _acc := 0.0
 var _day := {}
+## Phase 7: the unshaded Alborz backdrop card (main sets it); it follows the night, it stayed sunlit before.
+var backdrop: StandardMaterial3D
+const BACKDROP_DAY := Color(0.97, 0.93, 0.90)
+const BACKDROP_NIGHT := Color(0.11, 0.12, 0.19)
 
 func _init(env: Environment, sky: PanoramaSkyMaterial, sun: DirectionalLight3D, fill: DirectionalLight3D) -> void:
 	name = "DayNight"
@@ -69,6 +73,8 @@ func _apply() -> void:
 	# the city's baked and unshaded surfaces do not follow the lights: the night is also a darker grade
 	if _env.adjustment_enabled:
 		_env.adjustment_brightness = lerpf(_day["bright"], 0.42, n)
+	if backdrop:
+		backdrop.albedo_color = BACKDROP_DAY.lerp(BACKDROP_NIGHT, n)
 	CarModels.set_van_lamps(n)   # the vans' head and tail lamps
 
 ## "۱۷:۳۰" style clock text for the map or the pause screen.

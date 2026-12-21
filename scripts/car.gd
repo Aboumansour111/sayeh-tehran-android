@@ -531,18 +531,8 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 	else:
 		speed = move_toward(speed, 0.0, DRAG * delta)
 	steer = lerpf(steer, steer_in, clampf(delta * 6.0, 0.0, 1.0))
-	# hard cornering or braking hard at speed: tyre skid, variant by how hard
-	if mode == Mode.PLAYER:
-		# Only a real slide: full lock above 60% of top speed, or braking hard above 14 m/s. With the
-		# steering buttons (always full lock) the old 0.55 threshold squealed on every turn, every
-		# 1.1 s, which the owner heard as a whistle.
-		var slip := 0.0
-		if absf(steer) > 0.8 and absf(speed) > MAX_SPEED * 0.6:
-			slip = absf(steer) * absf(speed) / MAX_SPEED
-		elif throttle < -0.6 and speed > 14.0:
-			slip = 0.85
-		if slip > 0.7:
-			_skid(clampf((slip - 0.7) / 0.3, 0.0, 1.0))
+	# Phase 7: no tyre squeal from steering or braking at all (owner: it still whistled on turns).
+	# Only a crash knock (_knock) still plays a skid.
 	var turn := steer * clampf(absf(speed) / 6.0, 0.0, 1.0) * lerpf(1.6, 0.7, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0))
 	rotate_y(-turn * delta * signf(speed if absf(speed) > 0.01 else 1.0))
 	crash_cool = maxf(crash_cool - delta, 0.0)

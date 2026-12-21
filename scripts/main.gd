@@ -136,7 +136,11 @@ func _ready() -> void:
 	BootTrace.mark("places")
 	bicycles = ModelsV2.park_bicycles(self)   # v9.5 gate B
 	BootTrace.mark("bicycles")
-	add_child(Landmarks.alborz_backdrop())
+	var alborz := Landmarks.alborz_backdrop()
+	add_child(alborz)
+	if day_night:
+		day_night.backdrop = (alborz.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D
+		day_night._apply()
 	ui = TouchUI.new()
 	add_child(ui)
 	ui.button.connect(_on_button)

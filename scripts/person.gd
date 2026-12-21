@@ -307,6 +307,27 @@ func _pose_sit() -> void:
 	var spine := skel.find_bone("Spine")
 	if spine >= 0 and lean_w > 0.0:
 		_turn(spine, hips_g, Quaternion(right, -0.55), lean_w)
+	# Phase 7: on a motorbike or bicycle both hands reach forward to the handlebar (the arms hung down).
+	if straddle > 0.0:
+		skel.force_update_all_bone_transforms()
+		for side in ["Left", "Right"]:
+			var arm := skel.find_bone(side + "Arm")
+			var fore := skel.find_bone(side + "ForeArm")
+			var hand := skel.find_bone(side + "Hand")
+			if arm < 0 or fore < 0 or hand < 0:
+				continue
+			var sgn := 1.0 if side == "Right" else -1.0
+			var par_g := skel.get_bone_global_pose(skel.get_bone_parent(arm))
+			var arm_g := par_g * skel.get_bone_pose(arm)
+			var fore_g := arm_g * skel.get_bone_pose(fore)
+			var cur := (fore_g.origin - arm_g.origin).normalized()
+			var q1 := Quaternion(cur, (fwd * 0.70 + down * 0.62 + right * (0.16 * sgn)).normalized())
+			arm_g = _turn(arm, par_g, q1, straddle * sit_w)
+			fore_g = arm_g * skel.get_bone_pose(fore)
+			var hand_g := fore_g * skel.get_bone_pose(hand)
+			var cur2 := (hand_g.origin - fore_g.origin).normalized()
+			var q2 := Quaternion(cur2, (fwd * 0.92 + down * 0.30 - right * (0.12 * sgn)).normalized())
+			_turn(fore, arm_g, q2, straddle * sit_w)
 
 ## World position of a bone (smoke test: nothing of the body may pass through a car's shell).
 func bone_world(name: String) -> Vector3:

@@ -27,6 +27,11 @@ const ROAD_Y := [0.030, 0.028, 0.026, 0.024, 0.022]   # motorway, trunk, primary
 const WALK_EXTRA := 7.0                                # sidewalk strip beyond the asphalt (both sides)
 const PAINT_WHITE := Color(0.90, 0.90, 0.86)
 const PAINT_GREY := Color(0.62, 0.62, 0.60)
+const KERB_YELLOW := Color(0.92, 0.74, 0.12)
+const KERB_BLACK := Color(0.08, 0.08, 0.08)
+const JOOB_WATER := Color(0.10, 0.15, 0.18)
+const JOOB_EDGE := Color(0.58, 0.57, 0.54)
+const KERB_Y := 0.034
 ## v9.3 part C: the minimap is an orthographic render of the scene from above. The map look comes from
 ## twins of the ground meshes (same mesh, flat colour) on this render layer, which the game cameras skip.
 const MAP_LAYER := 1 << 19
@@ -480,6 +485,32 @@ func _roads(j: Dictionary) -> bool:
 					_paint_quad(j, a + d * k + o, a + d * k1 + o, 0.06, py, PAINT_GREY)
 					j["n_paint"] += 1
 			k = k1
+		# Phase 9d (Tehran street identity): on primary and secondary streets a yellow-and-black kerb
+		# along the asphalt edge and a joob (open concrete water channel) between the kerb and the
+		# plane trees, in 4 m pieces, skipped at crossings and on any other road's asphalt.
+		if cls == 2 or cls == 3:
+			var kk := 0.0
+			while kk < L:
+				var kk1 := minf(kk + 4.0, L)
+				var mm := a + d * ((kk + kk1) * 0.5)
+				if not _crossing(j, mm, ri, d):
+					for sg in [-1.0, 1.0]:
+						var ko: Vector3 = side * (hw + 0.12) * sg
+						var jo: Vector3 = side * (hw + 0.85) * sg
+						if _on_other_asphalt(j, mm + jo, ri) or _on_other_asphalt(j, mm + ko, ri):
+							continue
+						var kh := minf(kk + 2.0, kk1)
+						var yellow := int(floor((j.get("kerb_run", 0.0) + kk) / 2.0)) % 2 == 0
+						_paint_quad(j, a + d * kk + ko, a + d * kh + ko, 0.12, KERB_Y, KERB_YELLOW if yellow else KERB_BLACK)
+						if kh < kk1:
+							_paint_quad(j, a + d * kh + ko, a + d * kk1 + ko, 0.12, KERB_Y, KERB_BLACK if yellow else KERB_YELLOW)
+						_paint_quad(j, a + d * kk + jo, a + d * kk1 + jo, 0.24, KERB_Y, JOOB_WATER)
+						for e in [-0.30, 0.30]:
+							var eo: Vector3 = side * (hw + 0.85 + e) * sg
+							_paint_quad(j, a + d * kk + eo, a + d * kk1 + eo, 0.06, KERB_Y + 0.002, JOOB_EDGE)
+						j["n_paint"] += 5
+				kk = kk1
+			j["kerb_run"] = fposmod(j.get("kerb_run", 0.0) + L, 4.0)
 		# centre dashes, the 3 on / 5 off rhythm carried over the bends
 		if hw >= 4.5:
 			var s: float = j["dash"]
@@ -614,6 +645,7 @@ static func _init_fx() -> void:
 	proto.free()
 	_fx["bench"] = _bench_mesh()
 	_fx["stop"] = _stop_mesh()
+	_fx["sign"] = _sign_mesh()
 	var cars := {}
 	for mdl in CarModels.model_names():
 		var built := CarModels.build(mdl, Color.WHITE)
@@ -642,6 +674,8 @@ func _furniture_plan(j: Dictionary) -> void:
 		var carry := TREE_STEP * 0.5
 		var count := 0
 		var stop_carry := 120.0
+		var sign_carry := 200.0   # Phase 9d: blue street-name sign near the start, then every ~220 m
+		var rname: String = String(r[3]) if r.size() > 3 else ""
 		for i in range(1, pts.size() / 2):
 			var a := Vector3(pts[i * 2 - 2], 0, pts[i * 2 - 1])
 			var b := Vector3(pts[i * 2], 0, pts[i * 2 + 1])
@@ -654,13 +688,14 @@ func _furniture_plan(j: Dictionary) -> void:
 			while k < L - 6.0:
 				var p := a + d * k
 				stop_carry += TREE_STEP
+				sign_carry += TREE_STEP
 				if k > 6.0:   # keep the corners clear
 					count += 1
 					for sgn in [-1.0, 1.0]:
 						var q: Vector3 = p + side * off * sgn
 						var key := Vector2i(floori(q.x / FURN_CELL), floori(q.z / FURN_CELL))
 						if not cells.has(key):
-							cells[key] = [[], [], [], [], {}]
+							cells[key] = [[], [], [], [], {}, []]
 						var face := Basis.looking_at(-side * sgn, Vector3.UP)   # towards the road
 						if count % LAMP_EVERY == 0:
 							cells[key][1].append(Transform3D(face.scaled(Vector3.ONE * 1.25), q + Vector3(0, 0.15, 0)))
@@ -671,6 +706,10 @@ func _furniture_plan(j: Dictionary) -> void:
 							var xf := Transform3D(face, q + side * sgn * 0.4)
 							cells[key][3].append(xf)
 							extra.append(["box", xf * Transform3D(Basis(), Vector3(0, 1.2, 0.75)), Vector3(3.6, 2.4, 0.2)])
+						elif rname != "" and sgn > 0.0 and sign_carry >= 220.0 and k > 10.0:
+							sign_carry = 0.0
+							cells[key][5].append([Transform3D(face, q + side * sgn * 0.6), rname])
+							extra.append([q + side * sgn * 0.6, 0.08])
 						elif count % 5 == 2:
 							# v9.5 A5: a bench in place of every fifth tree, facing the road
 							var xf := Transform3D(face, q)
@@ -690,7 +729,7 @@ func _furniture_plan(j: Dictionary) -> void:
 								continue
 							var key := Vector2i(floori(q.x / FURN_CELL), floori(q.z / FURN_CELL))
 							if not cells.has(key):
-								cells[key] = [[], [], [], [], {}]
+								cells[key] = [[], [], [], [], {}, []]
 							var models: Array = _cars_fx().keys()
 							var mdl: String = models[rng.randi() % models.size()]
 							var xf := Transform3D(Basis.looking_at(d * sgn, Vector3.UP), q)
@@ -763,6 +802,8 @@ func _furniture_cell(j: Dictionary) -> bool:
 		mi.visibility_range_end = pr[2]
 		mi.visibility_range_end_margin = 8.0
 		node.add_child(mi)
+	if cell.size() > 5 and not (cell[5] as Array).is_empty():
+		_street_signs(node, cell[5])
 	var bymodel: Dictionary = cell[4]
 	for mdl in bymodel:
 		var list: Array = bymodel[mdl]
@@ -782,6 +823,55 @@ func _furniture_cell(j: Dictionary) -> bool:
 		mi.visibility_range_end_margin = 10.0
 		node.add_child(mi)
 	return cells.is_empty()
+
+## Phase 9d: Tehran's blue street-name signs (white border, white Persian name, on a grey pole):
+## pole and panel in one MultiMesh, the name a Label3D on each face, all drawn to 70 m.
+const SIGN_RANGE := 70.0
+static var _sign_font: Font
+
+func _street_signs(node: Node3D, list: Array) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _fx["sign"]
+	mm.instance_count = list.size()
+	for i in list.size():
+		mm.set_instance_transform(i, list[i][0])
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "Props_sign"
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = SIGN_RANGE
+	mi.visibility_range_end_margin = 5.0
+	node.add_child(mi)
+	if _sign_font == null:
+		_sign_font = load("res://fonts/Vazirmatn-Bold.ttf")
+	for it in list:
+		var xf: Transform3D = it[0]
+		var txt: String = it[1]
+		var px := minf(0.0045, 1.65 / (maxf(float(txt.length()), 1.0) * 26.0))
+		for back in [false, true]:
+			var l := Label3D.new()
+			l.text = txt
+			l.font = _sign_font
+			l.font_size = 48
+			l.pixel_size = px
+			l.double_sided = false
+			l.outline_size = 0
+			l.modulate = Color(1, 1, 1)
+			l.visibility_range_end = SIGN_RANGE
+			var b := xf.basis if not back else xf.basis * Basis(Vector3.UP, PI)
+			l.transform = Transform3D(b, xf.origin + b.z * 0.035 + Vector3(0, 2.40, 0))
+			node.add_child(l)
+
+static func _sign_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	MeshKit.box(st, Vector3(-0.04, 0, -0.06), Vector3(0.04, 2.12, 0.02), Color(0.45, 0.47, 0.49))
+	MeshKit.box(st, Vector3(-1.0, 2.10, -0.02), Vector3(1.0, 2.70, 0.02), Color(0.95, 0.95, 0.95))
+	MeshKit.box(st, Vector3(-0.95, 2.15, -0.03), Vector3(0.95, 2.65, 0.03), Color(0.07, 0.24, 0.62))
+	var m := st.commit()
+	m.surface_set_material(0, MeshKit.material(0.5))
+	return m
 
 static func _cars_fx() -> Dictionary:
 	return _fx.get("cars", {})

@@ -57,22 +57,6 @@ jobs:
           grep "^BENCH" bench.log > shots/profile.txt || true
           if grep -E "SCRIPT ERROR" bench.log; then exit 1; fi
 
-      - name: Screenshots
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-utils > /dev/null
-          mkdir -p shots
-          timeout 2700 xvfb-run -a -s "-screen 0 1280x720x24" $GODOT --path . --rendering-driver opengl3 --resolution 1280x720 -- --shot=$PWD/shots 2>&1 | tee shots.log || true
-          ls -la shots
-          cat shots/profile.txt || true
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: |
-            shots/*.png
-            shots/*.txt
-
       - name: Debug keystore (made once, kept in ci/ so test APKs update in place)
         run: |
           if [ ! -f ci/debug.keystore ]; then

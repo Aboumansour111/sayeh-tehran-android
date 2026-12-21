@@ -83,7 +83,10 @@ func _ready() -> void:
 		prev_boot += "\nحالت امن: وانت ساخته نمی‌شود."
 	BootTrace.start()
 	var loading := _loading_screen()
-	if prev_boot != "":
+	# Phase 9c: the safe-mode/trace line is for the owner's tests only (settings: technical stats)
+	var cf := ConfigFile.new()
+	var stats_on := cf.load(TouchUI.SETTINGS_PATH) == OK and bool(cf.get_value("controls", "show_stats", false))
+	if prev_boot != "" and stats_on:
 		var pl := Label.new()
 		pl.text = prev_boot
 		pl.add_theme_font_override("font", load("res://fonts/Vazirmatn-Bold.ttf"))
@@ -109,6 +112,7 @@ func _ready() -> void:
 	amb.autoplay = true
 	add_child(amb)
 	BootTrace.mark("audio")
+	await _load_step(0.12)
 	gun_sfx = AudioStreamPlayer.new()
 	gun_sfx.bus = "SFX"
 	gun_sfx.stream = Sfx.gunshot()
@@ -116,6 +120,7 @@ func _ready() -> void:
 	add_child(gun_sfx)
 	City.build(self)
 	BootTrace.mark("city")
+	await _load_step(0.3)
 	var tower := Landmarks.azadi_tower()
 	add_child(tower)
 	var milad := Landmarks.milad_tower()
@@ -135,6 +140,7 @@ func _ready() -> void:
 	add_child(streamer)
 	Places.build(self, streamer.index)
 	BootTrace.mark("places")
+	await _load_step(0.42)
 	bicycles = ModelsV2.park_bicycles(self)   # v9.5 gate B
 	BootTrace.mark("bicycles")
 	var alborz := Landmarks.alborz_backdrop()
@@ -150,12 +156,14 @@ func _ready() -> void:
 	player.setup(ui)
 	player.thrown.connect(func(): say("محکم خوردی و از موتور پرت شدی!", 2.5))
 	BootTrace.mark("ui and player")
+	await _load_step(0.52)
 	player.global_position = START_POS
 	player.yaw = _yaw_to(START_POS, MILAD_POS)
 	_spawn_cars()
 	BootTrace.mark("cars")
 	_spawn_street_traffic()
 	BootTrace.mark("traffic")
+	await _load_step(0.62)
 	_spawn_people()
 	BootTrace.mark("people")
 	street_walkers = StreetWalkers.new()
@@ -169,6 +177,7 @@ func _ready() -> void:
 	add_child(missions)
 	missions.setup(self, streamer.index)
 	BootTrace.mark("missions")
+	await _load_step(0.72)
 	collectibles = Collectibles.new()   # phase 5: the hidden marks
 	add_child(collectibles)
 	collectibles.setup(self, ui.map.astar)
@@ -176,6 +185,7 @@ func _ready() -> void:
 	BootTrace.mark("marks")
 	streamer.stream_now(START_POS)
 	BootTrace.mark("stream")
+	await _load_step(0.85)
 	title_cam = Camera3D.new()
 	title_cam.fov = 62.0
 	title_cam.cull_mask &= ~Streamer.MAP_LAYER
@@ -197,6 +207,7 @@ func _ready() -> void:
 	await _warm_up()
 	RenderingServer.frame_post_draw.disconnect(on_drawn)
 	BootTrace.mark("ready")
+	await _load_step(1.0)
 	loading.queue_free()
 	set_process(true)
 	var args := OS.get_cmdline_user_args()
@@ -223,16 +234,69 @@ func _loading_screen() -> CanvasLayer:
 	bg.color = Color(0.06, 0.06, 0.07)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(bg)
+	# Phase 9c: key art of a west Tehran street at dusk (first thing a judge sees), a dark band at the
+	# bottom for the title, a real progress bar driven by the build steps and a rotating tip.
+	var tex := load("res://assets/ui/loading.jpg") as Texture2D
+	if tex:
+		var art := TextureRect.new()
+		art.texture = tex
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.set_anchors_preset(Control.PRESET_FULL_RECT)
+		layer.add_child(art)
+	var band := ColorRect.new()
+	band.color = Color(0, 0, 0, 0.55)
+	band.anchor_left = 0; band.anchor_right = 1; band.anchor_top = 0.70; band.anchor_bottom = 1
+	layer.add_child(band)
+	var font := load("res://fonts/Vazirmatn-Bold.ttf")
 	var l := Label.new()
-	l.text = "سایه‌های تهران\nدر حال بارگذاری…"
-	l.add_theme_font_override("font", load("res://fonts/Vazirmatn-Bold.ttf"))
-	l.add_theme_font_size_override("font_size", 40)
+	l.text = "سایه‌های تهران"
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", 54)
+	l.add_theme_constant_override("outline_size", 10)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.anchor_left = 0; l.anchor_right = 1; l.anchor_top = 0.71; l.anchor_bottom = 0.71
+	l.offset_bottom = 80
 	layer.add_child(l)
+	var tip := Label.new()
+	tip.name = "Tip"
+	tip.text = LOAD_TIPS[randi() % LOAD_TIPS.size()]
+	tip.add_theme_font_override("font", font)
+	tip.add_theme_font_size_override("font_size", 22)
+	tip.modulate = Color(1, 1, 1, 0.85)
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.anchor_left = 0.1; tip.anchor_right = 0.9; tip.anchor_top = 0.83; tip.anchor_bottom = 0.83
+	tip.offset_bottom = 40
+	layer.add_child(tip)
+	var bar_bg := ColorRect.new()
+	bar_bg.color = Color(1, 1, 1, 0.18)
+	bar_bg.anchor_left = 0.3; bar_bg.anchor_right = 0.7; bar_bg.anchor_top = 0.92; bar_bg.anchor_bottom = 0.92
+	bar_bg.offset_bottom = 8
+	layer.add_child(bar_bg)
+	var bar := ColorRect.new()
+	bar.name = "Bar"
+	bar.color = Color(0.98, 0.72, 0.30)
+	bar.anchor_left = 0; bar.anchor_right = 0.02; bar.anchor_top = 0; bar.anchor_bottom = 1
+	bar_bg.add_child(bar)
+	_load_bar = bar
 	add_child(layer)
 	return layer
+
+const LOAD_TIPS := [
+	"کنار هر ماشین یا موتور، دکمهٔ «سوار» ظاهر می‌شود.",
+	"نقشهٔ گوشهٔ صفحه را لمس کن تا کل شهر را ببینی.",
+	"تعمیرگاه‌ها با نشان آچار روی نقشه‌اند.",
+	"با رادیو ایستگاه موسیقی رانندگی را عوض کن.",
+	"تصادف محکم با موتور، سوار را زمین می‌زند؛ آرام برو!",
+]
+var _load_bar: ColorRect
+
+## Phase 9c: moves the loading bar to `f` (0..1) and lets one frame draw it.
+func _load_step(f: float) -> void:
+	if _load_bar and is_instance_valid(_load_bar):
+		_load_bar.anchor_right = clampf(f, 0.02, 1.0)
+	await get_tree().process_frame
 
 ## Phones: draw the 3D world at about 720 lines and upscale it; the HUD stays at full resolution.
 ## The owner's phone (2652x1220 screen) shaded 2.9x more pixels than that per frame.
@@ -931,6 +995,23 @@ func _start() -> void:
 	marker.visible = true
 	ui.objective.text = "گزارش رسیده: یک کیف‌قاپ در ضلع شمالی میدان آزادی. به نشانهٔ زرد برو."
 	say("تو «آرش» هستی، مأمور مخفی. با لباس شخصی کار می‌کنی.", 4.5)
+	_tutorial()
+
+## Phase 9c: three short hints on the first play only (judges had no idea what the blue marks were).
+func _tutorial() -> void:
+	var cf := ConfigFile.new()
+	cf.load(TouchUI.SETTINGS_PATH)
+	if bool(cf.get_value("progress", "tutorial_done", false)) or not OS.get_cmdline_user_args().is_empty():
+		return
+	cf.set_value("progress", "tutorial_done", true)
+	cf.save(TouchUI.SETTINGS_PATH)
+	var hints := [
+		[5.0, "راهنما: با نیمهٔ چپ صفحه راه برو، با کشیدن نیمهٔ راست دور و برت را ببین."],
+		[11.0, "راهنما: کنار هر ماشین یا موتور، دکمهٔ «سوار» ظاهر می‌شود."],
+		[17.0, "راهنما: نقشهٔ گوشه را لمس کن؛ نشانه‌های رنگی مأموریت‌ها هستند."],
+	]
+	for h in hints:
+		get_tree().create_timer(h[0]).timeout.connect(func(): say(h[1], 5.0))
 
 func _action() -> void:
 	if phase == Phase.FAILED:

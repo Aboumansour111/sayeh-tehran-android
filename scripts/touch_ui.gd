@@ -54,6 +54,7 @@ var sfx_vol := 1.0
 var station := "drive"     # radio station in the car (Music.STATIONS), saved
 var settings_box: Control
 const SETTINGS_PATH := "user://settings.cfg"
+var show_stats := false
 
 func _ready() -> void:
 	font_b = load("res://fonts/Vazirmatn-Bold.ttf")
@@ -96,7 +97,7 @@ func _ready() -> void:
 	# Debug builds: FPS and draw calls for the owner's phone test (hidden in release).
 	fps_lbl = _label(font_r, 18, HORIZONTAL_ALIGNMENT_LEFT)
 	fps_lbl.position = Vector2(28, 52)
-	fps_lbl.visible = OS.is_debug_build()
+	fps_lbl.visible = show_stats   # Phase 9c: off by default, on from settings
 	root.add_child(fps_lbl)
 	wallet_lbl = _label(font_r, 20, HORIZONTAL_ALIGNMENT_LEFT)
 	wallet_lbl.position = Vector2(28, 352)
@@ -135,6 +136,7 @@ func _ready() -> void:
 		buttons[id].visible = false
 	set_button_visible("action", false)
 	_load_settings()
+	fps_lbl.visible = show_stats
 	Sfx.set_volume("Music", music_vol)
 	Sfx.set_volume("SFX", sfx_vol)
 	_build_settings()
@@ -680,6 +682,7 @@ func _load_settings() -> void:
 	music_vol = cf.get_value("audio", "music", 0.8)
 	sfx_vol = cf.get_value("audio", "sfx", 1.0)
 	station = cf.get_value("audio", "station", "drive")
+	show_stats = cf.get_value("controls", "show_stats", false)
 	if not station in Music.STATIONS:
 		station = "drive"
 
@@ -693,6 +696,10 @@ func _save_settings() -> void:
 	cf.set_value("audio", "music", music_vol)
 	cf.set_value("audio", "sfx", sfx_vol)
 	cf.set_value("audio", "station", station)
+	cf.set_value("controls", "show_stats", show_stats)
+	var old := ConfigFile.new()
+	if old.load(SETTINGS_PATH) == OK and old.has_section_key("progress", "tutorial_done"):
+		cf.set_value("progress", "tutorial_done", old.get_value("progress", "tutorial_done"))
 	cf.save(SETTINGS_PATH)
 
 func show_settings(v: bool) -> void:
@@ -720,6 +727,10 @@ func _build_settings() -> void:
 	_slider_row(box, "اندازهٔ دکمه‌ها", btn_scale, 0.8, 1.3, func(v): btn_scale = v)
 	_toggle_row(box, "فرمان", ["لغزنده (آنالوگ)", "دکمهٔ چپ و راست"], 0 if steer_slider else 1, func(i): steer_slider = i == 0)
 	_toggle_row(box, "چیدمان رانندگی", ["فرمان چپ، پدال راست", "فرمان راست، پدال چپ"], 1 if left_handed else 0, func(i): left_handed = i == 1)
+	_toggle_row(box, "آمار فنی (FPS)", ["خاموش", "روشن"], 1 if show_stats else 0, func(i):
+		show_stats = i == 1
+		if fps_lbl:
+			fps_lbl.visible = show_stats)
 	_slider_row(box, "بلندی موسیقی", music_vol, 0.0, 1.0, func(v):
 		music_vol = v
 		Sfx.set_volume("Music", v))

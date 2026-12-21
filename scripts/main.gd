@@ -101,6 +101,7 @@ func _ready() -> void:
 	Sfx.buses()
 	music = Music.new()
 	add_child(music)
+	music.play("calm")   # Phase 9a: music from the loading screen on (owner: silent loading)
 	var amb := AudioStreamPlayer.new()
 	amb.bus = "SFX"
 	amb.stream = Sfx.city()
@@ -147,6 +148,7 @@ func _ready() -> void:
 	player = Player.new()
 	add_child(player)
 	player.setup(ui)
+	player.thrown.connect(func(): say("محکم خوردی و از موتور پرت شدی!", 2.5))
 	BootTrace.mark("ui and player")
 	player.global_position = START_POS
 	player.yaw = _yaw_to(START_POS, MILAD_POS)
@@ -1017,6 +1019,14 @@ func _fire() -> void:
 
 func _on_damaged(level: int, c: Car) -> void:
 	if c != player.car:
+		return
+	if c.is_bike:
+		# Phase 9a: a motorbike has no body panels or headlamp cluster to dent (owner)
+		match level:
+			1: say("موتور خط و خش برداشت.", 2.0)
+			2: say("گلگیر و دسته‌ی موتور ضربه خورد.", 2.5)
+			3: say("موتور بد کار می‌کند و کند شده. تعمیرگاه (آچار) روی نقشه است.", 3.5)
+			4: say("موتور خاموش شد. تعمیرگاه یا یک وسیله‌ی دیگر.", 3.5)
 		return
 	match level:
 		1: say("ماشین خط و خش برداشت.", 2.0)

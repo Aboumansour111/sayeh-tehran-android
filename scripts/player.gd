@@ -64,6 +64,9 @@ func setup(p_ui: TouchUI) -> void:
 	arm.add_child(cam)
 
 func _physics_process(delta: float) -> void:
+	if down_t > 0.0:
+		_down(delta)
+		return
 	if busy > 0.0:
 		_transition(0.0 if hold else delta)
 		return
@@ -177,6 +180,65 @@ var bot := false   # benchmark auto-driver (main.bench)
 
 func _on_crash(strength: float) -> void:
 	shake = maxf(shake, clampf(strength / 26.0, 0.08, 0.4))   # v8: gentler (owner: too violent)
+	# Phase 9a: a hard hit on a motorbike throws the rider off; a light one does not (owner)
+	if car and car.is_bike and strength > THROW_SPEED and busy <= 0.0:
+		_throw_off.call_deferred(strength)
+
+## Closing speed (m/s, about 29 km/h) above which a motorbike rider is thrown off.
+const THROW_SPEED := 8.0
+var down_t := 0.0
+signal thrown
+
+func _throw_off(strength: float) -> void:
+	var c := car
+	if c == null:
+		return
+	var fwd := -c.global_transform.basis.z
+	car = null
+	if cam_inside:
+		toggle_cam()
+	Sfx.set_inside(false)
+	c.mode = Car.Mode.PARKED
+	c.speed = 0.0
+	c.fallen = true
+	if c.crashed.is_connected(_on_crash):
+		c.crashed.disconnect(_on_crash)
+	_free_from(c)
+	collision_mask_off_for(c)
+	global_position = c.global_position + Vector3(0, 0.6, 0) + fwd * 0.8
+	velocity = fwd * clampf(strength * 0.55, 3.0, 9.0) + Vector3(0, 3.2, 0)
+	down_t = 2.8
+	body.rotation = Vector3(-PI * 0.5, _yaw_of(fwd), 0.0)
+	body.position = Vector3(0, 0.2, 0)
+	shake = 0.45
+	thrown.emit()
+
+## The thrown rider must not snag on his own bike for the first moment of the fall.
+func collision_mask_off_for(c: Car) -> void:
+	add_collision_exception_with(c)
+	get_tree().create_timer(1.0).timeout.connect(func():
+		if is_instance_valid(c):
+			remove_collision_exception_with(c))
+
+## Phase 9a: lying on the road after being thrown, sliding to a stop, then getting up.
+func _down(delta: float) -> void:
+	down_t -= delta
+	if is_on_floor():
+		var k := exp(-3.5 * delta)
+		velocity.x *= k
+		velocity.z *= k
+		velocity.y = 0.0
+	else:
+		velocity.y -= GRAVITY * delta
+	move_and_slide()
+	body.animate(delta, 0.0)
+	rig.global_position = global_position + Vector3(0, 1.4, 0)
+	arm.spring_length = lerpf(arm.spring_length, 5.0, clampf(delta * 3.0, 0.0, 1.0))
+	rig.rotation = Vector3(pitch, yaw, 0)
+	if down_t <= 0.0:
+		down_t = 0.0
+		body.rotation = Vector3(0, body.rotation.y, 0)
+		body.position = Vector3.ZERO
 
 ## In-car camera, like San Andreas' close view: chase view or a hood camera just above the bonnet.
 ## (A driver's-seat eye was tried; the models' tinted glass is opaque in the Compatibility renderer.)
@@ -305,6 +367,9 @@ func _yaw_of(dir: Vector3) -> float:
 	return atan2(-dir.x, -dir.z)
 
 func enter(c: Car, instant := false) -> void:
+	if down_t > 0.0 and not instant:
+		return
+	c.fallen = false
 	if instant:
 		_attach(c)
 		return
@@ -399,6 +464,13 @@ func _ride_pose(delta: float) -> void:
 	body.sit_w = 1.0
 	body.straddle = 1.0
 	body.lean_w = 0.35
+	var g := CarModels.grips(car.visual)
+	if g.size() == 2:
+		body.grip_l = g[0]
+		body.grip_r = g[1]
+		body.grip_w = 1.0
+	else:
+		body.grip_w = 0.0
 	body.animate(delta, 0.0)
 
 func _attach(c: Car) -> void:
@@ -470,6 +542,7 @@ func leave(instant := false) -> void:
 
 func _free_from(c: Car) -> void:
 	body.visible = true
+	body.grip_w = 0.0
 	body.straddle = 0.0
 	body.rotation = Vector3(0, body.rotation.y, 0)
 	body.position = Vector3.ZERO

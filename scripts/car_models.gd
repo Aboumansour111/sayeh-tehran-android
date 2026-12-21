@@ -803,6 +803,55 @@ static func roll_wheels(visual: Node3D, angle: float, steer_angle := 0.0) -> voi
 		for b: Dictionary in visual.get_meta("bars"):
 			(b["node"] as Node3D).transform = (b["base"] as Transform3D) * Transform3D(Basis(Vector3.UP, steer_angle), Vector3.ZERO)
 
+## Phase 9a: world positions [left, right] of the handlebar grips of a motorbike visual (the LOD0 bar),
+## or [] when the model has no handlebar node. The grip points are found once from the bar's meshes:
+## the two ends along the bike's sideways axis, 4 cm in, kept in the bar's own frame so they turn with it.
+static func grips(visual: Node3D) -> Array:
+	if not visual.has_meta("bars"):
+		return []
+	var bars: Array = visual.get_meta("bars")
+	if bars.is_empty():
+		return []
+	var h := (bars[0] as Dictionary)["node"] as Node3D
+	if not h.is_inside_tree():
+		return []
+	if not h.has_meta("grips"):
+		var inv := h.global_transform.affine_inverse()
+		var side := (inv.basis * visual.global_transform.basis.x).normalized()
+		var lo := INF
+		var hi := -INF
+		var p_lo := Vector3.ZERO
+		var p_hi := Vector3.ZERO
+		var stack: Array = [h]
+		while not stack.is_empty():
+			var n: Node = stack.pop_back()
+			stack.append_array(n.get_children())
+			if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+				var mi := n as MeshInstance3D
+				var box := mi.mesh.get_aabb()
+				var t := inv * mi.global_transform
+				for i in 8:
+					var c := t * box.get_endpoint(i)
+					var k := c.dot(side)
+					if k < lo:
+						lo = k
+						p_lo = c
+					if k > hi:
+						hi = k
+						p_hi = c
+		if hi - lo < 0.2:
+			h.set_meta("grips", [])
+		else:
+			# grip centre: halfway up the bar's end, 4 cm in from each end
+			var mid := (p_lo + p_hi) * 0.5
+			var g_l := mid + side * (lo - mid.dot(side) + 0.05)
+			var g_r := mid + side * (hi - mid.dot(side) - 0.05)
+			h.set_meta("grips", [g_l, g_r])
+	var g: Array = h.get_meta("grips")
+	if g.is_empty():
+		return []
+	return [h.global_transform * (g[0] as Vector3), h.global_transform * (g[1] as Vector3)]
+
 static func _is_wheel(n: Node) -> bool:
 	var low := String(n.name).to_lower()
 	return low.contains("wheel") or low.begins_with("tire")

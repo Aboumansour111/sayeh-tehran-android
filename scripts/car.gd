@@ -340,9 +340,26 @@ static func _make_smoke() -> CPUParticles3D:
 	return p
 
 ## Puts the car back on the nearest lane, upright, stopped (the «برگرداندن ماشین» button).
+## Phase 9a: stays where the car is (the old version jumped to the ring road from anywhere on the
+## map, which on the far tiles streamed a whole new area in one go: owner's phone stalled and quit).
+## Upright on the ground under it, heading kept, nudged 2 m back if a wall is right in front.
 func reset_to_road() -> void:
-	var t: Transform3D = world.road_reset(global_transform) if world else global_transform
-	global_transform = t
+	var p := global_position
+	var yaw := global_rotation.y
+	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var space := get_world_3d().direct_space_state
+	var ahead := PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.8, 0), p + Vector3(0, 0.8, 0) + fwd * (half_l + 1.0))
+	ahead.collision_mask = 1 | 2
+	ahead.exclude = [get_rid()]
+	if not space.intersect_ray(ahead).is_empty():
+		p -= fwd * 2.0
+	var down := PhysicsRayQueryParameters3D.create(p + Vector3(0, 4.0, 0), p - Vector3(0, 6.0, 0))
+	down.collision_mask = 1
+	down.exclude = [get_rid()]
+	var r := space.intersect_ray(down)
+	p.y = (r["position"] as Vector3).y + 0.05 if not r.is_empty() else maxf(p.y, 0.0)
+	global_transform = Transform3D(Basis(Vector3.UP, yaw), p)
+	fallen = false
 	speed = 0.0
 	knock = Vector3.ZERO
 	knock_spin = 0.0
@@ -574,6 +591,7 @@ func _surface(delta: float) -> void:
 ## v9.5 gate B: a motorbike leans into a turn, at most about 20 degrees (from speed and turn rate).
 var is_bike := false
 var lean := 0.0
+var fallen := false
 var _yaw_last := 0.0
 
 func _spin(delta: float) -> void:
@@ -583,6 +601,9 @@ func _spin(delta: float) -> void:
 		var yr := wrapf(global_rotation.y - _yaw_last, -PI, PI) / delta
 		_yaw_last = global_rotation.y
 		var want := clampf(atan(speed * yr / 9.8), -0.35, 0.35)
+		if fallen:
+			want = 1.35   # Phase 9a: thrown rider, the bike lies on its side
+			yr = 0.0
 		lean = lerpf(lean, want, clampf(delta * 6.0, 0.0, 1.0))
 		var lp := visual.get_node_or_null("Lean") as Node3D
 		if lp:

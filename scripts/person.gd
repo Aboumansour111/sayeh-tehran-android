@@ -8,9 +8,9 @@ extends Node3D
 ##   skin   : optional variant of the base color texture, e.g. "red" -> baseColor_red.jpg
 ##   cap    : true to put a dark baseball cap on the head
 
-const MODELS := ["npc_business", "npc_elder", "npc_teen", "npc_worker", "npc_mh_elder"]
+const MODELS := ["npc_business", "npc_elder", "npc_teen", "npc_worker"]
 ## Phase 8b: the player model, built from CC0 MakeHuman assets (sayeh-asset-tools); "arash" is the old one.
-const PLAYER_MODEL := "arash_mh"
+const PLAYER_MODEL := "arash"   # Phase 9a: back to the old Arash (owner: the MakeHuman one looked bad, face unreadable)
 const CAP_SCENE := "res://assets/props/cap/cap.gltf"
 
 static var _scenes := {}
@@ -352,8 +352,11 @@ func _pose_sit() -> void:
 	var spine := skel.find_bone("Spine")
 	if spine >= 0 and lean_w > 0.0:
 		_turn(spine, hips_g, Quaternion(right, -0.55), lean_w)
+	# Phase 9a: hands on the real grips (two-bone IK to the handlebar ends the player passes in).
+	if straddle > 0.0 and grip_w > 0.0:
+		_grip_ik(right)
 	# Phase 7: on a motorbike or bicycle both hands reach forward to the handlebar (the arms hung down).
-	if straddle > 0.0:
+	elif straddle > 0.0:
 		skel.force_update_all_bone_transforms()
 		for side in ["Left", "Right"]:
 			var arm := skel.find_bone(side + "Arm")
@@ -373,6 +376,51 @@ func _pose_sit() -> void:
 			var cur2 := (hand_g.origin - fore_g.origin).normalized()
 			var q2 := Quaternion(cur2, (fwd * 0.92 + down * 0.30 - right * (0.12 * sgn)).normalized())
 			_turn(fore, arm_g, q2, straddle * sit_w)
+
+## Phase 9a: world positions of the left and right handlebar grips; grip_w 0 = old pose.
+var grip_l := Vector3.ZERO
+var grip_r := Vector3.ZERO
+var grip_w := 0.0
+
+## Two-bone IK, shoulder -> elbow -> hand, in skeleton space. The elbow bends down and out.
+func _grip_ik(right: Vector3) -> void:
+	skel.force_update_all_bone_transforms()
+	var to_skel := skel.global_transform.affine_inverse()
+	var down := (_skel_basis().inverse() * Vector3(0, -1, 0)).normalized()
+	for side in ["Left", "Right"]:
+		var arm := skel.find_bone(side + "Arm")
+		var fore := skel.find_bone(side + "ForeArm")
+		var hand := skel.find_bone(side + "Hand")
+		if arm < 0 or fore < 0 or hand < 0:
+			continue
+		var sgn := 1.0 if side == "Right" else -1.0
+		var target: Vector3 = to_skel * (grip_r if side == "Right" else grip_l)
+		var par_g := skel.get_bone_global_pose(skel.get_bone_parent(arm))
+		var arm_g := par_g * skel.get_bone_pose(arm)
+		var fore_g := arm_g * skel.get_bone_pose(fore)
+		var hand_g := fore_g * skel.get_bone_pose(hand)
+		var s0 := arm_g.origin
+		var a := (fore_g.origin - s0).length()
+		var b := (hand_g.origin - fore_g.origin).length()
+		if a < 0.01 or b < 0.01:
+			continue
+		var to := target - s0
+		var d := clampf(to.length(), absf(a - b) + 0.01, a + b - 0.005)
+		var dir := to.normalized()
+		var pole := (down + right * (0.6 * sgn)).normalized()
+		var perp := pole - dir * pole.dot(dir)
+		if perp.length() < 0.001:
+			continue
+		perp = perp.normalized()
+		var cos_a := clampf((a * a + d * d - b * b) / (2.0 * a * d), -1.0, 1.0)
+		var elbow := s0 + dir * (a * cos_a) + perp * (a * sqrt(1.0 - cos_a * cos_a))
+		var q1 := Quaternion((fore_g.origin - s0).normalized(), (elbow - s0).normalized())
+		arm_g = _turn(arm, par_g, q1, grip_w)
+		fore_g = arm_g * skel.get_bone_pose(fore)
+		hand_g = fore_g * skel.get_bone_pose(hand)
+		var hand_to := s0 + dir * d
+		var q2 := Quaternion((hand_g.origin - fore_g.origin).normalized(), (hand_to - fore_g.origin).normalized())
+		_turn(fore, arm_g, q2, grip_w)
 
 ## World position of a bone (smoke test: nothing of the body may pass through a car's shell).
 func bone_world(name: String) -> Vector3:

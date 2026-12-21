@@ -98,10 +98,11 @@ func step() -> int:
 func _step() -> int:
 	match _state:
 		0:
-			# Phase 5f: back to e54e022 (the last build that opened on the owner's phone): the two GLBs
-			# on the loader thread, the shared pictures loaded later by _shared() inside the material
-			# slices. 2f68f25 (the first build that closed) added the tex/ pictures to this request list.
+			# Phase 6: the model's shared pictures load on the loader thread again (2f68f25's load-hitch fix),
+			# now from the TEX_FILES list, never a DirAccess folder listing. The real phone crash was the
+			# static-only Progress class (fixed in ff647e6).
 			_paths = [DIR + model + "_LOD0.glb", DIR + model + "_LOD1.glb"]
+			_paths.append_array(_tex_paths(model))
 			for p in _paths:
 				ResourceLoader.load_threaded_request(p)
 			BootTrace.mark("model %s: %d files requested" % [model, _paths.size()])

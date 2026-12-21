@@ -163,6 +163,13 @@ func take_hit(closing: float, at := Vector3.INF) -> void:
 		at = global_transform * Vector3(0, 0.7, -half_l)
 	var mi := visual.get_node_or_null("Body") as MeshInstance3D
 	var local := visual.global_transform.affine_inverse() * at
+	# Phase 9f: spring jolt, sparks and (on a hard hit) glass
+	if not is_bike:
+		var jz := -signf(local.z) if absf(local.z) > half_l * 0.4 else 0.0
+		var jx := signf(local.x) if absf(local.x) > half_w * 0.5 else 0.0
+		_jolt_v += Vector2(-jz * closing * 0.05, jx * closing * 0.045)
+	if closing >= 6.0 and global_position.distance_squared_to(focus) < 60.0 * 60.0:
+		CarFx.burst(get_parent(), at, global_position, closing)
 	if closing >= 6.0 and mi:
 		var inward := global_position - at
 		var depth := clampf(0.06 + 0.008 * (closing - 6.0), 0.06, 0.10)
@@ -453,9 +460,11 @@ func _handle_hits(vel: Vector3) -> void:
 			hit_any = true
 			# equal masses, restitution 0.3: the other car takes most of our momentum along n
 			# v8: softer (owner: crashes too violent). A glancing hit keeps most of the speed.
-			var j := closing * 0.5
+			# Phase 9f: momentum shared by mass (a motorbike hitting a car bounces off, a van ploughs on)
+			var share := mass() / (mass() + oc.mass())
+			var j := closing * share
 			oc.shove(-n * j + vel.normalized() * closing * 0.1, col.get_position())
-			knock += n * j * 0.2
+			knock += n * closing * (1.0 - share) * 0.4
 			var head := absf(-global_transform.basis.z.dot(n))
 			speed *= lerpf(0.85, 0.4, head)
 			if head > 0.8 and closing > 9.0:
@@ -721,7 +730,31 @@ func _engine_stop() -> void:
 		if p.playing:
 			p.stop()
 
+## Phase 9f: the body rocks on its springs after a hit (pitch for front/rear, roll for side hits).
+var _jolt := Vector2.ZERO     # x pitch, y roll (rad)
+var _jolt_v := Vector2.ZERO
+const JOLT_K := 90.0
+const JOLT_C := 7.0
+
+func _jolt_step(delta: float) -> void:
+	if _jolt == Vector2.ZERO and _jolt_v == Vector2.ZERO:
+		return
+	_jolt_v += (-JOLT_K * _jolt - JOLT_C * _jolt_v) * delta
+	_jolt += _jolt_v * delta
+	_jolt = _jolt.clamp(Vector2(-0.12, -0.12), Vector2(0.12, 0.12))
+	if _jolt.length() < 0.0005 and _jolt_v.length() < 0.005:
+		_jolt = Vector2.ZERO
+		_jolt_v = Vector2.ZERO
+	if visual:
+		visual.rotation.x = _jolt.x
+		visual.rotation.z = _jolt.y
+
+## Relative mass from the footprint (a motorbike about a quarter of a saloon, a van heavier).
+func mass() -> float:
+	return half_l * half_w * 4.0 / 7.9 * (0.3 if is_bike else 1.0)
+
 func _physics_process(delta: float) -> void:
+	_jolt_step(delta)
 	if mode == Mode.PLAYER:
 		_engine_sound(delta)
 		return

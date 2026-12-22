@@ -423,6 +423,12 @@ func _apply_tier(t: int) -> void:
 	if OS.has_feature("mobile") and not BootTrace.render_is_off("scale"):
 		get_viewport().scaling_3d_scale = maxf(_base_scale * _dyn * _tier_scale, MIN_SCALE)
 	get_viewport().msaa_3d = Viewport.MSAA_2X if t >= 3 else Viewport.MSAA_DISABLED
+	# Phase 10y (roadmap 2-1, 2-2): draw distance of streamed buildings, trees and props, and a frame
+	# cap for steadier frames (low 30, medium 45, high 60 FPS); headless smoke keeps its own pace
+	if streamer:
+		streamer.set_range_scale([1.0, 0.7, 0.85, 1.0][clampi(t, 0, 3)])
+	if DisplayServer.get_name() != "headless":
+		Engine.max_fps = [60, 30, 45, 60][clampi(t, 0, 3)]
 	print("QUALITY level %d (setting %d)" % [t, _quality])
 
 ## Phase 10p (living city, step 2): how busy the streets are by the hour: rush hours (7-10, 17-20) full,
@@ -2910,7 +2916,10 @@ func _smoke() -> void:
 	var dn_paused := day_night.paused
 	day_night.hour = 12.0
 	apply_quality(1)
-	var low_ok := not _sun_ref.shadow_enabled and get_viewport().msaa_3d == Viewport.MSAA_DISABLED and get_viewport().mesh_lod_threshold == 4.0 and street_active <= STREET_CARS_LOW
+	var low_ok := not _sun_ref.shadow_enabled and get_viewport().msaa_3d == Viewport.MSAA_DISABLED and get_viewport().mesh_lod_threshold == 4.0 and street_active <= STREET_CARS_LOW and is_equal_approx(streamer.range_scale, 0.7)
+	print("SMOKE RANGE low scale %.2f, far pieces re-ranged %d, slowest tile walk %.2f ms" % [streamer.range_scale, streamer.scaled_nodes, streamer.range_walk_ms])
+	if streamer.scaled_nodes == 0:
+		low_ok = false
 	apply_quality(2)
 	var mid_ok := _sun_ref.shadow_enabled and _sun_ref.directional_shadow_max_distance == 50.0
 	apply_quality(0)

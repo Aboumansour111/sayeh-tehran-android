@@ -28,6 +28,38 @@ const QUIET := 0.45
 const BUSY_SPOTS := [[Vector3(0, 0, 0), 260.0], [Vector3(1601.7, 0, -45), 120.0], [Vector3(1710, 0, -180), 90.0]]
 var shop_cells := {}
 
+## Phase 10y (roadmap 2-1, visible levels): how far streamed things are drawn, by graphics level
+## (low 0.7, medium 0.85, high 1.0). Every drawn piece of a tile with a range over FAR_FROM metres
+## keeps its built range in meta "vr" and is drawn to vr x range_scale; set_range_scale re-applies
+## it to the loaded tiles. Near props (under FAR_FROM) are left alone. On the high level (scale 1) a
+## finished tile is not walked at all (the walk costs about 2.5 ms a tile on the CI CPU).
+const FAR_FROM := 150.0
+var range_scale := 1.0
+var scaled_nodes := 0   # smoke test
+var range_walk_ms := 0.0  # slowest walk of one finished tile (smoke)
+
+func set_range_scale(k: float) -> void:
+	if is_equal_approx(k, range_scale):
+		return
+	range_scale = k
+	for f in tiles:
+		if tiles[f]["state"] == "ready" and tiles[f].has("node"):
+			_scale_ranges(tiles[f]["node"] as Node3D)
+
+func _scale_ranges(n: Node) -> void:
+	if n == null:
+		return
+	for c in n.get_children():
+		if c is GeometryInstance3D:
+			var g := c as GeometryInstance3D
+			if not g.has_meta("vr") and g.visibility_range_end > FAR_FROM:
+				g.set_meta("vr", g.visibility_range_end)
+			if g.has_meta("vr"):
+				g.visibility_range_end = float(g.get_meta("vr")) * range_scale
+				scaled_nodes += 1
+		if c.get_child_count() > 0:
+			_scale_ranges(c)
+
 func busy_at(p: Vector3) -> float:
 	for b in BUSY_SPOTS:
 		var q: Vector3 = b[0]
@@ -310,6 +342,10 @@ func _step(sync: bool) -> bool:
 			if _shapes(j):
 				tiles[j["file"]]["state"] = "ready"
 				built_total += 1
+				if not is_equal_approx(range_scale, 1.0):   # Phase 10y: nothing to do on the high level
+					var t_r := Time.get_ticks_usec()
+					_scale_ranges(j["node"] as Node3D)
+					range_walk_ms = maxf(range_walk_ms, (Time.get_ticks_usec() - t_r) / 1000.0)
 				if not baked.has(j["file"]) and not _bake_q.has(j["file"]):
 					_bake_q.append(j["file"])
 				_job = {}

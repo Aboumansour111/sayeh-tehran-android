@@ -363,6 +363,10 @@ func _apply_tier(t: int) -> void:
 	if day_night:
 		day_night.shadows_allowed = t >= 2
 		day_night._apply()
+	# Phase 10p: the low level also halves the street traffic and the sidewalk walkers
+	street_active = STREET_CARS_LOW if t <= 1 else STREET_CARS
+	if street_walkers:
+		street_walkers.active = StreetWalkers.COUNT_LOW if t <= 1 else StreetWalkers.COUNT
 	get_viewport().msaa_3d = Viewport.MSAA_2X if t >= 3 else Viewport.MSAA_DISABLED
 	print("QUALITY level %d (setting %d)" % [t, _quality])
 
@@ -550,7 +554,9 @@ func _spawn_cars() -> void:
 # ---- v9.4 street traffic: STREET_CARS cars on the real streets round the player. A car more than
 # 450 m away is moved to a street point 180-380 m from him with a fresh route; at a route's end the
 # car gets the next one from where it is.
-const STREET_CARS := 14
+const STREET_CARS := 32   # Phase 10p (living city): 14 -> 32; the low graphics level uses STREET_CARS_LOW
+const STREET_CARS_LOW := 16
+var street_active := STREET_CARS
 const STREET_LANE := 999.0
 var street_cars: Array[Car] = []
 var _street_ids := PackedInt64Array()
@@ -654,12 +660,19 @@ func _update_street_traffic(delta: float) -> void:
 	_street_t = 0.5
 	var pp := player.global_position
 	var moved := 0
-	for c in street_cars:
+	for k in street_cars.size():
+		var c: Car = street_cars[k]
 		if c.mode != Car.Mode.TRAFFIC or c.knock != Vector3.ZERO:
 			continue
-		var far := Vector2(c.global_position.x - pp.x, c.global_position.z - pp.z).length() > 450.0
-		if (far or c.path.size() < 2) and moved < 2:   # two a tick: no hitch
-			var id := _street_point_near(pp, 180.0, 380.0)
+		# Phase 10p: nearer ring (110-260 m, recycled past 320 m) so the streets in view are busier
+		var far := Vector2(c.global_position.x - pp.x, c.global_position.z - pp.z).length() > 320.0
+		if k >= street_active:   # low graphics level: the extra cars wait under the world once out of sight
+			if far and c.global_position.y > -40.0:
+				c.path = PackedVector3Array()
+				c.global_position = Vector3(0, -50, 0)
+			continue
+		if (far or c.path.size() < 2) and moved < 4:   # four a tick: no hitch
+			var id := _street_point_near(pp, 110.0, 260.0)
 			if id >= 0 and _give_route(c, id):
 				c.global_position = c.path[0]
 				c.speed = c.cruise

@@ -5,7 +5,9 @@ extends Node3D
 ## ends up more than 200 m away, or reaches the end of its line, is moved to a fresh line. Near walkers
 ## step every frame, mid ones every 3rd, far ones every 30th (staggered).
 
-const COUNT := 12
+const COUNT := 36       # Phase 10p (living city): 12 -> 36
+const COUNT_LOW := 18   # low graphics level
+var active := COUNT
 const SPEED := 1.35
 var streamer: Streamer
 var focus := Vector3.ZERO
@@ -45,7 +47,7 @@ func _pick(p: Vector3, lo: float, hi: float) -> Array:
 	return []
 
 func _place(w: Dictionary) -> bool:
-	var pk := _pick(focus, 40.0, 160.0)
+	var pk := _pick(focus, 30.0, 140.0)
 	if pk.is_empty():
 		return false
 	w["line"] = pk[0]
@@ -66,15 +68,22 @@ func _process(delta: float) -> void:
 	var may_place := _respawn_t <= 0.0
 	if may_place:
 		_respawn_t = 0.25
-	for w in walkers:
+	for wi in walkers.size():
+		var w: Dictionary = walkers[wi]
 		var body: Person = w["body"]
 		var line: PackedVector3Array = w["line"]
+		if wi >= active:
+			if body.visible and body.global_position.distance_squared_to(focus) > 120.0 * 120.0:
+				body.visible = false
+				w["line"] = PackedVector3Array()
+			if not body.visible:
+				continue
 		if line.size() < 2:
 			if may_place:
 				may_place = not _place(w)
 			continue
 		var d2 := body.global_position.distance_squared_to(focus)
-		if d2 > 200.0 * 200.0:
+		if d2 > 170.0 * 170.0:
 			if may_place and _place(w):
 				may_place = false
 			continue

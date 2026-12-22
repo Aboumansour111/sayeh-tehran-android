@@ -2022,7 +2022,10 @@ func _pedestrian_test() -> String:
 			min_gap = minf(min_gap, maxf(absf(l.x) - c.half_w, absf(l.z) - c.half_l))
 		results.append([n.state, min_gap])
 		if pass_i == 1 and n.state != Npc.State.DOWN:
-			print("PEDESTRIAN debug: car at %s speed %.1f, walker at %s" % [c.global_position, c.speed, n.global_position])
+			var col := c.get_last_slide_collision()
+			var who: Object = col.get_collider() if col else null
+			print("PEDESTRIAN debug: car at %s speed %.1f, walker at %s, last hit %s %s" % [c.global_position, c.speed, n.global_position,
+				who, (who as Node).get_path() if who is Node else ""])
 		print("PEDESTRIAN pass %d: state %s, closest gap to the car box %.2f m, phase %s" % [pass_i, Npc.State.keys()[n.state], min_gap, Phase.keys()[phase]])
 	test_car = null
 	c.speed = 0.0

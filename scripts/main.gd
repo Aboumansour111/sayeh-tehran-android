@@ -364,11 +364,29 @@ func _apply_tier(t: int) -> void:
 		day_night.shadows_allowed = t >= 2
 		day_night._apply()
 	# Phase 10p: the low level also halves the street traffic and the sidewalk walkers
-	street_active = STREET_CARS_LOW if t <= 1 else STREET_CARS
-	if street_walkers:
-		street_walkers.active = StreetWalkers.COUNT_LOW if t <= 1 else StreetWalkers.COUNT
+	_low_density = t <= 1
+	_apply_density()
 	get_viewport().msaa_3d = Viewport.MSAA_2X if t >= 3 else Viewport.MSAA_DISABLED
 	print("QUALITY level %d (setting %d)" % [t, _quality])
+
+## Phase 10p (living city, step 2): how busy the streets are by the hour: rush hours (7-10, 17-20) full,
+## the rest of the day 80%, late evening 60%, the night (0-6) 35%. Times the graphics level's own cap.
+var _low_density := false
+static func density_at(h: float) -> float:
+	h = fposmod(h, 24.0)
+	if (h >= 7.0 and h < 10.0) or (h >= 17.0 and h < 20.0):
+		return 1.0
+	if h >= 6.0 and h < 22.0:
+		return 0.8
+	if h >= 22.0:
+		return 0.6
+	return 0.35
+
+func _apply_density() -> void:
+	var f := density_at(day_night.hour) if day_night else 1.0
+	street_active = int(round((STREET_CARS_LOW if _low_density else STREET_CARS) * f))
+	if street_walkers:
+		street_walkers.active = int(round((StreetWalkers.COUNT_LOW if _low_density else StreetWalkers.COUNT) * f))
 
 func _auto_fallback(avg: float) -> void:
 	if _quality != 0:
@@ -658,6 +676,7 @@ func _update_street_traffic(delta: float) -> void:
 	if _street_t > 0.0 or street_cars.is_empty() or ui.map.astar == null:
 		return
 	_street_t = 0.5
+	_apply_density()
 	var pp := player.global_position
 	var moved := 0
 	for k in street_cars.size():
@@ -2716,6 +2735,7 @@ func _smoke() -> void:
 	var mid_ok := _sun_ref.shadow_enabled and _sun_ref.directional_shadow_max_distance == 50.0
 	apply_quality(0)
 	var high_ok := _sun_ref.shadow_enabled and _sun_ref.directional_shadow_max_distance == 80.0 and get_viewport().msaa_3d == Viewport.MSAA_2X
+	print("SMOKE DENSITY rush=%.2f day=%.2f night=%.2f" % [density_at(8.0), density_at(13.0), density_at(3.0)])
 	print("SMOKE QUALITY low=%s medium=%s auto_high=%s" % [low_ok, mid_ok, high_ok])
 	day_night.paused = dn_paused
 	if not (low_ok and mid_ok and high_ok):

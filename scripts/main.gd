@@ -2005,6 +2005,10 @@ func _pedestrian_test() -> String:
 	for pc in cars + traffic:
 		if pc != c:
 			c.add_collision_exception_with(pc)
+	# the walker may stand just past a lamp post on the walk: the test car must reach him
+	var poles := get_node_or_null("LampPoles") as PhysicsBody3D
+	if poles:
+		c.add_collision_exception_with(poles)
 	for pass_i in 2:
 		if pass_i == 1:
 			n.stun(30.0)
@@ -2032,6 +2036,8 @@ func _pedestrian_test() -> String:
 	for pc in cars + traffic:
 		if pc != c:
 			c.remove_collision_exception_with(pc)
+	if poles:
+		c.remove_collision_exception_with(poles)
 	if results[0][0] == Npc.State.DOWN or results[0][1] < 0.0:
 		return "walker did not dodge the car"
 	if results[1][0] != Npc.State.DOWN:

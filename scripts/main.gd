@@ -341,7 +341,7 @@ func _dynamic_scale(delta: float) -> void:
 		_dyn = maxf(_dyn - 0.05, 0.8)
 	elif avg < 1.0 / 40.0:
 		_dyn = minf(_dyn + 0.05, 1.0)
-	get_viewport().scaling_3d_scale = maxf(_base_scale * _dyn, MIN_SCALE)
+	get_viewport().scaling_3d_scale = maxf(_base_scale * _dyn * _tier_scale, MIN_SCALE)
 	_auto_fallback(avg)
 
 ## Phase 10o (lag fallbacks): graphics level 0 = automatic, 1 = low, 2 = medium, 3 = high (from the settings).
@@ -366,12 +366,19 @@ func _apply_tier(t: int) -> void:
 	# Phase 10p: the low level also halves the street traffic and the sidewalk walkers
 	_low_density = t <= 1
 	_apply_density()
+	# Phase 10r (owner, build 192: the levels looked the same): the levels also change the 3D render
+	# scale (phones) and how early meshes drop to their simpler LODs
+	_tier_scale = [1.0, 0.8, 0.9, 1.0][clampi(t, 0, 3)]
+	get_viewport().mesh_lod_threshold = [1.0, 4.0, 2.0, 1.0][clampi(t, 0, 3)]
+	if OS.has_feature("mobile") and not BootTrace.render_is_off("scale"):
+		get_viewport().scaling_3d_scale = maxf(_base_scale * _dyn * _tier_scale, MIN_SCALE)
 	get_viewport().msaa_3d = Viewport.MSAA_2X if t >= 3 else Viewport.MSAA_DISABLED
 	print("QUALITY level %d (setting %d)" % [t, _quality])
 
 ## Phase 10p (living city, step 2): how busy the streets are by the hour: rush hours (7-10, 17-20) full,
 ## the rest of the day 80%, late evening 60%, the night (0-6) 35%. Times the graphics level's own cap.
 var _low_density := false
+var _tier_scale := 1.0
 static func density_at(h: float) -> float:
 	h = fposmod(h, 24.0)
 	if (h >= 7.0 and h < 10.0) or (h >= 17.0 and h < 20.0):
@@ -2730,7 +2737,7 @@ func _smoke() -> void:
 	var dn_paused := day_night.paused
 	day_night.hour = 12.0
 	apply_quality(1)
-	var low_ok := not _sun_ref.shadow_enabled and get_viewport().msaa_3d == Viewport.MSAA_DISABLED
+	var low_ok := not _sun_ref.shadow_enabled and get_viewport().msaa_3d == Viewport.MSAA_DISABLED and get_viewport().mesh_lod_threshold == 4.0 and street_active <= STREET_CARS_LOW
 	apply_quality(2)
 	var mid_ok := _sun_ref.shadow_enabled and _sun_ref.directional_shadow_max_distance == 50.0
 	apply_quality(0)

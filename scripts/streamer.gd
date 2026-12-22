@@ -635,6 +635,10 @@ static var _fx := {}
 const TREE_STEP := 16.0
 const LAMP_EVERY := 3
 ## Street furniture meshes, made once (on the loading screen: Streamer._ready).
+## Phase 10i (task 5, lag after the five new cars): the street rows draw each car's whole far mesh
+## per instance, so the heaviest models (Samand 65k, Xantia 41k, Tondar/Logan 30k triangles) stay out of
+## the street rows until they are decimated; they still park by the square, drive in traffic and ride.
+const STREET_PARKED_SKIP := ["samand", "xantia", "tondar"]
 static func _init_fx() -> void:
 	if not _fx.is_empty():
 		return
@@ -651,6 +655,8 @@ static func _init_fx() -> void:
 	_fx["sign"] = _sign_mesh()
 	var cars := {}
 	for mdl in CarModels.model_names():
+		if STREET_PARKED_SKIP.has(mdl):
+			continue
 		var built := CarModels.build(mdl, Color.WHITE)
 		var far := built.find_child("BodyFar", true, false) as MeshInstance3D
 		if far and far.mesh.get_surface_count() >= 2:

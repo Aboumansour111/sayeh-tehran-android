@@ -460,7 +460,7 @@ func _environment() -> void:
 
 func _spawn_cars() -> void:
 	# A row of parked cars on the outer lane, south side, one of each model
-	var names := ["tara", "dena", "samand", "405", "pars", "pride"] + CarModels.premium_names()   # Phase 9j
+	var names := ["tara", "dena", "samand", "405", "pars", "pride"] + CarModels.premium_names() + CarModels.NEW_CARS   # Phase 9j, 10f
 	for i in names.size():
 		var c := Car.new()
 		add_child(c)
@@ -492,7 +492,7 @@ func _spawn_cars() -> void:
 			var c := Car.new()
 			add_child(c)
 			var mdl: String = models[rng.randi() % models.size()]
-			var taxi := rng.randf() < 0.25 and mdl != "tara"
+			var taxi := rng.randf() < 0.25 and mdl != "tara" and mdl != "zamyad"
 			c.setup(mdl, CarModels.TAXI_YELLOW if taxi else CarModels.PAINTS[rng.randi() % CarModels.PAINTS.size()], taxi)
 			c.mode = Car.Mode.TRAFFIC
 			c.world = self
@@ -555,7 +555,7 @@ func _spawn_street_traffic() -> void:
 		var mdl: String = models[_srng.randi() % models.size()]
 		if k % 6 == 2 and not CarModels.no_vans:
 			mdl = "van_pickup"   # phase 5: one street car in six is the owner's pickup van
-		var taxi := _srng.randf() < 0.3 and mdl != "tara" and mdl != "van_pickup"
+		var taxi := _srng.randf() < 0.3 and mdl != "tara" and mdl != "zamyad" and mdl != "van_pickup"
 		c.setup(mdl, CarModels.TAXI_YELLOW if taxi else CarModels.PAINTS[_srng.randi() % CarModels.PAINTS.size()], taxi)
 		c.mode = Car.Mode.TRAFFIC
 		c.world = self
@@ -2536,5 +2536,41 @@ func _smoke() -> void:
 		push_error("SMOKE FAIL: rigged people did not load")
 		get_tree().quit(1)
 		return
+	var nc_err := _new_cars_test()
+	if nc_err != "":
+		push_error("SMOKE FAIL: " + nc_err)
+		get_tree().quit(1)
+		return
 	print("SMOKE OK: cars=%d traffic=%d npcs=%d speed=%.1f" % [cars.size(), traffic.size(), npcs.size(), sp])
 	get_tree().quit(0)
+
+## Phase 10f smoke: each new car's GLB is in the build, has its four wheel_* nodes, stands in the parked
+## row, can be driven, and is in the traffic pool.
+func _new_cars_test() -> String:
+	var pool := CarModels.model_names()
+	for m: String in CarModels.NEW_CARS:
+		var file: String = CarModels.spec(m)["file"]
+		var path := "res://assets/cars_v2/%s.glb" % file
+		if not ResourceLoader.exists(path):
+			return "new car %s: %s missing" % [m, path]
+		var inst := (load(path) as PackedScene).instantiate()
+		var wheels := inst.find_children("wheel_*", "", true, false).size()
+		inst.free()
+		var parked: Car = null
+		for c in cars:
+			if c.model == m:
+				parked = c
+		if parked == null:
+			return "new car %s not in the parked row" % m
+		var before := parked.global_position
+		parked.mode = Car.Mode.PLAYER
+		for i in 30:
+			parked.drive(1.0, 0.0, 1.0 / 60.0)
+		var moved := absf(parked.speed) > 0.5
+		parked.speed = 0.0
+		parked.mode = Car.Mode.PARKED
+		parked.global_position = before
+		print("SMOKE NEWCAR %s file=%s wheels=%d parked=yes drives=%s traffic_pool=%s" % [m, file, wheels, moved, pool.has(m)])
+		if wheels != 4 or not moved or not pool.has(m):
+			return "new car %s: wheels=%d drives=%s pool=%s" % [m, wheels, moved, pool.has(m)]
+	return ""

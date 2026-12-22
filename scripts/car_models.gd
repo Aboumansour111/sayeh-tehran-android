@@ -15,7 +15,18 @@ const MODELS := {
 		# wheel arches measured from the mesh (axle z in metres from the body centre, front first).
 		"clearance": 0.20, "axles": [-1.342, 1.231], "track": 0.71, "tyre_w": 0.20},
 	"dena": {"fa": "دنا", "speed": 1.10, "accel": 1.1, "len": 4.50, "wid": 1.76, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"], "pitch": 1.0},
+	# Phase 10f: five new cars (Sketchfab, CC BY 4.0, see CREDITS.md), built by sayeh-asset-tools
+	# (tools/car2_glb.py: logos off, wheels split and named wheel_*, real length) into assets/cars_v2.
+	# Street traffic, parked rows and rideable; speeds in the Iranian cars' range.
+	"tondar": {"fa": "تندر ۹۰", "speed": 1.05, "accel": 1.0, "len": 4.40, "wid": 1.74, "wheel_r": 0.32, "file": "logan", "front_pos_z": true, "paint": [], "pitch": 1.0},
+	"xantia": {"fa": "زانتیا", "speed": 1.06, "accel": 1.05, "len": 4.44, "wid": 1.76, "wheel_r": 0.23, "file": "xantia", "front_pos_z": true, "paint": ["mflanc_paint"], "pitch": 1.02},
+	"zamyad": {"fa": "زامیاد", "speed": 0.90, "accel": 0.80, "len": 4.70, "wid": 1.70, "wheel_r": 0.35, "file": "zamyad", "front_pos_z": false, "paint": ["Mat_Zamyad_Blue"], "pitch": 0.9},
+	"206": {"fa": "پژو ۲۰۶", "speed": 1.0, "accel": 1.0, "len": 3.83, "wid": 1.65, "wheel_r": 0.30, "file": "p206", "front_pos_z": true, "paint": [], "pitch": 1.0},
+	"206sd": {"fa": "پژو ۲۰۶ صندوق‌دار", "speed": 1.02, "accel": 1.0, "len": 4.19, "wid": 1.65, "wheel_r": 0.30, "file": "p206sd", "front_pos_z": true, "paint": [], "pitch": 1.0},
 }
+## Phase 10f: files that live in assets/cars_v2 (assets/cars is kept as it is)
+const V2_FILES := ["benz190", "porsche930", "logan", "xantia", "zamyad", "p206", "p206sd"]
+const NEW_CARS := ["tondar", "xantia", "zamyad", "206", "206sd"]
 ## v9.5 gate B: two-wheelers from assets/models_v2 (ModelsV2 materials); kept out of MODELS so traffic
 ## and the parked rows never pick one. spec() reads either table.
 const BIKES := {
@@ -506,7 +517,7 @@ static func premium_names() -> Array:
 static func _scene(file: String) -> PackedScene:
 	if not _scenes.has(file):
 		# Phase 9j: the classy cars live in assets/cars_v2 (assets/cars is kept as it is)
-		var dir := "cars_v2" if PREMIUM.has(file) else "cars"
+		var dir := "cars_v2" if V2_FILES.has(file) else "cars"
 		_scenes[file] = load("res://assets/%s/%s.glb" % [dir, file])
 	return _scenes[file]
 

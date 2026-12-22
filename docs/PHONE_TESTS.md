@@ -9,7 +9,8 @@ here was tested by anyone else. Newest first.
 - Car lamps: still apart from the body and separate from it; when the car rocks left and right the lamps
   stay fixed on the screen. Worst current problem. -> 10d: lamps are children of the body node (or the
   bike's Lean pivot), placed on the model's own lamp surfaces; the model's headlamp glass glows at night.
-- None of the new cars (Logan, Xantia, Zamyad, 206, 206 sedan) are in the game. Open (task 3).
+- None of the new cars (Logan, Xantia, Zamyad, 206, 206 sedan) are in the game. -> 10f: all five imported
+  (assets/cars_v2), in traffic, the parked rows and rideable.
 - Buttons are still not in an open-world (GTA-like) style. Open (task 4).
 
 ## Build 169 (commit ae30ec4), 2026-12-22

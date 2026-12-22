@@ -41,6 +41,11 @@ Modified: real maker badges removed (Tara grille and boot lion and boot letterin
 |---|---|---|---|
 | Mercedes Benz 190 | diw3d | «کلاسیک ۱۹۰» (assets/cars_v2/benz190.glb, reduced to 50k triangles, 1024/512 px textures) | https://sketchfab.com/3d-models/mercedes-benz-190-004b5ef0bc1d4a42940e95bffd01f64e |
 | Porsche 911 (930) Turbo 1975 | Lexyc16 | «توربو ۷۵» (assets/cars_v2/porsche930.glb, 1024/512 px textures) | https://sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136 |
+| Renault Logan 2004 | Denis Petrushin (goooddenis) | «تندر ۹۰» (assets/cars_v2/logan.glb: badges and plates removed, wheels split, 4.40 m) | https://sketchfab.com/3d-models/renault-logan-2004-e4f9463f6e004b90bb977d12f6375b9c |
+| Citroën Xantia 1993-2001 | szymonpasterczyk734 | «زانتیا» (assets/cars_v2/xantia.glb: interior and mechanical parts and logo removed, 181k reduced to 40k triangles, wheels fitted at the hubs) | https://sketchfab.com/3d-models/citroen-xantia-1993-2001-7161aaace67441b4b3b42567f339c452 |
+| Nissan Zamyad Z24 (Blue Pickup Truck) - Low Poly | Aghasonic (mehras1365) | «زامیاد» (assets/cars_v2/zamyad.glb, wheels joined per corner) | https://sketchfab.com/3d-models/nissan-zamyad-z24-blue-pickup-truck-low-poly-fc45d415761143a5b72cd6e4322e8ca0 |
+| 2003 Peugeot 206 | ImperialBlue (efemetin) | «پژو ۲۰۶» (assets/cars_v2/p206.glb, badges painted out of the texture) | https://sketchfab.com/3d-models/2003-peugeot-206-289b123c3be8432aa1dabc97dfafc026 |
+| Peugeot 206 Sedan | LEON elenaisakova248 | «پژو ۲۰۶ صندوق‌دار» (assets/cars_v2/p206sd.glb: wheels split from the one mesh, badges painted out, lit material) | https://sketchfab.com/3d-models/peugeot-206-sedan-c15a1c65e9b248659ee4f2029c623cc0 |
 | 1994 Peugeot 405 GLX (facelift version) | Mehrdad995GTa | Peugeot 405, Pars | https://sketchfab.com/3d-models/b9b69099434c45bdb3265417dd720752 |
 | Vehicle_Pride - Los Angeles Crimes | vj32621 | Pride | https://sketchfab.com/3d-models/aac345a64be7487a8879f13a8ab78aae |
 | IKCO SAMAND X7 (FREE IRANIAN CAR) | Mpgs.studio3DModels (mpgs.studio) | Samand, taxi, Dena | https://sketchfab.com/3d-models/ikco-samand-x7-free-iranian-car-ab580f4bc3c9404d8634bed918d40831 |

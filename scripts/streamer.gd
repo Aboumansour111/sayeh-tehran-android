@@ -927,6 +927,8 @@ static func set_night(tree: SceneTree, n: float) -> void:
 		(_pool.material as StandardMaterial3D).albedo_color = Color(1.0, 0.74, 0.42, 0.6 * n)
 	if tree:
 		tree.call_group("lamp_pools", "set_visible", night_on)
+		tree.call_group("car_lamps", "set_visible", night_on)   # Phase 10: head and tail lights
+	City.facade_mat().set_shader_parameter("night", n)        # Phase 10: lit windows
 
 static func _cars_fx() -> Dictionary:
 	return _fx.get("cars", {})

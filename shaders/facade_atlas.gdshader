@@ -7,6 +7,8 @@ uniform sampler2D fac1 : source_color, filter_linear_mipmap, repeat_enable; // l
 uniform sampler2D fac2 : source_color, filter_linear_mipmap, repeat_enable; // red brick
 uniform sampler2D fac3 : source_color, filter_linear_mipmap, repeat_enable; // grey stone
 uniform sampler2D tex_roof : source_color, filter_linear_mipmap, repeat_enable;
+// Phase 10: 0 day .. 1 night (Streamer.set_night). At night about a third of the windows are lit.
+uniform float night = 0.0;
 
 const float FAC_W = 15.9;   // metres covered by one facade image
 const float GROUND = 3.8;   // ground floor height
@@ -27,6 +29,7 @@ void vertex() {
 }
 
 void fragment() {
+	vec3 em = vec3(0.0);
 	float fg = lpos.y + bld_h * 0.5;
 	bool roof = abs(lnorm.y) > 0.5;
 	if (roof) {
@@ -77,14 +80,38 @@ void fragment() {
 						c = frame > 0.0 ? vec3(0.16, 0.16, 0.17) : mix(vec3(0.07, 0.09, 0.11), vec3(0.42, 0.33, 0.20), 0.35 * h + 0.25 * smoothstep(0.3, 2.6, fg));
 						rough = frame > 0.0 ? 0.5 : 0.12;
 						spec = frame > 0.0 ? 0.4 : 0.7;
+						if (frame == 0.0 && h > 0.45) { em = vec3(1.0, 0.86, 0.62) * 0.75 * night; } // shop still open
 					}
 				}
 			}
 		}
 		c *= mix(0.7, 1.0, smoothstep(0.0, 2.0, fg)); // ground contact
+		// Phase 10: lit windows. The atlas's four window columns (same in all four elevations) over the
+		// glass band of each upper floor; each window lit or dark by its own hash.
+		if (night > 0.01 && fg >= GROUND && fg <= bld_h - CORNICE) {
+			float k2 = (fg - GROUND) / FLOOR;
+			float fk = fract(k2);
+			float ut = along / FAC_W + seed;
+			float uu = fract(ut);
+			float col = -1.0;
+			if (uu > 0.085 && uu < 0.215) { col = 0.0; }
+			else if (uu > 0.345 && uu < 0.455) { col = 1.0; }
+			else if (uu > 0.565 && uu < 0.675) { col = 2.0; }
+			else if (uu > 0.795 && uu < 0.925) { col = 3.0; }
+			if (col >= 0.0 && fk > 0.40 && fk < 0.86) {
+				float id = floor(k2) * 13.0 + floor(ut) * 4.0 + col + (side_x ? 57.0 : 0.0) + (lnorm.x + lnorm.z) * 101.0;
+				float lit = fract(sin(id * 12.9898 + seed * 78.233) * 43758.5453);
+				if (lit < 0.36) {
+					vec3 warm = lit < 0.06 ? vec3(0.70, 0.82, 1.0) : vec3(1.0, 0.76, 0.42);
+					float lum = dot(c, vec3(0.3, 0.59, 0.11));
+					em = warm * (0.45 + 0.75 * lum) * 1.3 * night;
+				}
+			}
+		}
 		ALBEDO = c;
 		ROUGHNESS = rough;
 		SPECULAR = spec;
 	}
 	METALLIC = 0.0;
+	EMISSION = em;
 }

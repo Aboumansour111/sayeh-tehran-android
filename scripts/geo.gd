@@ -16,6 +16,9 @@ const AVENUES := [0.0, 90.0, 180.0, 270.0]
 const MILAD := Vector3(674, 0, -995)
 ## Chosen so the line of sight to Milad passes clear of Azadi Tower.
 const START := Vector3(-72, 0.1, 6)
+## Owner: the ring is one-way, every car the same way round (Geo.ring_tangent: right-hand traffic, park
+## on the driver's left, counter-clockwise seen from above). Street cars and the GPS route obey it too.
+const RING_ONE_WAY := true
 
 ## Distance from p to the sight line from START toward Milad (used to keep that view clear).
 static func off_sightline(p: Vector3) -> float:

@@ -211,9 +211,12 @@ func _throw_off(strength: float) -> void:
 	collision_mask_off_for(c)
 	global_position = c.global_position + Vector3(0, 0.6, 0) + fwd * 0.8
 	velocity = fwd * clampf(strength * 0.55, 3.0, 9.0) + Vector3(0, 3.2, 0)
-	down_t = 2.8
-	body.rotation = Vector3(-PI * 0.5, _yaw_of(fwd), 0.0)
-	body.position = Vector3(0, 0.2, 0)
+	down_t = DOWN_TIME
+	_roll = 0.0
+	_down_yaw = _yaw_of(fwd)
+	_roll_dir = 1.0 if randf() < 0.5 else -1.0
+	body.basis = _lying_basis()
+	body.position = Vector3(0, LIE_Y, 0)
 	shake = 0.45
 	thrown.emit()
 
@@ -223,6 +226,21 @@ func collision_mask_off_for(c: Car) -> void:
 	get_tree().create_timer(1.0).timeout.connect(func():
 		if is_instance_valid(c):
 			remove_collision_exception_with(c))
+
+## Phase 10 (task 2): the thrown rider rolls along the road (a log roll about his own length, as fast
+## as he slides), settles on his back or front once slow, lies still a moment, then gets up over GET_UP s
+## (pivoting up on his feet), instead of snapping upright.
+const DOWN_TIME := 3.4
+const GET_UP := 0.9
+const LIE_Y := 0.2
+const ROLL_R := 0.24     # body "radius" for the roll: rad/s = sliding speed / ROLL_R
+var _roll := 0.0
+var _roll_dir := 1.0
+var _down_yaw := 0.0
+
+## Lying flat, head toward the throw, turned `_roll` about the head-to-feet axis.
+func _lying_basis() -> Basis:
+	return Basis(Vector3.UP, _down_yaw) * Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.UP, _roll)
 
 ## Phase 9a: lying on the road after being thrown, sliding to a stop, then getting up.
 func _down(delta: float) -> void:
@@ -239,9 +257,23 @@ func _down(delta: float) -> void:
 	rig.global_position = global_position + Vector3(0, 1.4, 0)
 	arm.spring_length = lerpf(arm.spring_length, 5.0, clampf(delta * 3.0, 0.0, 1.0))
 	rig.rotation = Vector3(pitch, yaw, 0)
+	var hs := Vector2(velocity.x, velocity.z).length()
+	if down_t > GET_UP:
+		if hs > 0.6:
+			_roll += _roll_dir * hs / ROLL_R * delta
+		else:
+			# slowed down: settle flat on the back or the front
+			_roll = move_toward(_roll, roundf(_roll / PI) * PI, delta * 5.0)
+		body.basis = _lying_basis()
+		body.position = Vector3(0, LIE_Y, 0)
+	elif down_t > 0.0:
+		var k := smoothstep(0.0, 1.0, 1.0 - down_t / GET_UP)
+		var up := Basis(Vector3.UP, _down_yaw)
+		body.basis = Basis(Quaternion(_lying_basis()).slerp(Quaternion(up), k))
+		body.position = Vector3(0, LIE_Y * (1.0 - k), 0)
 	if down_t <= 0.0:
 		down_t = 0.0
-		body.rotation = Vector3(0, body.rotation.y, 0)
+		body.rotation = Vector3(0, _down_yaw, 0)
 		body.position = Vector3.ZERO
 
 ## In-car camera, like San Andreas' close view: chase view or a hood camera just above the bonnet.

@@ -126,6 +126,29 @@ static func _uv(x: float, z: float) -> Vector2:
 
 # ---------------------------------------------------------------- route
 
+## Owner: the road round Azadi Square is one-way. A graph edge on the ring (both ends in the ring band,
+## running along it) is +1 when a->b goes the way the ring traffic drives (Geo.ring_tangent), -1 when
+## against it, 0 for every other edge (two-way). Street cars and the GPS route then follow the ring traffic.
+static func ring_oneway(pa: Array, pb: Array) -> int:
+	if not Geo.RING_ONE_WAY:
+		return 0
+	for p in [pa, pb]:
+		var x: float = p[0]
+		var z: float = p[1]
+		var r := Vector2(x / Geo.PARK_RX, z / Geo.PARK_RZ).length()
+		if r < 1.05 or r > 1.3 or Vector2(x, z).length() > 160.0:
+			return 0
+	var mx := (float(pa[0]) + float(pb[0])) * 0.5
+	var mz := (float(pa[1]) + float(pb[1])) * 0.5
+	var t := Geo.ring_tangent(atan2(-mz / Geo.PARK_RZ, mx / Geo.PARK_RX), 0.0)
+	var d := Vector3(float(pb[0]) - float(pa[0]), 0.0, float(pb[1]) - float(pa[1]))
+	if d.length_squared() < 0.0001:
+		return 0
+	var c := d.normalized().dot(t)
+	if absf(c) < 0.7:
+		return 0
+	return 1 if c > 0.0 else -1
+
 ## The route graph made offline with the map (tools/build_map.py): ring road, the four avenues and the
 ## real network, already joined and split at crossings.
 func _build_graph() -> void:
@@ -135,7 +158,15 @@ func _build_graph() -> void:
 	for i in pts.size():
 		astar.add_point(i, Vector3(pts[i][0], 0, pts[i][1]))
 	for e in g["edges"]:
-		astar.connect_points(int(e[0]), int(e[1]))
+		var a := int(e[0])
+		var b := int(e[1])
+		var ow := ring_oneway(pts[a], pts[b])
+		if ow == 0:
+			astar.connect_points(a, b)
+		elif ow > 0:
+			astar.connect_points(a, b, false)
+		else:
+			astar.connect_points(b, a, false)
 	# v9.5 gate B: the graph stops short of the university gate model; one link from the nearest
 	# street node to the courier's drop in front of the gate, so the GPS route ends there
 	var drop := Places.UNIV_DROP

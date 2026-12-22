@@ -392,9 +392,62 @@ func setup(p_model: String, paint: Color, p_taxi := false) -> void:
 	_shape = cs
 	half_l = L * 0.5
 	half_w = W * 0.5
+	_add_lamps()
 	_tick = randi() % 8   # stagger the far updates over frames
 	collision_layer = 2
 	_update_collision()
+
+## Phase 10 (task 3): head and tail lights for the night. No real lights (the Compatibility renderer pays
+## per light): one small unshaded mesh per car (two warm-white headlight patches at the front, two red
+## ones at the back; one each on a bike) and a soft additive pool on the road ahead, the lamp pools'
+## material. Both are in the "car_lamps" group, shown only at night (Streamer.set_night).
+static var _lamp_meshes := {}
+static var _lamp_mat: StandardMaterial3D
+
+func _lamp_mesh() -> ArrayMesh:
+	if _lamp_meshes.has(model):
+		return _lamp_meshes[model]
+	if _lamp_mat == null:
+		_lamp_mat = StandardMaterial3D.new()
+		_lamp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_lamp_mat.vertex_color_use_as_albedo = true
+		_lamp_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var van := CarModels.VANS.has(model)
+	var y := 0.95 if is_bike else (0.82 if van else 0.62)
+	var fz := -half_l - 0.03
+	var bz := half_l + 0.03
+	var xs: Array = [0.0] if is_bike else [-half_w * 0.68, half_w * 0.68]
+	var hw := 0.07 if is_bike else 0.13
+	var hh := 0.06 if is_bike else 0.07
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for x: float in xs:
+		MeshKit.quad(st, Vector3(x - hw, y - hh, fz), Vector3(x + hw, y - hh, fz), Vector3(x + hw, y + hh, fz), Vector3(x - hw, y + hh, fz), Vector3.FORWARD, Color(1.0, 0.97, 0.85))
+		MeshKit.quad(st, Vector3(x - hw, y - hh + 0.04, bz), Vector3(x + hw, y - hh + 0.04, bz), Vector3(x + hw, y + hh + 0.04, bz), Vector3(x - hw, y + hh + 0.04, bz), Vector3.BACK, Color(0.95, 0.08, 0.06))
+	var m := st.commit()
+	m.surface_set_material(0, _lamp_mat)
+	_lamp_meshes[model] = m
+	return m
+
+func _add_lamps() -> void:
+	var lamps := MeshInstance3D.new()
+	lamps.name = "Lamps"
+	lamps.mesh = _lamp_mesh()
+	lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lamps.visibility_range_end = 140.0
+	lamps.add_to_group("car_lamps")
+	lamps.visible = Streamer.night_on
+	add_child(lamps)
+	var pool := MeshInstance3D.new()
+	pool.name = "LampPool"
+	pool.mesh = Streamer._pool_mesh()
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pool.scale = Vector3(0.3, 1.0, 0.7) if is_bike else Vector3(0.5, 1.0, 0.8)
+	pool.position = Vector3(0, 0.06, -half_l - (2.6 if is_bike else 3.4))
+	pool.visibility_range_end = 70.0
+	pool.add_to_group("car_lamps")
+	pool.visible = Streamer.night_on
+	add_child(pool)
 
 # Impacts (arcade, the cars stay CharacterBody3D): a hit car is shoved with `knock` (m/s) and
 # spins with `knock_spin` (rad/s) under tyre friction; traffic then eases back into its lane.

@@ -1140,34 +1140,41 @@ static func _box_multimesh(b: Array, ids: PackedInt32Array) -> MultiMesh:
 		mm.set_instance_color(n, City.FACADES[int(b[k + 6]) % City.FACADES.size()])
 	return mm
 
-## Phase 10k: the buildings of one cell that a catalog model fits, drawn as one near and one far
-## MultiMesh per model; returns the ids left for the facade boxes. Collision stays the tile's boxes.
+## Phase 10k: the buildings of one cell that a catalog model fits, drawn as one lod0 and one lod1
+## MultiMesh per model and, from Buildings.FAR out, as facade boxes; returns the ids left for the
+## always-drawn facade boxes. Collision stays the tile's boxes.
 func _model_buildings(j: Dictionary, ids: PackedInt32Array) -> PackedInt32Array:
 	var b: Array = j["data"]["bld"]
 	var rgrid: Dictionary = j.get("rgrid", {})
 	var left := PackedInt32Array()
+	var took := PackedInt32Array()
 	var by_model := {}   # name -> Array of Transform3D
 	for n in ids.size():
 		var k := ids[n] * 7
 		var w: float = b[k + 2]
 		var d: float = b[k + 3]
 		var h: float = b[k + 4]
-		var name := Buildings.choose(w, d, h, ids[n] * 31 + int(b[k + 6]))
-		if name == "" or Buildings.meshes(name).is_empty():
+		var ch := Buildings.choose(w, d, h, ids[n] * 31 + int(b[k + 6]))
+		if ch.is_empty() or Buildings.meshes(ch[0]).is_empty():
 			left.append(ids[n])
 			continue
+		took.append(ids[n])
 		var c := Vector3(b[k], 0, b[k + 1])
 		var yaw: float = b[k + 5]
-		if Buildings.front_sign(rgrid, c, yaw, d) < 0.0:
-			yaw += PI
-		var sc := Buildings.scale_for(name, w, d, h)
-		if not by_model.has(name):
-			by_model[name] = []
-		(by_model[name] as Array).append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(sc), c))
+		var front := Buildings.front_sign(rgrid, c, yaw, d)
+		var xfs := Buildings.copies(ch[0], ch[1], c, yaw, w, d, h, front)
+		for i in xfs.size():
+			var name := Buildings.sibling(ch[0], i + ids[n])
+			if Buildings.meshes(name).is_empty():
+				name = ch[0]
+			if not by_model.has(name):
+				by_model[name] = []
+			(by_model[name] as Array).append(xfs[i])
 	var parent := (j["node"] as Node3D).get_node("Blocks")
 	for name: String in by_model:
 		var xfs: Array = by_model[name]
 		var ms := Buildings.meshes(name)
+		var near_end: float = Buildings.CATALOG[name][3]
 		for part in ["near", "far"]:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -1180,14 +1187,25 @@ func _model_buildings(j: Dictionary, ids: PackedInt32Array) -> PackedInt32Array:
 			mi.multimesh = mm
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if part == "near":
-				mi.visibility_range_end = Buildings.NEAR_END
-				mi.visibility_range_end_margin = 10.0
+				mi.visibility_range_end = near_end
+				mi.visibility_range_end_margin = 8.0
 			else:
-				mi.visibility_range_begin = Buildings.NEAR_END
-				mi.visibility_range_begin_margin = 10.0
-				mi.visibility_range_end = BLOCK_RANGE
-				mi.visibility_range_end_margin = 20.0
+				mi.visibility_range_begin = near_end
+				mi.visibility_range_begin_margin = 8.0
+				mi.visibility_range_end = Buildings.FAR
+				mi.visibility_range_end_margin = 15.0
 			parent.add_child(mi)
+	if not took.is_empty():
+		var far := MultiMeshInstance3D.new()
+		far.name = "BlockCellFar"
+		far.multimesh = _box_multimesh(b, took)
+		far.material_override = City.facade_mat()
+		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		far.visibility_range_begin = Buildings.FAR
+		far.visibility_range_begin_margin = 15.0
+		far.visibility_range_end = BLOCK_RANGE
+		far.visibility_range_end_margin = 20.0
+		parent.add_child(far)
 	return left
 
 ## Collision boxes, SHAPES_PER_STEP a step, then the tree trunks and lamp poles. True when done.

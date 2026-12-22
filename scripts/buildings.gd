@@ -1,20 +1,29 @@
 class_name Buildings
-## Phase 10k: real building models (the owner's Muse set) in place of the facade boxes.
-## Each tile building (a box: centre, width along the road, depth, height, yaw) takes the catalog
-## model of its height class whose footprint fits best, scaled to the box; a box with no model of
-## its class stays a facade box. Every model's near mesh and far mesh draw as one MultiMesh each
-## per 160 m cell, so the draw calls grow by two per model kind in a cell, not per building.
+## Phase 10k/10l: real building models (the owner's Muse pack v5, CC0) in place of the facade boxes.
+## A tile building is a box (centre, width along the road, depth, height, yaw). It takes the catalog
+## model whose height and depth fit it, repeated side by side along its width (a 24 m box takes two
+## 12 m apartments), each copy scaled to its share. A box no model fits stays a facade box.
+## Per 160 m cell each model draws as one MultiMesh per LOD: lod0 to its NEAR distance, lod1 to FAR,
+## and from FAR out the modelled buildings are facade boxes again, so far cells cost one draw call.
 ##
-## Adding a model: put <name>.glb and <name>_far.glb in res://assets/buildings/ and add a line to
-## CATALOG (no DirAccess on res://: it stopped the game on the owner's phone). GLB spec: metres,
+## Adding a model: put <name>_lod0.glb and <name>_lod1.glb in res://assets/buildings/ and add a line
+## to CATALOG (no DirAccess on res://: it stopped the game on the owner's phone). GLB spec: metres,
 ## Y up, street front facing -Z, origin at the middle of the ground floor, one material.
-## While CATALOG is empty nothing changes: every building is a facade box as before.
 
 const DIR := "res://assets/buildings/"
-## name -> [kind, model width (x), height, depth (z)]; kinds: "low" up to 14 m, "mid" to 32 m, "tower" above.
+## Distances are to a cell's middle (Godot measures a MultiMesh as a whole), so lod0 reaches at
+## least 130 m: a 160 m cell's corner is 113 m from its middle and the player's own cell is always lod0.
+## name -> [width (x), height, depth (z), lod0 distance, how far the depth may stretch, family]
+## Copies of one family alternate (stone and brick apartments side by side).
 const CATALOG := {
+	"apt_stone": [12.0, 17.4, 16.2, 130.0, 1.4, "apt"],
+	"apt_brick": [12.0, 17.4, 16.2, 130.0, 1.4, "apt"],
+	"corner_building": [13.0, 12.4, 11.1, 130.0, 1.6, ""],
+	"shops_row": [20.0, 4.6, 7.1, 130.0, 3.0, ""],
+	"office_glass": [24.0, 34.1, 20.2, 180.0, 1.3, ""],
+	"ekbatan_tower": [40.0, 48.3, 14.9, 180.0, 1.5, ""],
 }
-const NEAR_END := 160.0          # near mesh to here, far mesh from here to Streamer.BLOCK_RANGE
+const FAR := 300.0               # lod1 to here; facade boxes beyond
 
 static var _cache := {}          # name -> {"near": Mesh, "far": Mesh}
 static var _failed := {}
@@ -22,49 +31,65 @@ static var _failed := {}
 static func enabled() -> bool:
 	return not CATALOG.is_empty()
 
-static func kind_of(h: float) -> String:
-	return "low" if h <= 14.0 else ("mid" if h <= 32.0 else "tower")
-
-## The catalog model for a box (w along the road, d deep, h high), or "" for a facade box. `pick` is a
-## stable number per building so neighbours of one size still differ.
-static func choose(w: float, d: float, h: float, pick: int) -> String:
-	var kind := kind_of(h)
+## [name, copies] for a box (w along the road, d deep, h high), or [] for a facade box.
+## `pick` is a stable number per building so neighbours of one size still differ.
+static func choose(w: float, d: float, h: float, pick: int) -> Array:
 	var fits := []
 	for name: String in CATALOG:
+		if _failed.has(name):
+			continue
 		var c: Array = CATALOG[name]
-		if c[0] != kind or _failed.has(name):
+		var sy := h / float(c[1])
+		if sy < 0.7 or sy > 1.4:
 			continue
-		var sx := w / float(c[1])
-		var sz := d / float(c[3])
-		if sx < 0.6 or sx > 1.6 or sz < 0.6 or sz > 1.6:
+		var sz := d / float(c[2])
+		if sz < 0.75 or sz > float(c[4]):
 			continue
-		fits.append(name)
+		var n := maxi(1, roundi(w / float(c[0])))
+		var sx := w / (n * float(c[0]))
+		if sx < 0.75 or sx > 1.35:
+			continue
+		fits.append([name, n])
 	if fits.is_empty():
-		return ""
+		return []
 	return fits[pick % fits.size()]
 
-## Scale for a model in a box: footprint fitted exactly, height kept near the model's own floors.
-static func scale_for(name: String, w: float, d: float, h: float) -> Vector3:
-	var c: Array = CATALOG[name]
-	var sx := w / float(c[1])
-	var sz := d / float(c[3])
-	var sy := clampf(h / float(c[2]), 0.85 * minf(sx, sz), 1.15 * maxf(sx, sz))
-	return Vector3(sx, sy, sz)
+## The other model of a family (brick next to stone), or the same name.
+static func sibling(name: String, i: int) -> String:
+	var fam: String = CATALOG[name][5]
+	if fam == "" or i % 2 == 0:
+		return name
+	for other: String in CATALOG:
+		if other != name and CATALOG[other][5] == fam and not _failed.has(other):
+			return other
+	return name
+
+## Transforms of the copies filling a box; the model's -Z front turned to the box's street side.
+static func copies(name: String, n: int, c: Vector3, yaw: float, w: float, d: float, h: float, front: float) -> Array:
+	var m: Array = CATALOG[name]
+	var sx := w / (n * float(m[0]))
+	var sz := d / float(m[2])
+	var sy := clampf(h / float(m[1]), 0.8, 1.25)
+	var turn := yaw + (0.0 if front > 0.0 else PI)
+	var basis := Basis(Vector3.UP, turn) * Basis.from_scale(Vector3(sx, sy, sz))
+	var along := Basis(Vector3.UP, yaw) * Vector3(1, 0, 0)
+	var out := []
+	for i in n:
+		var off := (-0.5 * w + (i + 0.5) * w / n)
+		out.append(Transform3D(basis, c + along * off))
+	return out
 
 static func meshes(name: String) -> Dictionary:
 	if _cache.has(name):
 		return _cache[name]
 	var out := {}
 	for part in ["near", "far"]:
-		var path := DIR + name + ("_far" if part == "far" else "") + ".glb"
-		if not ResourceLoader.exists(path):
-			if part == "near":
-				_failed[name] = true
-				return {}
-			out["far"] = out["near"]
-			continue
-		var ps := load(path) as PackedScene
+		var path := DIR + name + ("_lod1" if part == "far" else "_lod0") + ".glb"
+		var ps: PackedScene = load(path) as PackedScene if ResourceLoader.exists(path) else null
 		if ps == null:
+			if part == "far" and out.has("near"):
+				out["far"] = out["near"]
+				continue
 			_failed[name] = true
 			return {}
 		var root := ps.instantiate()
@@ -97,8 +122,8 @@ static func _collect(n: Node, xf: Transform3D, out: Array) -> void:
 	for c in n.get_children():
 		_collect(c, here, out)
 
-## Which way the street is: +1 when the box's local -Z side faces a road (the model's front), -1 when
-## its +Z side does, chosen by testing a point just outside each long side against the tile's roads.
+## Which way the street is: +1 when the box's local -Z side faces a road, -1 when its +Z side does,
+## chosen by testing a point just outside each long side against the tile's roads.
 static func front_sign(rgrid: Dictionary, c: Vector3, yaw: float, d: float) -> float:
 	var back := Basis(Vector3.UP, yaw) * Vector3(0, 0, 1)
 	var probe := d * 0.5 + 9.0

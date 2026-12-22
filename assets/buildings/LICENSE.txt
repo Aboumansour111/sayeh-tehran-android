@@ -1,0 +1,6 @@
+CC0 1.0 Universal — Public Domain Dedication
+
+The 3D models and textures in this pack (tehran-models-v5) are original
+procedural works created for the game «سایه‌های تهران». They are dedicated
+to the public domain under CC0 1.0: you may copy, modify, distribute and
+use them for any purpose, including commercial use, without attribution.

@@ -2000,6 +2000,11 @@ func _pedestrian_test() -> String:
 			n = k
 			break
 	var results := []
+	# Phase 10f: the parked row by the square is longer now (five new cars); the test car must not
+	# stop against a parked car on its way to the walker
+	for pc in cars:
+		if pc != c:
+			c.add_collision_exception_with(pc)
 	for pass_i in 2:
 		if pass_i == 1:
 			n.stun(30.0)
@@ -2019,6 +2024,9 @@ func _pedestrian_test() -> String:
 		print("PEDESTRIAN pass %d: state %s, closest gap to the car box %.2f m, phase %s" % [pass_i, Npc.State.keys()[n.state], min_gap, Phase.keys()[phase]])
 	test_car = null
 	c.speed = 0.0
+	for pc in cars:
+		if pc != c:
+			c.remove_collision_exception_with(pc)
 	if results[0][0] == Npc.State.DOWN or results[0][1] < 0.0:
 		return "walker did not dodge the car"
 	if results[1][0] != Npc.State.DOWN:

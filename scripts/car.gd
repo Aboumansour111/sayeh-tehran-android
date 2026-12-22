@@ -29,7 +29,7 @@ var world: Node  # main, for obstacle queries
 const MAX_SPEED := 24.0
 const REVERSE_SPEED := 6.0
 const ACCEL := 7.5
-const BRAKE := 16.0
+const BRAKE := 22.0   # Phase 10c: owner: stronger brakes (was 16)
 const DRAG := 2.5
 
 static var _horn: AudioStreamWAV
@@ -407,6 +407,9 @@ func setup(p_model: String, paint: Color, p_taxi := false) -> void:
 static var _lamp_meshes := {}
 static var _lamp_mat: StandardMaterial3D
 var _rev_lamps: MeshInstance3D
+var _brake_lamps: MeshInstance3D
+var _prev_speed := 0.0
+var _brake_hold := 0.0
 
 static func _lamp_material() -> StandardMaterial3D:
 	if _lamp_mat == null:
@@ -430,12 +433,24 @@ func _body_points() -> PackedVector3Array:
 	return pts
 
 ## z of the shell at (x, y): front-most (front) or rear-most vertex within a small window, else `fb`.
-static func _shell_z(pts: PackedVector3Array, x: float, y: float, front: bool, fb: float) -> float:
+static func _shell_z1(pts: PackedVector3Array, x: float, y: float, front: bool, fb: float) -> float:
 	var best := INF if front else -INF
 	for v in pts:
-		if absf(v.x - x) < 0.14 and absf(v.y - y) < 0.12:
+		if absf(v.x - x) < 0.05 and absf(v.y - y) < 0.05:
 			best = minf(best, v.z) if front else maxf(best, v.z)
 	return fb if is_inf(best) else best
+
+## Phase 10c: the lamp's face goes at the most recessed of its centre and corners (owner: still a gap
+## off the body), so no part of the patch stands proud of the shell; a bulging bumper may cover an edge.
+static func _shell_z(pts: PackedVector3Array, x: float, y: float, front: bool, fb: float, sx := 0.1, sy := 0.05) -> float:
+	var zs: Array = []
+	for o: Vector2 in [Vector2.ZERO, Vector2(-sx, -sy), Vector2(sx, -sy), Vector2(-sx, sy), Vector2(sx, sy)]:
+		var z := _shell_z1(pts, x + o.x, y + o.y, front, INF)
+		if not is_inf(z):
+			zs.append(z)
+	if zs.is_empty():
+		return fb
+	return float(zs.max()) if front else float(zs.min())
 
 ## Mesh 0: head and tail lamps. Mesh 1: reversing lamps.
 func _lamp_meshes_for() -> Array:
@@ -460,14 +475,19 @@ func _lamp_meshes_for() -> Array:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rv := SurfaceTool.new()
 	rv.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bs := SurfaceTool.new()
+	bs.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for x: float in xs:
-		var fz := _shell_z(pts, x, hy, true, lo.z) - 0.012
-		var bz := _shell_z(pts, x, ty, false, hi.z) + 0.012
+		var fz := _shell_z(pts, x, hy, true, lo.z) - 0.004
+		var bz := _shell_z(pts, x, ty, false, hi.z) + 0.004
 		MeshKit.quad(st, Vector3(x - sx, hy - sy, fz), Vector3(x + sx, hy - sy, fz), Vector3(x + sx, hy + sy, fz), Vector3(x - sx, hy + sy, fz), Vector3.FORWARD, Color(1.0, 0.97, 0.85))
-		MeshKit.quad(st, Vector3(x - sx, ty - sy, bz), Vector3(x + sx, ty - sy, bz), Vector3(x + sx, ty + sy, bz), Vector3(x - sx, ty + sy, bz), Vector3.BACK, Color(0.95, 0.08, 0.06))
+		MeshKit.quad(st, Vector3(x - sx, ty - sy, bz), Vector3(x + sx, ty - sy, bz), Vector3(x + sx, ty + sy, bz), Vector3(x - sx, ty + sy, bz), Vector3.BACK, Color(0.55, 0.04, 0.03))
+		# brake lamp: bigger and full red, a hair behind the tail lamp so it draws over it
+		var bk := 1.35
+		MeshKit.quad(bs, Vector3(x - sx * bk, ty - sy * bk, bz + 0.003), Vector3(x + sx * bk, ty - sy * bk, bz + 0.003), Vector3(x + sx * bk, ty + sy * bk, bz + 0.003), Vector3(x - sx * bk, ty + sy * bk, bz + 0.003), Vector3.BACK, Color(1.0, 0.06, 0.04))
 		if not is_bike:
 			var rx := x * 0.55
-			var rz := _shell_z(pts, rx, ty, false, hi.z) + 0.014
+			var rz := _shell_z(pts, rx, ty, false, hi.z, 0.07, 0.05) + 0.006
 			MeshKit.quad(rv, Vector3(rx - 0.07, ty - 0.05, rz), Vector3(rx + 0.07, ty - 0.05, rz), Vector3(rx + 0.07, ty + 0.05, rz), Vector3(rx - 0.07, ty + 0.05, rz), Vector3.BACK, Color(1.0, 1.0, 1.0))
 	var m := st.commit()
 	m.surface_set_material(0, _lamp_material())
@@ -475,7 +495,9 @@ func _lamp_meshes_for() -> Array:
 	if not is_bike:
 		r = rv.commit()
 		r.surface_set_material(0, _lamp_material())
-	_lamp_meshes[model] = [m, r, lo.z]
+	var bm := bs.commit()
+	bm.surface_set_material(0, _lamp_material())
+	_lamp_meshes[model] = [m, r, lo.z, bm]
 	return _lamp_meshes[model]
 
 func _add_lamps() -> void:
@@ -498,6 +520,13 @@ func _add_lamps() -> void:
 		_rev_lamps.visibility_range_end = 80.0
 		_rev_lamps.visible = false
 		add_child(_rev_lamps)
+	_brake_lamps = MeshInstance3D.new()
+	_brake_lamps.name = "BrakeLamps"
+	_brake_lamps.mesh = lm[3]
+	_brake_lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_brake_lamps.visibility_range_end = 120.0
+	_brake_lamps.visible = false
+	add_child(_brake_lamps)
 	var pool := MeshInstance3D.new()
 	pool.name = "LampPool"
 	pool.mesh = Streamer._pool_mesh()
@@ -516,6 +545,19 @@ func _reverse_lamps() -> void:
 		var on := speed < -0.3 and not dead
 		if _rev_lamps.visible != on:
 			_rev_lamps.visible = on
+	# Phase 10c: brake lamps, day and night: on while the car slows harder than rolling (pedal or
+	# traffic stopping), held 0.25 s so they do not flicker
+	if _brake_lamps:
+		var dt := get_physics_process_delta_time()
+		var slowing := absf(_prev_speed) - absf(speed) > DRAG * 1.4 * dt and absf(speed) > 0.3
+		if (_thr < -0.05 and speed > 0.3) or slowing:
+			_brake_hold = 0.25
+		else:
+			_brake_hold = maxf(_brake_hold - dt, 0.0)
+		var bon := _brake_hold > 0.0 and not dead
+		if _brake_lamps.visible != bon:
+			_brake_lamps.visible = bon
+		_prev_speed = speed
 
 # Impacts (arcade, the cars stay CharacterBody3D): a hit car is shoved with `knock` (m/s) and
 # spins with `knock_spin` (rad/s) under tyre friction; traffic then eases back into its lane.

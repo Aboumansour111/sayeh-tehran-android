@@ -45,6 +45,10 @@ func setup(p_ui: TouchUI) -> void:
 	add_child(cs)
 	collision_layer = 4
 	collision_mask = 1 | 2
+	# Phase 10c: stay on the ground over kerbs and slopes round the square (he lost the floor going
+	# up or down them and took the air pose)
+	floor_snap_length = 0.45
+	floor_max_angle = deg_to_rad(50.0)
 	rig = Node3D.new()
 	rig.top_level = true
 	add_child(rig)
@@ -127,14 +131,16 @@ func _physics_process(delta: float) -> void:
 			velocity.y -= GRAVITY * delta
 		_jump_req = false
 		move_and_slide()
-		# knees come up in the air and drop on landing
-		air_w = move_toward(air_w, 0.0 if is_on_floor() else 0.55, delta * (8.0 if is_on_floor() else 5.0))
-		body.sit_w = air_w
+		var grounded := is_on_floor()
 		# Azadi plaza podium (0.8 m, |x|<34, |z|<44 around the tower): walk on its top, not through it
 		# (phone test: the player sank to the waist there). Tower base sits at the origin.
 		if absf(global_position.x) < 34.0 and absf(global_position.z) < 44.0 and global_position.y < 0.8:
 			global_position.y = 0.8
 			velocity.y = 0.0
+			grounded = true   # Phase 10c: on the podium he stands (was the air tuck: hunched, knees up)
+		# knees come up in the air and drop on landing
+		air_w = move_toward(air_w, 0.0 if grounded else 0.55, delta * (8.0 if grounded else 5.0))
+		body.sit_w = air_w
 		aim_timer = maxf(0.0, aim_timer - delta)
 		if aim_timer > 0.0:
 			body.rotation.y = lerp_angle(body.rotation.y, yaw, clampf(delta * 18.0, 0.0, 1.0))

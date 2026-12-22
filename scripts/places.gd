@@ -70,25 +70,18 @@ static func _park(r: float, trees: int) -> Node3D:
 	var lawn := MeshKit.mesh_instance(st, lgm)
 	n.add_child(lawn)
 	Streamer.map_twin(lawn, Streamer.MAP_GRASS)
-	var crown := SphereMesh.new()
-	crown.radius = 4.5
-	crown.height = 7.0
-	crown.radial_segments = 10
-	crown.rings = 5
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = crown
-	mm.instance_count = trees
+	# Phase 10c: the park's trees are the city's chenar (crossed crown cards on a bark trunk), as on the
+	# streets; they were green spheres hanging 2.5 m over the lawn with no trunk (owner: balloons).
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(r * 7.0)
 	var body := StaticBody3D.new()
 	n.add_child(body)
+	var list: Array = []
 	for i in trees:
 		var a := rng.randf() * TAU
 		var d := sqrt(rng.randf()) * (r - 8.0)
 		var p := Vector3(cos(a) * d, 0, sin(a) * d)
-		var s := rng.randf_range(0.8, 1.3)
-		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(s, s, s)), p + Vector3(0, 6.0 * s, 0)))
+		list.append(City.tree_variant(rng, p, 0.55, 0.85))
 		var cs := CollisionShape3D.new()
 		var cy := CylinderShape3D.new()
 		cy.radius = 0.4
@@ -96,11 +89,14 @@ static func _park(r: float, trees: int) -> Node3D:
 		cs.shape = cy
 		cs.position = p + Vector3(0, 2.0, 0)
 		body.add_child(cs)
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.material_override = MeshKit.plain(Color(0.30, 0.45, 0.24), 0.95)
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.add_child(mmi)
+	for part in [["Crowns", Streamer._fx.get("near", null), 0.0, 260.0], ["Trunks", Streamer._fx.get("trunk", null), 0.0, 110.0]]:
+		var mesh: Mesh = part[1] if part[1] != null else (City._tree_mesh() if part[0] == "Crowns" else City._trunk_mesh())
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = part[0]
+		mmi.multimesh = City.tree_multimesh(mesh, list)
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = part[3]
+		n.add_child(mmi)
 	return n
 
 ## A campus gate: two tall concrete leaves and a slab over them, the name in Persian above.

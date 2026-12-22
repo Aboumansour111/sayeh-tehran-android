@@ -153,6 +153,9 @@ func _ready() -> void:
 	ui = TouchUI.new()
 	add_child(ui)
 	ui.button.connect(_on_button)
+	ui.quality_changed.connect(apply_quality)
+	if ui.gfx_quality != 0:
+		apply_quality(ui.gfx_quality)
 	player = Player.new()
 	add_child(player)
 	player.setup(ui)
@@ -339,6 +342,43 @@ func _dynamic_scale(delta: float) -> void:
 	elif avg < 1.0 / 40.0:
 		_dyn = minf(_dyn + 0.05, 1.0)
 	get_viewport().scaling_3d_scale = maxf(_base_scale * _dyn, MIN_SCALE)
+	_auto_fallback(avg)
+
+## Phase 10o (lag fallbacks): graphics level 0 = automatic, 1 = low, 2 = medium, 3 = high (from the settings).
+## high: sun shadows over 80 m and MSAA 2x; medium: shadows over 50 m, no MSAA; low: no sun shadows, no MSAA.
+## Automatic starts at high; on a phone, when the dynamic scale is already at its floor and frames still take
+## longer than 1/30 s for 5 seconds in a row, it drops one level (never below low, never back up by itself).
+var _quality := 0
+var _auto_tier := 3
+var _slow_s := 0
+var _sun_ref: DirectionalLight3D
+
+func apply_quality(q: int) -> void:
+	_quality = clampi(q, 0, 3)
+	_apply_tier(_auto_tier if _quality == 0 else _quality)
+
+func _apply_tier(t: int) -> void:
+	if _sun_ref:
+		_sun_ref.directional_shadow_max_distance = 80.0 if t >= 3 else 50.0
+	if day_night:
+		day_night.shadows_allowed = t >= 2
+		day_night._apply()
+	get_viewport().msaa_3d = Viewport.MSAA_2X if t >= 3 else Viewport.MSAA_DISABLED
+	print("QUALITY level %d (setting %d)" % [t, _quality])
+
+func _auto_fallback(avg: float) -> void:
+	if _quality != 0:
+		_slow_s = 0
+		return
+	if _dyn <= 0.801 and avg > 1.0 / 30.0:
+		_slow_s += 1
+	else:
+		_slow_s = 0
+	if _slow_s >= 5 and _auto_tier > 1:
+		_auto_tier -= 1
+		_slow_s = 0
+		_dyn = 1.0
+		_apply_tier(_auto_tier)
 
 ## Compile every car, walker and finish shader once while the loading screen covers the view:
 ## one of each car model and person, 6 m in front of the camera, colour and shadow pass, 3 frames.
@@ -449,6 +489,7 @@ func _environment() -> void:
 	sun.directional_shadow_max_distance = 80.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
+	_sun_ref = sun
 	# Cool sky fill from the opposite side so shaded facades keep their detail.
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-35, 90, 0)
@@ -2651,6 +2692,21 @@ func _smoke() -> void:
 		nc_err = _street_swap_test()
 	if nc_err != "":
 		push_error("SMOKE FAIL: " + nc_err)
+		get_tree().quit(1)
+		return
+	# Phase 10o: graphics levels (low -> no sun shadow, no MSAA; back to automatic = high)
+	var dn_paused := day_night.paused
+	day_night.hour = 12.0
+	apply_quality(1)
+	var low_ok := not _sun_ref.shadow_enabled and get_viewport().msaa_3d == Viewport.MSAA_DISABLED
+	apply_quality(2)
+	var mid_ok := _sun_ref.shadow_enabled and _sun_ref.directional_shadow_max_distance == 50.0
+	apply_quality(0)
+	var high_ok := _sun_ref.shadow_enabled and _sun_ref.directional_shadow_max_distance == 80.0 and get_viewport().msaa_3d == Viewport.MSAA_2X
+	print("SMOKE QUALITY low=%s medium=%s auto_high=%s" % [low_ok, mid_ok, high_ok])
+	day_night.paused = dn_paused
+	if not (low_ok and mid_ok and high_ok):
+		print("SMOKE FAIL: graphics levels")
 		get_tree().quit(1)
 		return
 	print("SMOKE OK: cars=%d traffic=%d npcs=%d speed=%.1f" % [cars.size(), traffic.size(), npcs.size(), sp])

@@ -4,6 +4,8 @@ extends CanvasLayer
 ## Buttons are drawn as Controls but hit-tested here so they work with any finger.
 
 signal button(name: String)
+signal quality_changed(level: int)   # Phase 10o: 0 automatic, 1 low, 2 medium, 3 high
+var gfx_quality := 0
 
 var move := Vector2.ZERO
 var look := Vector2.ZERO   # accumulated drag since last read
@@ -818,6 +820,7 @@ func _load_settings() -> void:
 	sfx_vol = cf.get_value("audio", "sfx", 1.0)
 	station = cf.get_value("audio", "station", "drive")
 	show_stats = cf.get_value("controls", "show_stats", false)
+	gfx_quality = clampi(cf.get_value("graphics", "quality", 0), 0, 3)
 	if not station in Music.STATIONS:
 		station = "drive"
 
@@ -832,6 +835,7 @@ func _save_settings() -> void:
 	cf.set_value("audio", "sfx", sfx_vol)
 	cf.set_value("audio", "station", station)
 	cf.set_value("controls", "show_stats", show_stats)
+	cf.set_value("graphics", "quality", gfx_quality)
 	var old := ConfigFile.new()
 	if old.load(SETTINGS_PATH) == OK and old.has_section_key("progress", "tutorial_done"):
 		cf.set_value("progress", "tutorial_done", old.get_value("progress", "tutorial_done"))
@@ -850,10 +854,15 @@ func _build_settings() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	bg.visible = false
 	settings_box = bg
+	# Phase 10o: one more row (graphics level); the rows scroll when they are taller than the screen
+	var scroll := ScrollContainer.new()
+	scroll.anchor_left = 0.2; scroll.anchor_right = 0.8; scroll.anchor_top = 0.04; scroll.anchor_bottom = 0.96
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bg.add_child(scroll)
 	var box := VBoxContainer.new()
-	box.anchor_left = 0.2; box.anchor_right = 0.8; box.anchor_top = 0.04; box.anchor_bottom = 0.96
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 4)
-	bg.add_child(box)
+	scroll.add_child(box)
 	var h := _label(font_b, 30, HORIZONTAL_ALIGNMENT_CENTER)
 	h.text = "تنظیمات کنترل"
 	box.add_child(h)
@@ -866,6 +875,9 @@ func _build_settings() -> void:
 		show_stats = i == 1
 		if fps_lbl:
 			fps_lbl.visible = show_stats)
+	_toggle_row(box, "کیفیت گرافیک", ["خودکار", "کم", "متوسط", "زیاد"], gfx_quality, func(i):
+		gfx_quality = i
+		quality_changed.emit(i))
 	_slider_row(box, "بلندی موسیقی", music_vol, 0.0, 1.0, func(v):
 		music_vol = v
 		Sfx.set_volume("Music", v))

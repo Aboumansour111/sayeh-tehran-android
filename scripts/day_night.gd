@@ -12,6 +12,7 @@ const START_HOUR := 17.0
 var hour := START_HOUR
 var night := 0.0              # 0 day .. 1 night
 var paused := false           # tests and shots
+var shadows_allowed := true   # Phase 10o: the low graphics level turns the sun's shadow pass off
 var _env: Environment
 var _sky: PanoramaSkyMaterial
 var _sun: DirectionalLight3D
@@ -68,7 +69,7 @@ func _apply() -> void:
 	_env.fog_light_color = (_day["fog"] as Color).lerp(Color(0.09, 0.11, 0.18), n)
 	_sun.light_energy = lerpf(_day["sun"], 0.16, n)
 	_sun.light_color = (_day["sun_col"] as Color).lerp(Color(0.55, 0.66, 1.0), n)
-	_sun.shadow_enabled = n < 0.6
+	_sun.shadow_enabled = shadows_allowed and n < 0.6
 	_fill.light_energy = lerpf(_day["fill"], 0.10, n)
 	# the city's baked and unshaded surfaces do not follow the lights: the night is also a darker grade
 	if _env.adjustment_enabled:

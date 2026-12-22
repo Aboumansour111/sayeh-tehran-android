@@ -25,7 +25,9 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 			"laleh_park": n = _park(80.0, 40)
 			"eram_park": n = _park(105.0, 60)
 			# v9.5 gate B: the owner's models replace the code-built gate, stadium and terminal
-			"univ_tehran": ModelsV2.place(all, streamer, "ut_gate", UNIV_GATE, PI)   # front (-Z) turned to Enghelab St.
+			"univ_tehran":   # Phase 10h (owner: "like the real one"): Farzami's two concrete wings, built in code
+				n = _ut_gate()
+				Streamer.clear_zones.append([Vector2(UNIV_GATE.x, UNIV_GATE.z), Vector2(40, 24.5), PI])
 			"science_research": n = _gate("دانشگاه علوم و تحقیقات", 30.0)
 			"enghelab_sq": n = _square()
 			"azadi_stadium": ModelsV2.place(all, streamer, "azadi_stadium", STADIUM, 0.0, true)
@@ -37,6 +39,8 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 			n.name = "Place_" + String(l["id"])
 			all.add_child(n)
 			n.global_position = p if String(l["id"]) != "mehrabad_airport" else Vector3.ZERO
+			if String(l["id"]) == "univ_tehran":
+				n.global_position = UNIV_GATE
 			if String(l["id"]) == "enghelab_sq":
 				n.global_position = ENGHELAB   # Phase 10h: the real junction (the index point was 23 m east)
 			_range(n, 700.0)
@@ -127,6 +131,52 @@ static func _gate(title: String, width: float) -> Node3D:
 	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	l.visibility_range_end = 400.0
 	n.add_child(l)
+	return n
+
+## Phase 10h: the University of Tehran main gate (Kourosh Farzami, 1965-69): two exposed-concrete
+## wings, the halves of a pointed arch pulled apart (or an open book), each of three thin layered
+## plates of falling height; the wing's inner edge rises from the passage and leans in towards the
+## centre, the outer edge sweeps up from the ground. Real height about 7.8 m, each wing about 9.7 m
+## wide; here at the owner's model's size (14.3 m high, 13 m middle passage), like the other landmarks.
+const UT_H := 14.3
+static func _ut_gate() -> Node3D:
+	var n := Node3D.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var conc := Color(0.82, 0.80, 0.76)
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	for side: float in [-1.0, 1.0]:
+		for layer in 3:
+			var h := UT_H * (1.0 - 0.13 * layer)
+			var foot_in := 6.5 + 0.9 * layer      # inner foot, at the passage
+			var foot_out := 17.5 - 1.6 * layer    # outer foot
+			var tip := 2.2 + 1.2 * layer          # the tip leans in over the passage
+			var z0 := -2.6 + 2.0 * layer
+			var z1 := z0 + 0.55
+			var prev_i := Vector2.ZERO
+			var prev_o := Vector2.ZERO
+			const K := 14
+			for k in K + 1:
+				var t := float(k) / K
+				var xi := foot_in + (tip - foot_in) * pow(t, 2.2)          # inner edge: up, then in
+				var xo := foot_out + (tip - foot_out) * pow(t, 0.55)       # outer edge: sweeps up fast
+				var y := h * t
+				var pi := Vector2(side * xi, y)
+				var po := Vector2(side * xo, y)
+				if k > 0:
+					for zz: float in [z0, z1]:
+						var nrm := Vector3(0, 0, -1 if zz == z0 else 1)
+						MeshKit.quad(st, Vector3(prev_i.x, prev_i.y, zz), Vector3(prev_o.x, prev_o.y, zz), Vector3(po.x, po.y, zz), Vector3(pi.x, pi.y, zz), nrm, conc)
+					# the two edges as thin walls so the plate reads solid from the side
+					MeshKit.quad(st, Vector3(prev_i.x, prev_i.y, z0), Vector3(pi.x, pi.y, z0), Vector3(pi.x, pi.y, z1), Vector3(prev_i.x, prev_i.y, z1), Vector3(-side, 0, 0), Color(0.74, 0.72, 0.68))
+					MeshKit.quad(st, Vector3(prev_o.x, prev_o.y, z0), Vector3(po.x, po.y, z0), Vector3(po.x, po.y, z1), Vector3(prev_o.x, prev_o.y, z1), Vector3(side, 0.3, 0), Color(0.78, 0.76, 0.72))
+				prev_i = pi
+				prev_o = po
+		# low base under each wing and its collision
+		MeshKit.box(st, Vector3(minf(side * 6.0, side * 18.0), 0, -3.0), Vector3(maxf(side * 6.0, side * 18.0), 0.35, 2.6), Color(0.70, 0.68, 0.64))
+		_wall(body, Vector3(11.0, UT_H, 6.0), Vector3(side * 12.0, UT_H * 0.5, 0))
+	n.add_child(MeshKit.mesh_instance(st, MeshKit.tex_mat("muse_travertine", 3.0, 0.7)))
 	return n
 
 ## Phase 10h (owner, build 178: "Enghelab Square does not exist"): the old plaza stood on Enghelab

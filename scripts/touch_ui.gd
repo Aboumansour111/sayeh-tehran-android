@@ -468,7 +468,7 @@ func _icon_key(id: String) -> String:
 			return "cam"
 		if t.contains("از نو"):
 			return "reset"
-		if t.contains("دستگیر"):
+		if t.contains("دستگیر") or t.contains("پس گرفتن"):
 			return "hold"
 		if t.contains("شناسایی"):
 			return "eye"

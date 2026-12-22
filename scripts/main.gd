@@ -755,7 +755,7 @@ func on_run_over(n: Npc, c: Car) -> void:
 	if phase in [Phase.GOTO, Phase.FIND, Phase.CHASE]:
 		phase = Phase.FAILED
 		Sfx.play(self, "mission-fail", -3.0)
-		say(("مظنون" if n == suspect else "یک شهروند") + " را زیر گرفتی. مأمور پلیس هرگز مردم را زیر نمی‌گیرد. مأموریت ناموفق بود.", 99.0)
+		say(("کیف‌قاپ" if n == suspect else "یک شهروند") + " را زیر گرفتی. یک پیک درست‌کار هرگز مردم را زیر نمی‌گیرد. مأموریت ناموفق بود.", 99.0)
 		ui.objective.text = "برای شروع دوباره «از نو» را بزن."
 		ui.set_button_text("action", "از نو")
 		ui.set_button_visible("action", true)
@@ -814,13 +814,13 @@ func _process(delta: float) -> void:
 			if player.global_position.distance_to(marker.global_position) < 7.0:
 				phase = Phase.FIND
 				marker.visible = false
-				ui.objective.text = "مظنون را پیدا کن: سویشرت قرمز، کلاه کپ مشکی. نزدیکش شو و «شناسایی» را بزن."
+				ui.objective.text = "کیف‌قاپ را پیدا کن: سویشرت قرمز، کلاه کپ مشکی. نزدیکش شو و «شناسایی» را بزن."
 				say("خبرچین: همین اطراف است. اشتباه نگیری؛ سویشرت قرمز و کلاه کپ مشکی.", 5.0)
 		Phase.CHASE:
 			if suspect.global_position.distance_to(player.global_position) > 140.0:
 				phase = Phase.FAILED
 				Sfx.play(self, "mission-fail", -3.0)
-				say("مظنون فرار کرد. مأموریت ناموفق بود.", 99.0)
+				say("کیف‌قاپ با بسته فرار کرد. مأموریت ناموفق بود.", 99.0)
 				ui.objective.text = "برای شروع دوباره «از نو» را بزن."
 				ui.set_button_text("action", "از نو")
 				ui.set_button_visible("action", true)
@@ -939,7 +939,7 @@ func _update_prompts() -> void:
 		ui.set_button_visible("action", focus_npc != null)
 	elif phase == Phase.CHASE:
 		var close := player.car == null and suspect.global_position.distance_to(player.global_position) < 2.4
-		ui.set_button_text("action", "دستگیری")
+		ui.set_button_text("action", "پس گرفتن")
 		ui.set_button_visible("action", close)
 	else:
 		ui.set_button_visible("action", false)
@@ -1101,8 +1101,8 @@ func _start() -> void:
 	player.cam.current = true
 	title_cam.current = false
 	marker.visible = true
-	ui.objective.text = "گزارش رسیده: یک کیف‌قاپ در ضلع شمالی میدان آزادی. به نشانهٔ زرد برو."
-	say("تو «آرش» هستی، مأمور مخفی. با لباس شخصی کار می‌کنی.", 4.5)
+	ui.objective.text = "یک کیف‌قاپ بستهٔ مشتری‌ات را در ضلع شمالی میدان آزادی قاپید. به نشانهٔ زرد برو."
+	say("تو «آرش» هستی، پیک شهر. بسته‌ها را سالم و سر وقت می‌رسانی.", 4.5)
 	_tutorial()
 
 ## Phase 9c: three short hints on the first play only (judges had no idea what the blue marks were).
@@ -1129,8 +1129,8 @@ func _action() -> void:
 		if focus_npc.is_suspect:
 			phase = Phase.CHASE
 			suspect.flee(player)
-			ui.objective.text = "خودش است! فرار کرد. دنبالش برو و دستگیرش کن."
-			say("ایست! پلیس!", 2.0)
+			ui.objective.text = "خودش است! فرار کرد. دنبالش برو و بسته را پس بگیر."
+			say("آهای! بستهٔ مشتری را پس بده!", 2.0)
 			for n in npcs:
 				if n != suspect and n.global_position.distance_to(player.global_position) < 20.0:
 					n.panic(3.0)
@@ -1143,7 +1143,7 @@ func _action() -> void:
 		suspect.arrest()
 		ui.set_button_visible("action", false)
 		ui.objective.text = "مأموریت انجام شد."
-		say("مظنون دستگیر شد. زمان: " + _clock(mission_time + penalty) + "\nچهار مأموریت تازه روی نقشه منتظر توست.", 5.0)
+		say("بسته را پس گرفتی. زمان: " + _clock(mission_time + penalty) + "\nچهار مأموریت تازه روی نقشه منتظر توست.", 5.0)
 		_free_t = 5.0
 
 ## v9.3 gate 3: free roam on the real map, with the four new jobs (Missions).
@@ -1191,11 +1191,11 @@ func _fire() -> void:
 		if phase == Phase.FIND and suspect.global_position.distance_to(player.global_position) < 30.0:
 			phase = Phase.CHASE
 			suspect.flee(player)
-			ui.objective.text = "صدای تیر مظنون را ترساند و فرار کرد. دستگیرش کن."
+			ui.objective.text = "کیف‌قاپ ترسید و فرار کرد. بهش برس و بسته را پس بگیر."
 		return
 	if hit == suspect and phase == Phase.CHASE:
 		suspect.stun(2.5)
-		say("مظنون زمین‌گیر شد. زود دستگیرش کن!", 2.0)
+		say("کیف‌قاپ زمین خورد. زود بسته را پس بگیر!", 2.0)
 	elif hit != suspect:
 		phase = Phase.FAILED
 		Sfx.play(self, "mission-fail", -3.0)
@@ -1204,7 +1204,7 @@ func _fire() -> void:
 		ui.set_button_text("action", "از نو")
 		ui.set_button_visible("action", true)
 	else:
-		say("هنوز مطمئن نیستی او مظنون است. اول شناسایی کن.", 2.5)
+		say("هنوز مطمئن نیستی خودش است. اول شناسایی کن.", 2.5)
 
 func _on_damaged(level: int, c: Car) -> void:
 	if c != player.car:
@@ -1653,7 +1653,7 @@ func _shots(dir: String) -> void:
 	player.global_position = Geo.ring_point(deg_to_rad(80.0), Geo.ROAD_W + Geo.WALK_W * 0.5 + 3.0)
 	phase = Phase.FIND
 	marker.visible = false
-	ui.objective.text = "مظنون را پیدا کن: سویشرت قرمز، کلاه کپ مشکی. نزدیکش شو و «شناسایی» را بزن."
+	ui.objective.text = "کیف‌قاپ را پیدا کن: سویشرت قرمز، کلاه کپ مشکی. نزدیکش شو و «شناسایی» را بزن."
 	var to := suspect.global_position - player.global_position
 	player.yaw = atan2(-to.x, -to.z)
 	player.pitch = -0.15
@@ -2228,7 +2228,9 @@ func _gate_b_test() -> String:
 		if streamer.extra_steps.is_empty():
 			break
 		await get_tree().process_frame
-	for id in ["ut_gate", "mehrabad_terminal", "azadi_stadium"]:
+	if find_child("Place_univ_tehran", true, false) == null:   # Phase 10h: the gate is code-built now
+		return "university gate missing"
+	for id in ["mehrabad_terminal", "azadi_stadium"]:
 		var m := find_child("Model_" + id, true, false) as ModelsV2
 		if m == null or not m.loaded:
 			return "model %s not loaded" % id

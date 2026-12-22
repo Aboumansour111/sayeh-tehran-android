@@ -2118,7 +2118,14 @@ func _crash_test() -> String:
 	c.crashed.connect(on_crash)
 	# ring traffic passing behind the parked row could clip the 405 first (CI runs 88/89: an early
 	# 4 m/s contact turned it past the target); the ram is about the parked car only
-	for t0 in traffic:
+	# Phase 10t: street cars (10p) roam near the player and could stop the 405 before the ram
+	# (CI: "no impact registered" with the 405 standing short of the target); same exception
+	var others: Array[Car] = []
+	others.append_array(traffic)
+	others.append_array(street_cars)
+	others.erase(tgt)
+	others.erase(c)
+	for t0 in others:
 		c.add_collision_exception_with(t0)
 	for i in 150:
 		c.drive(1.0, 0.0, 1.0 / 60.0)
@@ -2126,7 +2133,7 @@ func _crash_test() -> String:
 			hit_speed = c.speed
 		await get_tree().physics_frame
 	c.crashed.disconnect(on_crash)
-	for t0 in traffic:
+	for t0 in others:
 		c.remove_collision_exception_with(t0)
 	var moved := tgt.global_position.distance_to(p0)
 	var turned := absf(angle_difference(tgt.global_rotation.y, yaw0))

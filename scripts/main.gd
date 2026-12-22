@@ -2556,12 +2556,37 @@ func _smoke() -> void:
 		get_tree().quit(1)
 		return
 	var nc_err := _new_cars_test()
+	if nc_err == "":
+		nc_err = _parked_lamps_test()
 	if nc_err != "":
 		push_error("SMOKE FAIL: " + nc_err)
 		get_tree().quit(1)
 		return
 	print("SMOKE OK: cars=%d traffic=%d npcs=%d speed=%.1f" % [cars.size(), traffic.size(), npcs.size(), sp])
 	get_tree().quit(0)
+
+## Phase 10h smoke: at night a parked car shows no lamps and its headlamp glass is the dark twin;
+## the same car lights up once driven and goes dark again when left; a traffic car is lit.
+func _parked_lamps_test() -> String:
+	day_night.set_hour(23.0)
+	var c: Car = cars[0]
+	var t: Car = traffic[0] if traffic.size() > 0 else null
+	var parked_on := c._night_nodes.any(func(n): return n.visible)
+	c.mode = Car.Mode.PLAYER
+	var driven_on := c._night_nodes.is_empty() or c._night_nodes.any(func(n): return n.visible)
+	c.mode = Car.Mode.PARKED
+	var left_on := c._night_nodes.any(func(n): return n.visible)
+	var traffic_on := t == null or t._night_nodes.is_empty() or t._night_nodes.any(func(n): return n.visible)
+	var dark_glass := 0
+	for mi in c._glass:
+		for s in mi.mesh.get_surface_count():
+			if Car._lit.has(mi.get_active_material(s)):
+				dark_glass += 1
+	day_night.set_hour(DayNight.START_HOUR)
+	print("SMOKE PARKEDLAMPS parked=%s driven=%s left=%s traffic=%s dark_glass=%d" % [parked_on, driven_on, left_on, traffic_on, dark_glass])
+	if parked_on or not driven_on or left_on or not traffic_on:
+		return "parked lamps: parked=%s driven=%s left=%s traffic=%s" % [parked_on, driven_on, left_on, traffic_on]
+	return ""
 
 ## Phase 10f smoke: each new car's GLB is in the build, has its four wheel_* nodes, stands in the parked
 ## row, can be driven, and is in the traffic pool.

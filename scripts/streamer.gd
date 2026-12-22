@@ -934,7 +934,7 @@ static func set_night(tree: SceneTree, n: float) -> void:
 	if tree and flags != _flags:
 		_flags = flags
 		tree.call_group("lamp_pools", "set_visible", night_on)
-		tree.call_group("car_lamps", "set_visible", lamps_on)   # Phase 10: head and tail lights
+		tree.call_group("lamp_cars", "sync_lamps")   # Phase 10h: head/tail lights, only cars not parked
 	CarModels.set_flat_lamps(n if lamps_on else 0.0)   # Phase 10d: the models' own headlamp glass glows
 	City.facade_mat().set_shader_parameter("night", n)        # Phase 10: lit windows
 

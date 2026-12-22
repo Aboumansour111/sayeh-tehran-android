@@ -10,6 +10,8 @@ var mode := Mode.PARKED:
 	set(v):
 		mode = v
 		_update_collision()
+		if visual:
+			sync_lamps()   # Phase 10h: lamps on while driven or in traffic, off when parked
 var speed := 0.0
 var steer := 0.0
 var visual: Node3D
@@ -394,6 +396,9 @@ func setup(p_model: String, paint: Color, p_taxi := false) -> void:
 	half_l = L * 0.5
 	half_w = W * 0.5
 	_add_lamps()
+	_collect_glass()
+	add_to_group("lamp_cars")
+	sync_lamps()
 	_tick = randi() % 8   # stagger the far updates over frames
 	collision_layer = 2
 	_update_collision()
@@ -595,8 +600,8 @@ func _add_lamps() -> void:
 	lamps.mesh = lm[0]
 	lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lamps.visibility_range_end = 140.0
-	lamps.add_to_group("car_lamps")
-	lamps.visible = Streamer.lamps_on
+	lamps.visible = false   # Phase 10h: sync_lamps decides (night and not parked)
+	_night_nodes.append(lamps)
 	holder.add_child(lamps)
 	if lm[1] != null:
 		_rev_lamps = MeshInstance3D.new()
@@ -620,9 +625,67 @@ func _add_lamps() -> void:
 	pool.scale = Vector3(0.3, 1.0, 0.7) if is_bike else Vector3(0.5, 1.0, 0.8)
 	pool.position = Vector3(0, 0.06, float(lm[2]) - (2.6 if is_bike else 3.4))
 	pool.visibility_range_end = 70.0
-	pool.add_to_group("car_lamps")
-	pool.visible = Streamer.lamps_on
+	pool.visible = false
+	_night_nodes.append(pool)
 	visual.add_child(pool)
+
+## Phase 10h (owner, build 178: parked cars had their lamps on at night): only the player's car and
+## traffic light up. Streamer.set_night calls sync_lamps on every car in "lamp_cars" when the night
+## flag flips, and the mode setter calls it on getting in or out. The head/tail patches and the road
+## pool are hidden on a parked car; the model's own headlamp glass (the shared "headl" flat finish, or
+## the van's van_lamp) gets a dark twin of the same material on a parked car (same shader, energy 0,
+## so swapping never recompiles and adds no draw call).
+var _night_nodes: Array[Node3D] = []
+var _glass: Array[MeshInstance3D] = []
+static var _dark := {}    # lit material -> dark twin
+static var _lit := {}     # dark twin -> lit material
+
+static func _is_glow(m: Material) -> bool:
+	if m == null:
+		return false
+	if m == CarModels.van_lamp:
+		return true
+	return m is StandardMaterial3D and m.resource_name.begins_with("car_flat_headl") and not _lit.has(m)
+
+static func _dark_twin(m: StandardMaterial3D) -> StandardMaterial3D:
+	if not _dark.has(m):
+		var d := m.duplicate() as StandardMaterial3D
+		d.resource_name = m.resource_name + "_off"
+		d.emission_energy_multiplier = 0.0
+		_dark[m] = d
+		_lit[d] = m
+	return _dark[m]
+
+func _collect_glass() -> void:
+	_glass.clear()
+	if visual == null:
+		return
+	for n in visual.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or _night_nodes.has(mi):
+			continue
+		for s in mi.mesh.get_surface_count():
+			if _is_glow(mi.get_active_material(s)):
+				_glass.append(mi)
+				break
+
+func sync_lamps() -> void:
+	var lit := mode != Mode.PARKED
+	var on := lit and Streamer.lamps_on
+	for n in _night_nodes:
+		if is_instance_valid(n) and n.visible != on:
+			n.visible = on
+	for mi in _glass:
+		if not is_instance_valid(mi) or mi.mesh == null:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var cur := mi.get_active_material(s)
+			var base: Material = _lit.get(cur, cur)
+			if not _is_glow(base):
+				continue
+			var want: Material = base if lit else _dark_twin(base as StandardMaterial3D)
+			if cur != want:
+				mi.set_surface_override_material(s, want)
 
 ## Reversing lamps follow the gear: on while the car rolls backwards (checked every physics frame,
 ## one compare; the visibility is written only when it changes).

@@ -211,6 +211,7 @@ func _add_button(id: String, text: String, from_bottom_right: Vector2, size: flo
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.text = text
 	l.name = "Text"
+	l.visible = not ICONS.has(id)   # Phase 10g: an icon button shows no text
 	p.add_child(l)
 	root.add_child(p)
 	buttons[id] = p
@@ -416,9 +417,27 @@ static func _round_rect(verts: PackedVector2Array, cols: PackedColorArray, r: Re
 			verts.append(v)
 			cols.append(edge)
 
-const ICONS := ["steer_l", "steer_r", "gas", "brake", "horn"]
+## Phase 10g (task 4, part 1): every round button but the mission ones (fire, action) is an icon drawn
+## in this one mesh, our own simple shapes (nothing copied): no label, so fewer HUD draw calls.
+const ICONS := ["steer_l", "steer_r", "gas", "brake", "horn", "jump", "sprint", "cam", "reset", "settings", "radio", "car"]
 const ICON_TINT := {"steer_l": Color(1, 1, 1, 0.55), "steer_r": Color(1, 1, 1, 0.55),
-	"gas": Color(0.35, 0.95, 0.55, 0.75), "brake": Color(1.0, 0.38, 0.32, 0.75), "horn": Color(1.0, 0.85, 0.35, 0.7)}
+	"gas": Color(0.35, 0.95, 0.55, 0.75), "brake": Color(1.0, 0.38, 0.32, 0.75), "horn": Color(1.0, 0.85, 0.35, 0.7),
+	"car": Color(0.45, 0.80, 1.0, 0.75)}
+
+static func _arc(verts: PackedVector2Array, cols: PackedColorArray, c: Vector2, r0: float, r1: float, a0: float, a1: float, col: Color, seg := 16) -> void:
+	for i in seg:
+		var t0 := a0 + (a1 - a0) * i / seg
+		var t1 := a0 + (a1 - a0) * (i + 1) / seg
+		var d0 := Vector2(cos(t0), sin(t0))
+		var d1 := Vector2(cos(t1), sin(t1))
+		_tri(verts, cols, c + d0 * r0, c + d0 * r1, c + d1 * r1, col)
+		_tri(verts, cols, c + d0 * r0, c + d1 * r1, c + d1 * r0, col)
+
+static func _disc(verts: PackedVector2Array, cols: PackedColorArray, c: Vector2, r: float, col: Color, seg := 16) -> void:
+	for i in seg:
+		var t0 := TAU * i / seg
+		var t1 := TAU * (i + 1) / seg
+		_tri(verts, cols, c, c + Vector2(cos(t0), sin(t0)) * r, c + Vector2(cos(t1), sin(t1)) * r, col)
 
 ## Icon glyphs as triangles in the same mesh as the backgrounds (no extra draw call).
 static func _tri(verts: PackedVector2Array, cols: PackedColorArray, a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
@@ -468,6 +487,56 @@ static func _icon(verts: PackedVector2Array, cols: PackedColorArray, id: String,
 			_tri(verts, cols, c + Vector2(-s * 0.12, -s * 0.07), c + Vector2(s * 0.10, s * 0.22), c + Vector2(-s * 0.12, s * 0.07), col)
 			_quad(verts, cols, Rect2(c + Vector2(s * 0.17, -s * 0.12), Vector2(s * 0.05, s * 0.24)), Color(col.r, col.g, col.b, col.a * 0.7))
 			_quad(verts, cols, Rect2(c + Vector2(s * 0.27, -s * 0.18), Vector2(s * 0.05, s * 0.36)), Color(col.r, col.g, col.b, col.a * 0.45))
+		"jump":
+			# an arrow up over a short ground bar
+			_tri(verts, cols, c + Vector2(0, -s * 0.30), c + Vector2(-s * 0.20, -s * 0.06), c + Vector2(s * 0.20, -s * 0.06), col)
+			_quad(verts, cols, Rect2(c + Vector2(-s * 0.06, -s * 0.07), Vector2(s * 0.12, s * 0.22)), col)
+			_quad(verts, cols, Rect2(c + Vector2(-s * 0.24, s * 0.22), Vector2(s * 0.48, s * 0.05)), Color(col.r, col.g, col.b, col.a * 0.6))
+		"sprint":
+			# three chevrons forward (up), fading back, like speed
+			for k in 3:
+				var y := c.y + s * (0.16 - 0.15 * k)
+				var a := Color(col.r, col.g, col.b, col.a * (0.4 + 0.3 * k))
+				var w := s * 0.22
+				var t := s * 0.07
+				_tri(verts, cols, Vector2(c.x - w, y + s * 0.08), Vector2(c.x, y - s * 0.06), Vector2(c.x, y - s * 0.06 + t), a)
+				_tri(verts, cols, Vector2(c.x - w, y + s * 0.08), Vector2(c.x, y - s * 0.06 + t), Vector2(c.x - w, y + s * 0.08 + t), a)
+				_tri(verts, cols, Vector2(c.x + w, y + s * 0.08), Vector2(c.x, y - s * 0.06 + t), Vector2(c.x, y - s * 0.06), a)
+				_tri(verts, cols, Vector2(c.x + w, y + s * 0.08), Vector2(c.x + w, y + s * 0.08 + t), Vector2(c.x, y - s * 0.06 + t), a)
+		"cam":
+			# a camera: body, lens ring, viewfinder bump
+			_quad(verts, cols, Rect2(c + Vector2(-s * 0.26, -s * 0.13), Vector2(s * 0.52, s * 0.32)), Color(col.r, col.g, col.b, col.a * 0.35))
+			_quad(verts, cols, Rect2(c + Vector2(-s * 0.10, -s * 0.21), Vector2(s * 0.20, s * 0.08)), col)
+			_arc(verts, cols, c + Vector2(0, s * 0.03), s * 0.08, s * 0.13, 0.0, TAU, col)
+		"reset":
+			# a circular arrow (three quarters round) with its head
+			_arc(verts, cols, c, s * 0.15, s * 0.22, -PI * 0.35, PI * 1.25, col)
+			var hp := c + Vector2(cos(-PI * 0.35), sin(-PI * 0.35)) * s * 0.185
+			_tri(verts, cols, hp + Vector2(-s * 0.13, -s * 0.02), hp + Vector2(s * 0.05, -s * 0.12), hp + Vector2(s * 0.05, s * 0.10), col)
+		"settings":
+			# a gear: ring with eight teeth and a hole
+			_arc(verts, cols, c, s * 0.09, s * 0.20, 0.0, TAU, col)
+			for k in 8:
+				var a := TAU * k / 8.0
+				var d := Vector2(cos(a), sin(a))
+				var n := Vector2(-d.y, d.x)
+				var p0 := c + d * s * 0.18
+				var p1 := c + d * s * 0.28
+				_tri(verts, cols, p0 - n * s * 0.05, p1 - n * s * 0.035, p1 + n * s * 0.035, col)
+				_tri(verts, cols, p0 - n * s * 0.05, p1 + n * s * 0.035, p0 + n * s * 0.05, col)
+		"radio":
+			# a radio: box, speaker disc, dial bar, antenna
+			_quad(verts, cols, Rect2(c + Vector2(-s * 0.26, -s * 0.10), Vector2(s * 0.52, s * 0.30)), Color(col.r, col.g, col.b, col.a * 0.35))
+			_disc(verts, cols, c + Vector2(-s * 0.10, s * 0.05), s * 0.09, col)
+			_quad(verts, cols, Rect2(c + Vector2(s * 0.04, -s * 0.03), Vector2(s * 0.16, s * 0.04)), col)
+			_quad(verts, cols, Rect2(c + Vector2(s * 0.04, s * 0.06), Vector2(s * 0.16, s * 0.04)), col)
+			_tri(verts, cols, c + Vector2(s * 0.14, -s * 0.10), c + Vector2(s * 0.24, -s * 0.30), c + Vector2(s * 0.19, -s * 0.10), col)
+		"car":
+			# a car door with its window and handle (get in / get out)
+			_quad(verts, cols, Rect2(c + Vector2(-s * 0.20, -s * 0.06), Vector2(s * 0.40, s * 0.30)), Color(col.r, col.g, col.b, col.a * 0.45))
+			_tri(verts, cols, c + Vector2(-s * 0.20, -s * 0.06), c + Vector2(-s * 0.06, -s * 0.28), c + Vector2(s * 0.20, -s * 0.28), col)
+			_tri(verts, cols, c + Vector2(-s * 0.20, -s * 0.06), c + Vector2(s * 0.20, -s * 0.28), c + Vector2(s * 0.20, -s * 0.06), col)
+			_quad(verts, cols, Rect2(c + Vector2(s * 0.04, s * 0.03), Vector2(s * 0.11, s * 0.04)), col)
 
 ## Phase 8c: the arrow buttons steer smoothly (about 0.2 s to full lock, quicker back to centre).
 var _btn_steer := 0.0

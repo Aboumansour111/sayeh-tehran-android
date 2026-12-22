@@ -3,6 +3,12 @@
 What the owner saw when testing each build on his phone. Only the owner tests on the phone; nothing
 here was tested by anyone else. Newest first.
 
+## Build 192 (commit 37a68d3), 2026-12-22
+- Lag: not much, but could be smoother. Open (performance).
+- Graphics level (automatic / low / medium / high): no visible difference between the levels. Open: the
+  levels only change sun shadows and MSAA; they need a stronger, visible spread.
+- City looks more natural, but far too few people and cars in it. Open (density).
+
 ## Build 188 (commit 6b54495), 2026-12-22
 - Muse building models (Phase 10l): buildings look better (two screenshots: apartments, supermarket, Ekbatan-style tower).
 - Trees in the middle of Enghelab Square are gone (as wanted).

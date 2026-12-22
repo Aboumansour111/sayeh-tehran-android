@@ -159,7 +159,7 @@ static func _rect_dist(r: Array, p: Vector3) -> float:
 func ahead() -> Vector3:
 	return focus + velocity * LOOK_AHEAD_S
 
-func _process(delta: float) -> void:
+func _process_timed(delta: float) -> void:
 	if delta > 0.0:
 		var v := (focus - _last_focus) / delta
 		if (focus - _last_focus).length() > 200.0:   # a teleport, not a drive
@@ -1608,3 +1608,12 @@ func road_at(p: Vector3) -> String:
 		if q.distance_to(a + ab * t) < rn[3] + 4.0:
 			return rn[0]
 	return ""
+
+## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
+func _process(delta: float) -> void:
+	if not Profiler.on:
+		_process_timed(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_timed(delta)
+	Profiler.add("stream", Time.get_ticks_usec() - t0)

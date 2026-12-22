@@ -8,6 +8,30 @@ extends RefCounted
 ## The Compatibility renderer counts shadow-pass draws in the colour pass (shadow= stays 0); the
 ## sun_shadow figure (sun shadows switched off for two frames) is the shadow pass's real cost.
 
+## Phase 10aa: script time by part. Each timed _process/_physics_process adds its microseconds here
+## while `on` (the stats line is shown); the HUD reads ms per frame twice a second.
+const PARTS := ["cars", "traffic", "npc", "walkers", "player", "stream", "map", "miss", "sound", "day", "main", "ui", "other"]
+static var on := false
+static var force := false   # BENCH turns the timing on without the stats line
+static var _acc := {}
+static var _part_frames := 0
+
+static func add(part: String, usec: int) -> void:
+	_acc[part] = _acc.get(part, 0) + usec
+
+static func frame() -> void:
+	_part_frames += 1
+
+## "cars 3.1  npc 1.2 ..." in ms per frame since the last call (ASCII digits), then the sums reset.
+static func part_line() -> String:
+	var n := maxi(_part_frames, 1)
+	var out := PackedStringArray()
+	for k in PARTS:
+		out.append("%s %.1f" % [k, _acc.get(k, 0) / 1000.0 / n])
+	_acc.clear()
+	_part_frames = 0
+	return "  ".join(out)
+
 const GROUPS := ["cars", "people", "player", "trees", "blocks", "ground", "lamps", "flowers", "landmarks", "sky_far", "streamed", "places"]
 
 static func _vp_info(vp: RID, kind: int, what: int) -> int:

@@ -97,7 +97,7 @@ static func _mat(c: Color) -> StandardMaterial3D:
 		_mats[k] = m
 	return _mats[k]
 
-func _process(delta: float) -> void:
+func _process_timed(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	_t += delta
@@ -111,3 +111,12 @@ func _process(delta: float) -> void:
 	var far := cam == null or cam.global_position.distance_to(global_position) > NEAR_M
 	_column.visible = far
 	_arrow.visible = far
+
+## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
+func _process(delta: float) -> void:
+	if not Profiler.on:
+		_process_timed(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_timed(delta)
+	Profiler.add("other", Time.get_ticks_usec() - t0)

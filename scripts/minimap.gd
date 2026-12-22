@@ -225,7 +225,7 @@ func distance_left() -> float:
 		d += route[i - 1].distance_to(route[i])
 	return d
 
-func _process(delta: float) -> void:
+func _process_timed(delta: float) -> void:
 	if not visible:
 		return
 	_t += delta
@@ -600,3 +600,12 @@ func tap(pos: Vector2) -> void:
 		if direct.distance_to(waypoint) < 40.0:
 			waypoint = direct
 	update_route(0.0, true)
+
+## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
+func _process(delta: float) -> void:
+	if not Profiler.on:
+		_process_timed(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_timed(delta)
+	Profiler.add("map", Time.get_ticks_usec() - t0)

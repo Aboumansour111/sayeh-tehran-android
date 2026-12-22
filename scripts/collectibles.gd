@@ -68,7 +68,7 @@ func _refresh(pos: Vector3) -> void:
 		var s := 1.0 if show else 0.0
 		_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, spin + i).scaled(Vector3(s, s, s)), p + Vector3(0, 1.3, 0)))
 
-func _process(delta: float) -> void:
+func _process_timed(delta: float) -> void:
 	_check += delta
 	if _check < 0.1:
 		return
@@ -94,3 +94,12 @@ func collect_near(pos: Vector3) -> int:
 			main.say("نشانهٔ پنهان %s از %s پیدا شد. +%s هزار تومان." % [Progress.fa_num(n), Progress.fa_num(points.size()), Progress.fa_num(pay)], 3.0)
 			return i
 	return -1
+
+## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
+func _process(delta: float) -> void:
+	if not Profiler.on:
+		_process_timed(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_timed(delta)
+	Profiler.add("other", Time.get_ticks_usec() - t0)

@@ -1090,7 +1090,7 @@ func _update_stand() -> void:
 	for st: Node3D in visual.get_meta("stands", []):
 		st.visible = down
 
-func _physics_process(delta: float) -> void:
+func _physics_process_timed(delta: float) -> void:
 	_jolt_step(delta)
 	_reverse_lamps()
 	_update_stand()
@@ -1194,3 +1194,12 @@ func _traffic(delta: float, wheels := true) -> void:
 	global_transform = goal
 	if wheels:
 		_spin(delta)
+
+## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
+func _physics_process(delta: float) -> void:
+	if not Profiler.on:
+		_physics_process_timed(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_physics_process_timed(delta)
+	Profiler.add("cars", Time.get_ticks_usec() - t0)

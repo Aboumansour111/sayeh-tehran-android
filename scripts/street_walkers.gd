@@ -77,7 +77,7 @@ func _place(w: Dictionary) -> bool:
 	placed_total += 1
 	return true
 
-func _process(delta: float) -> void:
+func _process_timed(delta: float) -> void:
 	if streamer == null:
 		return
 	_respawn_t -= delta
@@ -167,3 +167,12 @@ func _dodge_dir(q: Vector3) -> Vector3:
 	if side.length() > 2.5:
 		return Vector3.ZERO
 	return side.normalized() if side.length() > 0.05 else Vector3(-v.z, 0, v.x)
+
+## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
+func _process(delta: float) -> void:
+	if not Profiler.on:
+		_process_timed(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_timed(delta)
+	Profiler.add("walkers", Time.get_ticks_usec() - t0)

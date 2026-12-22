@@ -50,7 +50,7 @@ func set_hour(h: float) -> void:
 func _ready() -> void:
 	_apply()
 
-func _process(delta: float) -> void:
+func _process_timed(delta: float) -> void:
 	if paused:
 		return
 	_acc += delta
@@ -84,3 +84,12 @@ func clock_fa() -> String:
 	var hh := int(hour)
 	var mm := int((hour - hh) * 60.0)
 	return Progress.fa_num(hh) + ":" + ("۰" if mm < 10 else "") + Progress.fa_num(mm)
+
+## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
+func _process(delta: float) -> void:
+	if not Profiler.on:
+		_process_timed(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_timed(delta)
+	Profiler.add("day", Time.get_ticks_usec() - t0)

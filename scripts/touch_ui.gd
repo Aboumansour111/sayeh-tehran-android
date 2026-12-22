@@ -101,6 +101,10 @@ func _ready() -> void:
 	# Debug builds: FPS and draw calls for the owner's phone test (hidden in release).
 	fps_lbl = _label(font_r, 18, HORIZONTAL_ALIGNMENT_LEFT)
 	fps_lbl.position = Vector2(28, 52)
+	# Phase 10aa: the stats line is English with ASCII digits. With the phone's Persian locale the font's
+	# locl feature drew some digits Persian and the decimal point as a Persian separator ("17.2" read "۱۷:۲").
+	fps_lbl.language = "en"
+	fps_lbl.text_direction = Control.TEXT_DIRECTION_LTR
 	fps_lbl.visible = show_stats   # Phase 9c: off by default, on from settings
 	root.add_child(fps_lbl)
 	wallet_lbl = _label(font_r, 20, HORIZONTAL_ALIGNMENT_LEFT)
@@ -618,7 +622,7 @@ func _check_btn_bg() -> void:
 		_bg_sig = sig
 		btn_bg.queue_redraw()
 
-func _process(_d: float) -> void:
+func _process_timed(_d: float) -> void:
 	_check_btn_bg()
 	if wallet_lbl and wallet_lbl.visible and Progress.changed:   # only after the title, never during loading
 		Progress.changed = false
@@ -628,6 +632,9 @@ func _process(_d: float) -> void:
 	if _area_t > 0.0:
 		_area_t = maxf(_area_t - _d, 0.0)
 		area_lbl.modulate.a = clampf(minf((4.0 - _area_t) / 0.6, _area_t / 0.9), 0.0, 1.0)
+	Profiler.on = fps_lbl.visible or Profiler.force   # Phase 10aa: per-part script timing only while the stats line shows (or BENCH)
+	if Profiler.on:
+		Profiler.frame()
 	if fps_lbl.visible:
 		_fps_t -= _d
 		if _fps_t <= 0.0:
@@ -640,14 +647,14 @@ func _process(_d: float) -> void:
 				RenderingServer.viewport_set_measure_render_time(vp, true)
 				_measuring = true
 			var d := Profiler.draws(get_viewport())
-			fps_lbl.text = "FPS %d  %.1f ms  draw %d (3D+shadow %d, HUD %d)  tris %dk  res %.2f\ncpu: script %.1f  physics %.1f  render %.1f ms" % [
+			fps_lbl.text = "FPS %d  %.1f ms  draw %d (3D+shadow %d, HUD %d)  tris %dk  res %.2f\ncpu: script %.1f  physics %.1f  render %.1f ms\nscript ms/frame: %s" % [
 				Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), d[0] + d[1], d[2],
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000,
 				get_viewport().scaling_3d_scale,
 				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
-				RenderingServer.viewport_get_measured_render_time_cpu(vp)]
+				RenderingServer.viewport_get_measured_render_time_cpu(vp), Profiler.part_line()]
 	if title_box.visible:
 		var h := title_box.get_node("Hint") as Label
 		h.modulate.a = 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.004)
@@ -937,3 +944,12 @@ func _toggle_row(box: Control, title: String, options: Array, current: int, set_
 		b.pressed.connect(func(): set_fn.call(idx))
 		row.add_child(b)
 	box.add_child(row)
+
+## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
+func _process(_d: float) -> void:
+	if not Profiler.on:
+		_process_timed(_d)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_timed(_d)
+	Profiler.add("ui", Time.get_ticks_usec() - t0)

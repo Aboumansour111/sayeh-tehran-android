@@ -67,7 +67,7 @@ func setup(p_ui: TouchUI) -> void:
 	cam.cull_mask &= ~Streamer.MAP_LAYER   # v9.3: the minimap twins are for the bake camera only
 	arm.add_child(cam)
 
-func _physics_process(delta: float) -> void:
+func _physics_process_timed(delta: float) -> void:
 	if down_t > 0.0:
 		_down(delta)
 		return
@@ -709,3 +709,12 @@ func through_body(c: Car) -> int:
 			if OS.has_environment("SAYEH_DEBUG"):
 				print("THROUGH step=%s/%d bone=%s p=%s box=%s z0=%.2f z1=%.2f" % [_steps[_tr.get("i", 0)]["k"] if _tr.get("i", 0) < _steps.size() else "-", _tr.get("i", 0), b, p, box, dl["z0"], dl["z1"]])
 	return n
+
+## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
+func _physics_process(delta: float) -> void:
+	if not Profiler.on:
+		_physics_process_timed(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_physics_process_timed(delta)
+	Profiler.add("player", Time.get_ticks_usec() - t0)

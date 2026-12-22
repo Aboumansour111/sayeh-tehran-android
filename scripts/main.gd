@@ -913,15 +913,22 @@ func on_run_over(n: Npc, c: Car) -> void:
 var _clock_s := -1
 
 var _clock_min := -1
-func _process(delta: float) -> void:
+func _process_timed(delta: float) -> void:
 	_dynamic_scale(delta)
 	if day_night:   # Phase 10h: the HUD clock, rebuilt only when the game minute changes
 		var mins := int(day_night.hour * 60.0)
 		if mins != _clock_min:
 			_clock_min = mins
 			ui.clock_text = day_night.clock_fa()
+	var t_tr := Time.get_ticks_usec()
 	_update_street_traffic(delta)
+	var t_amb := Time.get_ticks_usec()
 	_update_ambience(delta)
+	if Profiler.on:   # Phase 10aa: moved from 'main' to their own parts
+		var t_end := Time.get_ticks_usec()
+		Profiler.add("traffic", t_amb - t_tr)
+		Profiler.add("sound", t_end - t_amb)
+		Profiler.add("main", t_tr - t_end)
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		Car.focus = cam.global_position
@@ -1533,6 +1540,9 @@ func _bench_view(label: String, frames: int) -> String:
 	await _wait(30)
 	var proc := 0.0
 	var phys := 0.0
+	Profiler.force = true   # Phase 10aa: script time by part over the same frames
+	await get_tree().process_frame
+	Profiler.part_line()
 	for i in frames:
 		await get_tree().process_frame
 		proc += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
@@ -1541,6 +1551,8 @@ func _bench_view(label: String, frames: int) -> String:
 		label, proc / frames, phys / frames, Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS),
 		Performance.get_monitor(Performance.PHYSICS_3D_COLLISION_PAIRS)]
 	print(line)
+	print("BENCH parts %s ms/frame: %s (CPU, relative)" % [label, Profiler.part_line()])
+	Profiler.force = false
 	return line
 
 func bench() -> String:
@@ -3072,3 +3084,12 @@ func _new_cars_test() -> String:
 		if wheels != 4 or not moved or not pool.has(m):
 			return "new car %s: wheels=%d drives=%s pool=%s" % [m, wheels, moved, pool.has(m)]
 	return ""
+
+## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
+func _process(delta: float) -> void:
+	if not Profiler.on:
+		_process_timed(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_timed(delta)
+	Profiler.add("main", Time.get_ticks_usec() - t0)

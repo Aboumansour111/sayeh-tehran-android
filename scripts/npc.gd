@@ -84,7 +84,7 @@ func _out_of_car(p: Vector3) -> Vector3:
 func _perimeter_radius() -> float:
 	return (Geo.PARK_RX + grow + Geo.PARK_RZ + grow) * 0.5
 
-func _process(delta: float) -> void:
+func _process_timed(delta: float) -> void:
 	# Tiered update by distance to the camera (phone profile: CPU bound). Near walkers every frame,
 	# then every 2nd/4th frame, and beyond their 80 m visibility range every 30th frame (staggered) without
 	# animation. Skipped time is added up so they keep their pace.
@@ -226,3 +226,12 @@ func stun(seconds: float) -> void:
 func arrest() -> void:
 	state = State.ARRESTED
 	body.pose_arrested()
+
+## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
+func _process(delta: float) -> void:
+	if not Profiler.on:
+		_process_timed(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_timed(delta)
+	Profiler.add("npc", Time.get_ticks_usec() - t0)

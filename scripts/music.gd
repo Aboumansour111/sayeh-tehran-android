@@ -65,7 +65,7 @@ func play(name: String) -> void:
 func duck(seconds: float) -> void:
 	_duck = maxf(_duck, seconds)
 
-func _process(delta: float) -> void:
+func _process_timed(delta: float) -> void:
 	_duck = maxf(_duck - delta, 0.0)
 	_duck_w = move_toward(_duck_w, 0.7 if _duck > 0.0 else 1.0, delta * 1.5)
 	var step := delta / FADE
@@ -77,3 +77,12 @@ func _process(delta: float) -> void:
 		_a.stop()
 	if _b.playing and _gb <= 0.0:
 		_b.stop()
+
+## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
+func _process(delta: float) -> void:
+	if not Profiler.on:
+		_process_timed(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_timed(delta)
+	Profiler.add("sound", Time.get_ticks_usec() - t0)

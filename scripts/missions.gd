@@ -180,7 +180,7 @@ func goal() -> Vector3:
 		return points[def()["goal"]]
 	return Vector3.INF
 
-func _process(delta: float) -> void:
+func _process_timed(delta: float) -> void:
 	if main == null or main.phase != main.Phase.FREE:
 		return
 	var pp: Vector3 = main.player.global_position
@@ -377,7 +377,7 @@ func _spawn_suspect() -> void:
 	suspect_car.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP), _route[k])
 	_close_t = 0.0
 
-func _physics_process(delta: float) -> void:
+func _physics_process_timed(delta: float) -> void:
 	if state != State.RUN or current < 0 or def()["kind"] != "chase" or not is_instance_valid(suspect_car):
 		return
 	drive_suspect(delta)
@@ -493,3 +493,21 @@ func on_run_over() -> void:
 		fail("یک عابر را زیر گرفتی. ۲۰ هزار تومان جریمه شدی.")
 	else:
 		main.say("یک عابر را زیر گرفتی. ۲۰ هزار تومان جریمه و اعتبارت کم شد.", 3.5)
+
+## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
+func _process(delta: float) -> void:
+	if not Profiler.on:
+		_process_timed(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_timed(delta)
+	Profiler.add("miss", Time.get_ticks_usec() - t0)
+
+## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
+func _physics_process(delta: float) -> void:
+	if not Profiler.on:
+		_physics_process_timed(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_physics_process_timed(delta)
+	Profiler.add("miss", Time.get_ticks_usec() - t0)

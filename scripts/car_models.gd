@@ -25,7 +25,9 @@ const MODELS := {
 	"206sd": {"fa": "پژو ۲۰۶ صندوق‌دار", "speed": 1.02, "accel": 1.0, "len": 4.19, "wid": 1.65, "wheel_r": 0.30, "file": "p206sd", "front_pos_z": true, "paint": [], "pitch": 1.0},
 }
 ## Phase 10f: files that live in assets/cars_v2 (assets/cars is kept as it is)
-const V2_FILES := ["benz190", "porsche930", "logan", "xantia", "zamyad", "p206", "p206sd"]
+## Phase 10i: "samand" is the decimated copy in cars_v2 (65k -> 23k triangles, asset-tools decimate_glb.py);
+## the original in assets/cars is kept as it is.
+const V2_FILES := ["benz190", "porsche930", "logan", "xantia", "zamyad", "p206", "p206sd", "samand"]
 const NEW_CARS := ["tondar", "xantia", "zamyad", "206", "206sd"]
 ## v9.5 gate B: two-wheelers from assets/models_v2 (ModelsV2 materials); kept out of MODELS so traffic
 ## and the parked rows never pick one. spec() reads either table.

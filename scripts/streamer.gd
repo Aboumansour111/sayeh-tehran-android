@@ -636,9 +636,9 @@ const TREE_STEP := 16.0
 const LAMP_EVERY := 3
 ## Street furniture meshes, made once (on the loading screen: Streamer._ready).
 ## Phase 10i (task 5, lag after the five new cars): the street rows draw each car's whole far mesh
-## per instance, so the heaviest model (Samand, 65k triangles) stays out of the street rows; it still
-## parks by the square, drives in traffic and can be ridden. Xantia and Tondar are about 15k now.
-const STREET_PARKED_SKIP := ["samand"]
+## per instance, so a model too heavy for them is listed here. Empty since every Iranian car is
+## 15k to 23k triangles (Samand decimated in cars_v2).
+const STREET_PARKED_SKIP: Array[String] = []
 static func _init_fx() -> void:
 	if not _fx.is_empty():
 		return

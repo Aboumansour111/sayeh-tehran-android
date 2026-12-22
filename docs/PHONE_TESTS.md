@@ -3,6 +3,14 @@
 What the owner saw when testing each build on his phone. Only the owner tests on the phone; nothing
 here was tested by anyone else. Newest first.
 
+## Build 178 (commit 1fb0971), 2026-12-22
+- Car lamps: look OK now (on the body).
+- Parked cars have their lamps on at night; they should be off. Open.
+- Day/night cycle is much too fast. Open.
+- Wants the time of day shown at the side of the screen (open-world style clock). Open.
+- The game lags a little more than before (five new cars). Open (performance).
+- Icon buttons in place; settings is still a wide pill at the bottom centre. Minimap is round. Open (task 4, part 2).
+
 ## Build 170 (commit b7c095a), 2026-12-22
 - Bicycle: the kickstand stays down while riding. -> 10e: the stand is split off the frame mesh at load
   (bicycle and motorbike 125) and shown only while parked.

@@ -10,6 +10,7 @@ here was tested by anyone else. Newest first.
 - Wants the time of day shown at the side of the screen (open-world style clock). Open.
 - The game lags a little more than before (five new cars). Open (performance).
 - Icon buttons in place; settings is still a wide pill at the bottom centre. Minimap is round. Open (task 4, part 2).
+- Alborz mountains are cut in half: on the right of the horizon a flat cream wall shows instead of the mountains. Open.
 
 ## Build 170 (commit b7c095a), 2026-12-22
 - Bicycle: the kickstand stays down while riding. -> 10e: the stand is split off the frame mesh at load

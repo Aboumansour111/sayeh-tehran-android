@@ -21,6 +21,10 @@ const MODELS := {
 const BIKES := {
 	"motorbike_125": {"fa": "موتور ۱۲۵", "len": 1.95, "wid": 0.70, "wheel_r": 0.30, "pitch": 1.15, "bike": true,
 		"seat_y": 0.80, "seat_z": 0.12},
+	# Phase 10 (task 4): the parked bicycles can be ridden. Pedal power: about 28 km/h top, slow to pick
+	# up speed, no engine sound, no lamps. Same model pipeline as the 125 (models_v2 bicycle_LOD0/1).
+	"bicycle": {"fa": "دوچرخه", "len": 1.75, "wid": 0.60, "wheel_r": 0.35, "pitch": 1.0, "bike": true, "pedal": true,
+		"seat_y": 0.92, "seat_z": 0.18, "speed": 0.32, "accel": 0.45},
 }
 ## Phase 5: the owner's pickup van (assets/models_v4, CC0): street traffic and parked by the courier
 ## office and the depot. Origin on the rear axle, front -Z; wheel_* roll about their local X.
@@ -321,6 +325,46 @@ static func _coloured(mesh: Mesh, s: int, col: Color) -> ArrayMesh:
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
 	return am
 
+## Phase 10 fix: some Sketchfab exports (the Benz 190) carry a float CUSTOM0 channel. Rebuilding a
+## surface from its arrays (body merge, doors, dents) then fails in add_surface_from_arrays (custom
+## channels default to a byte format), so the whole body was dropped and only the wheels showed.
+## Each such mesh is rebuilt once without the CUSTOM0..3 channels; the cars never use them.
+static var _clean := {}
+static func _strip_custom(n: Node) -> void:
+	var ms: Array = []
+	_meshes(n, ms)
+	for mi: MeshInstance3D in ms:
+		var src := mi.mesh as ArrayMesh
+		if src == null:
+			continue
+		if not _clean.has(src):
+			var need := false
+			for s in src.get_surface_count():
+				var f := src.surface_get_format(s)
+				if f & (Mesh.ARRAY_FORMAT_CUSTOM0 | Mesh.ARRAY_FORMAT_CUSTOM1 | Mesh.ARRAY_FORMAT_CUSTOM2 | Mesh.ARRAY_FORMAT_CUSTOM3):
+					need = true
+			if not need:
+				_clean[src] = src
+			else:
+				var out := ArrayMesh.new()
+				out.resource_name = src.resource_name
+				for s in src.get_surface_count():
+					var a := src.surface_get_arrays(s)
+					for c in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
+						a[c] = null
+					out.add_surface_from_arrays(src.surface_get_primitive_type(s), a)
+					out.surface_set_material(s, src.surface_get_material(s))
+					out.surface_set_name(s, src.surface_get_name(s))
+				_clean[src] = out
+		if _clean[src] != src:
+			var overrides := []
+			for s in src.get_surface_count():
+				overrides.append(mi.get_surface_override_material(s))
+			mi.mesh = _clean[src]
+			for s in overrides.size():
+				if overrides[s]:
+					mi.set_surface_override_material(s, overrides[s])
+
 ## Phase 9j: the classy cars (Sketchfab, CC BY 4.0) are not street traffic or parked filler: only
 ## the showroom row by the square has them. They are much faster than the Iranian cars.
 const PREMIUM := {
@@ -370,6 +414,7 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 	root.add_child(pivot)
 	var inst: Node3D = _scene(m["file"]).instantiate()
 	pivot.add_child(inst)
+	_strip_custom(inst)
 	var meshes: Array = []
 	_meshes(inst, meshes)
 	var spin: Array = []

@@ -132,6 +132,9 @@ const CH1_POINTS := {
 	"enghelab": Vector2(940, -30), "enghelab_west": Vector2(860, -18), "laleh": Vector2(993, -215),
 	# phase 5, chapter 3: Azadi Stadium and the west
 	"stadium_gate": Vector2(-1010, -470), "stadium_west": Vector2(-1296, -330), "eram": Vector2(-860, -440),
+	# Phase 10 (task 4): «پیک سریع» starts on Azadi Square's south avenue; it shared the taxi's drop
+	# point (taxi_drop) before, so its start marker stood on the taxi job's destination
+	"rush_start": Vector2(0, 230),
 }
 var force_enabled := {}   # id -> true (tests)
 func available(d: Dictionary) -> bool:

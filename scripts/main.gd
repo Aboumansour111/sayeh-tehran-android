@@ -141,7 +141,7 @@ func _ready() -> void:
 	Places.build(self, streamer.index)
 	BootTrace.mark("places")
 	await _load_step(0.42)
-	bicycles = ModelsV2.park_bicycles(self)   # v9.5 gate B
+	_park_bicycles()   # v9.5 gate B; Phase 10: rideable
 	BootTrace.mark("bicycles")
 	var alborz := Landmarks.alborz_backdrop()
 	add_child(alborz)
@@ -160,6 +160,8 @@ func _ready() -> void:
 	player.global_position = START_POS
 	player.yaw = _yaw_to(START_POS, MILAD_POS)
 	_spawn_cars()
+	for bc: Car in bicycles:
+		cars.append(bc)
 	BootTrace.mark("cars")
 	_spawn_street_traffic()
 	BootTrace.mark("traffic")
@@ -530,6 +532,19 @@ func _park_vans() -> void:
 		cars.append(c)
 		vans.append(c)
 		_set_range(c, 160.0)
+
+## Phase 10 (task 4): the bicycles are Cars of the "bicycle" model, parked like the 125 and got on the
+## same way (they were static decoration before).
+func _park_bicycles() -> void:
+	for spot: Array in ModelsV2.bicycle_spots():
+		var c := Car.new()
+		add_child(c)
+		c.setup("bicycle", Color.WHITE)
+		c.global_transform = Transform3D(Basis(Vector3.UP, float(spot[1])), spot[0] as Vector3)
+		c.world = self
+		c.damaged.connect(_on_damaged.bind(c))
+		bicycles.append(c)   # joined to `cars` after the parked row (the tests index the row)
+		_set_range(c, 150.0)
 
 func _spawn_street_traffic() -> void:
 	_srng.seed = 9413

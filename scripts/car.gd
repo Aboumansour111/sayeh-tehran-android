@@ -379,6 +379,7 @@ func setup(p_model: String, paint: Color, p_taxi := false) -> void:
 	model = p_model
 	model_fa = CarModels.spec(model)["fa"]
 	is_bike = CarModels.BIKES.has(model)
+	pedal = CarModels.spec(model).get("pedal", false)
 	visual = CarModels.build(model, paint, p_taxi)
 	add_child(visual)
 	var cs := CollisionShape3D.new()
@@ -397,57 +398,124 @@ func setup(p_model: String, paint: Color, p_taxi := false) -> void:
 	collision_layer = 2
 	_update_collision()
 
-## Phase 10 (task 3): head and tail lights for the night. No real lights (the Compatibility renderer pays
-## per light): one small unshaded mesh per car (two warm-white headlight patches at the front, two red
-## ones at the back; one each on a bike) and a soft additive pool on the road ahead, the lamp pools'
-## material. Both are in the "car_lamps" group, shown only at night (Streamer.set_night).
+## Phase 10 (task 3): head and tail lights for the night, and white reversing lights. No real lights
+## (the Compatibility renderer pays per light): small unshaded patches fitted onto the body (each one
+## placed on the front-most / rear-most body vertex at its spot, so it sits on the shell instead of
+## floating), and a soft additive pool on the road ahead. Head/tail lamps and the pool are in the
+## "car_lamps" group, shown only at night (Streamer.set_night); the reversing lamps light whenever the
+## car rolls backwards. The vans have their own lamps (CarModels.set_van_lamps); bicycles have none.
 static var _lamp_meshes := {}
 static var _lamp_mat: StandardMaterial3D
+var _rev_lamps: MeshInstance3D
 
-func _lamp_mesh() -> ArrayMesh:
-	if _lamp_meshes.has(model):
-		return _lamp_meshes[model]
+static func _lamp_material() -> StandardMaterial3D:
 	if _lamp_mat == null:
 		_lamp_mat = StandardMaterial3D.new()
 		_lamp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_lamp_mat.vertex_color_use_as_albedo = true
 		_lamp_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var van := CarModels.VANS.has(model)
-	var y := 0.95 if is_bike else (0.82 if van else 0.62)
-	var fz := -half_l - 0.03
-	var bz := half_l + 0.03
-	var xs: Array = [0.0] if is_bike else [-half_w * 0.68, half_w * 0.68]
-	var hw := 0.07 if is_bike else 0.13
-	var hh := 0.06 if is_bike else 0.07
+	return _lamp_mat
+
+## Body vertices in the car's frame (the merged "Body" mesh), for fitting the lamps.
+func _body_points() -> PackedVector3Array:
+	var pts := PackedVector3Array()
+	var body := visual.find_child("Body", true, false) as MeshInstance3D
+	if body == null or body.mesh == null:
+		return pts
+	var xf := CarModels._rel_xform(body, visual)
+	for si in body.mesh.get_surface_count():
+		var arr := body.mesh.surface_get_arrays(si)
+		for v: Vector3 in arr[Mesh.ARRAY_VERTEX]:
+			pts.append(xf * v)
+	return pts
+
+## z of the shell at (x, y): front-most (front) or rear-most vertex within a small window, else `fb`.
+static func _shell_z(pts: PackedVector3Array, x: float, y: float, front: bool, fb: float) -> float:
+	var best := INF if front else -INF
+	for v in pts:
+		if absf(v.x - x) < 0.14 and absf(v.y - y) < 0.12:
+			best = minf(best, v.z) if front else maxf(best, v.z)
+	return fb if is_inf(best) else best
+
+## Mesh 0: head and tail lamps. Mesh 1: reversing lamps.
+func _lamp_meshes_for() -> Array:
+	if _lamp_meshes.has(model):
+		return _lamp_meshes[model]
+	var pts := PackedVector3Array() if is_bike else _body_points()
+	var lo := Vector3(-half_w, 0.0, -half_l)
+	var hi := Vector3(half_w, 1.4, half_l)
+	if not pts.is_empty():
+		lo = pts[0]
+		hi = pts[0]
+		for v in pts:
+			lo = lo.min(v)
+			hi = hi.max(v)
+	var hy := 0.95 if is_bike else lo.y + (hi.y - lo.y) * 0.36
+	var ty := 0.85 if is_bike else lo.y + (hi.y - lo.y) * 0.42
+	var hw := (hi.x - lo.x) * 0.5
+	var xs: Array = [0.0] if is_bike else [-hw * 0.70, hw * 0.70]
+	var sx := 0.07 if is_bike else 0.12
+	var sy := 0.06 if is_bike else 0.065
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rv := SurfaceTool.new()
+	rv.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for x: float in xs:
-		MeshKit.quad(st, Vector3(x - hw, y - hh, fz), Vector3(x + hw, y - hh, fz), Vector3(x + hw, y + hh, fz), Vector3(x - hw, y + hh, fz), Vector3.FORWARD, Color(1.0, 0.97, 0.85))
-		MeshKit.quad(st, Vector3(x - hw, y - hh + 0.04, bz), Vector3(x + hw, y - hh + 0.04, bz), Vector3(x + hw, y + hh + 0.04, bz), Vector3(x - hw, y + hh + 0.04, bz), Vector3.BACK, Color(0.95, 0.08, 0.06))
+		var fz := _shell_z(pts, x, hy, true, lo.z) - 0.012
+		var bz := _shell_z(pts, x, ty, false, hi.z) + 0.012
+		MeshKit.quad(st, Vector3(x - sx, hy - sy, fz), Vector3(x + sx, hy - sy, fz), Vector3(x + sx, hy + sy, fz), Vector3(x - sx, hy + sy, fz), Vector3.FORWARD, Color(1.0, 0.97, 0.85))
+		MeshKit.quad(st, Vector3(x - sx, ty - sy, bz), Vector3(x + sx, ty - sy, bz), Vector3(x + sx, ty + sy, bz), Vector3(x - sx, ty + sy, bz), Vector3.BACK, Color(0.95, 0.08, 0.06))
+		if not is_bike:
+			var rx := x * 0.55
+			var rz := _shell_z(pts, rx, ty, false, hi.z) + 0.014
+			MeshKit.quad(rv, Vector3(rx - 0.07, ty - 0.05, rz), Vector3(rx + 0.07, ty - 0.05, rz), Vector3(rx + 0.07, ty + 0.05, rz), Vector3(rx - 0.07, ty + 0.05, rz), Vector3.BACK, Color(1.0, 1.0, 1.0))
 	var m := st.commit()
-	m.surface_set_material(0, _lamp_mat)
-	_lamp_meshes[model] = m
-	return m
+	m.surface_set_material(0, _lamp_material())
+	var r: ArrayMesh = null
+	if not is_bike:
+		r = rv.commit()
+		r.surface_set_material(0, _lamp_material())
+	_lamp_meshes[model] = [m, r, lo.z]
+	return _lamp_meshes[model]
 
 func _add_lamps() -> void:
+	if CarModels.VANS.has(model) or CarModels.spec(model).get("pedal", false):
+		return
+	var lm := _lamp_meshes_for()
 	var lamps := MeshInstance3D.new()
 	lamps.name = "Lamps"
-	lamps.mesh = _lamp_mesh()
+	lamps.mesh = lm[0]
 	lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lamps.visibility_range_end = 140.0
 	lamps.add_to_group("car_lamps")
-	lamps.visible = Streamer.night_on
+	lamps.visible = Streamer.lamps_on
 	add_child(lamps)
+	if lm[1] != null:
+		_rev_lamps = MeshInstance3D.new()
+		_rev_lamps.name = "ReverseLamps"
+		_rev_lamps.mesh = lm[1]
+		_rev_lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_rev_lamps.visibility_range_end = 80.0
+		_rev_lamps.visible = false
+		add_child(_rev_lamps)
 	var pool := MeshInstance3D.new()
 	pool.name = "LampPool"
 	pool.mesh = Streamer._pool_mesh()
 	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pool.scale = Vector3(0.3, 1.0, 0.7) if is_bike else Vector3(0.5, 1.0, 0.8)
-	pool.position = Vector3(0, 0.06, -half_l - (2.6 if is_bike else 3.4))
+	pool.position = Vector3(0, 0.06, float(lm[2]) - (2.6 if is_bike else 3.4))
 	pool.visibility_range_end = 70.0
 	pool.add_to_group("car_lamps")
-	pool.visible = Streamer.night_on
+	pool.visible = Streamer.lamps_on
 	add_child(pool)
+
+## Reversing lamps follow the gear: on while the car rolls backwards (checked every physics frame,
+## one compare; the visibility is written only when it changes).
+func _reverse_lamps() -> void:
+	if _rev_lamps:
+		var on := speed < -0.3 and not dead
+		if _rev_lamps.visible != on:
+			_rev_lamps.visible = on
 
 # Impacts (arcade, the cars stay CharacterBody3D): a hit car is shoved with `knock` (m/s) and
 # spins with `knock_spin` (rad/s) under tyre friction; traffic then eases back into its lane.
@@ -658,6 +726,7 @@ func _surface(delta: float) -> void:
 
 ## v9.5 gate B: a motorbike leans into a turn, at most about 20 degrees (from speed and turn rate).
 var is_bike := false
+var pedal := false   # Phase 10: a bicycle (no engine)
 var lean := 0.0
 var fallen := false
 var _yaw_last := 0.0
@@ -748,7 +817,7 @@ func start_engine() -> void:
 	_start_t = 0.6
 
 func _engine_sound(delta: float = 1.0 / 60.0) -> void:
-	if mode != Mode.PLAYER or dead or _start_t > 0.0:
+	if mode != Mode.PLAYER or dead or _start_t > 0.0 or pedal:
 		_engine_stop()
 		return
 	if _eng.is_empty():
@@ -814,6 +883,7 @@ func mass() -> float:
 
 func _physics_process(delta: float) -> void:
 	_jolt_step(delta)
+	_reverse_lamps()
 	if mode == Mode.PLAYER:
 		_engine_sound(delta)
 		return

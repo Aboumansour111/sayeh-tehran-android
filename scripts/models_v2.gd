@@ -311,21 +311,18 @@ static func bicycle(parent: Node3D, at: Vector3, yaw: float) -> Node3D:
 	n.add_child(body)
 	return n
 
-## Bicycles at the kerb round the square's sidewalk and at the edges of the two parks.
-static func park_bicycles(root: Node3D) -> Array:
+## Bicycles at the kerb round the square's sidewalk and at the edges of the two parks: [position, yaw]
+## pairs. Phase 10: main parks a rideable Car ("bicycle") on each (they were decoration before).
+static func bicycle_spots() -> Array:
 	var out: Array = []
-	var all := Node3D.new()
-	all.name = "Bicycles"
-	root.add_child(all)
 	for i in 5:
 		var a := deg_to_rad(-120.0 + i * 7.0)
 		var p := Geo.ring_point(a, Geo.ROAD_W + 3.0)
 		var t := Geo.ring_tangent(a, Geo.ROAD_W + 3.0)
-		out.append(bicycle(all, Vector3(p.x, 0, p.z), atan2(-t.x, -t.z) + PI * 0.5))
+		out.append([Vector3(p.x, 0, p.z), atan2(-t.x, -t.z) + PI * 0.5])
 	for park in [[Vector3(993, 0, -260), 82.0], [Vector3(-876, 0, -516), 107.0]]:
 		for i in 4:
 			var a := PI * 0.5 + i * 0.09
 			var c: Vector3 = park[0]
-			var p := c + Vector3(cos(a), 0, sin(a)) * float(park[1])
-			out.append(bicycle(all, p, a))
+			out.append([c + Vector3(cos(a), 0, sin(a)) * float(park[1]), a])
 	return out

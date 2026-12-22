@@ -921,13 +921,20 @@ static func _pool_mesh() -> PlaneMesh:
 	return _pool
 
 ## Phase 9g: day_night calls this; the pools fade in with the night.
+## Phase 10: car head/tail lamps come on later than the street lamps (owner: at dusk they read as
+## floating squares), and the groups are only walked when a flag flips, not on every day/night step.
+static var lamps_on := false
+static var _flags := -1
 static func set_night(tree: SceneTree, n: float) -> void:
 	night_on = n > 0.05
+	lamps_on = n > 0.3
 	if _pool and _pool.material:
 		(_pool.material as StandardMaterial3D).albedo_color = Color(1.0, 0.74, 0.42, 0.6 * n)
-	if tree:
+	var flags := (1 if night_on else 0) + (2 if lamps_on else 0)
+	if tree and flags != _flags:
+		_flags = flags
 		tree.call_group("lamp_pools", "set_visible", night_on)
-		tree.call_group("car_lamps", "set_visible", night_on)   # Phase 10: head and tail lights
+		tree.call_group("car_lamps", "set_visible", lamps_on)   # Phase 10: head and tail lights
 	City.facade_mat().set_shader_parameter("night", n)        # Phase 10: lit windows
 
 static func _cars_fx() -> Dictionary:

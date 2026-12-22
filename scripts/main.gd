@@ -38,6 +38,49 @@ var _area := ""
 var _area_check := 0.0
 var _free_t := -1.0   # seconds until free roam opens after the first case
 var music: Music
+## Phase 10x (living city, sound): three ambience layers.
+## 1 bed: the far city hum (pack v1 ambient-city-loop), follows the hour (density_at), quieter at night.
+## 2 street: the near street ambience (pack v3 ambient_street), follows the hour and the place
+##   (Streamer.busy_at: louder by shops and squares, softer on quiet streets).
+## 3 detail: a far horn now and then (pack v3 horns, 45-90 m away, -20 dB), more often when busy.
+## Volumes ease toward their targets (2 dB a second); checked twice a second.
+var amb: AudioStreamPlayer
+var amb_bed: AudioStreamPlayer
+var _amb_t := 0.0
+var _amb_horn_t := 6.0
+var amb_target := Vector2(-14.0, -24.0)   # street, bed (dB); smoke test
+var amb_horns := 0                          # smoke test
+func ambience_targets(hour: float, busy: float) -> Vector2:
+	var dens := density_at(hour)
+	var street := lerpf(-26.0, -12.0, clampf(dens * busy, 0.0, 1.0))
+	var bed := lerpf(-32.0, -22.0, clampf((dens - 0.35) / 0.65, 0.0, 1.0))
+	return Vector2(street, bed)
+
+func _update_ambience(delta: float) -> void:
+	if amb == null or amb_bed == null:
+		return
+	_amb_t -= delta
+	if _amb_t <= 0.0:
+		_amb_t = 0.5
+		var hour := day_night.hour if day_night else 12.0
+		var busy := streamer.busy_at(player.global_position) if streamer and player else 1.0
+		amb_target = ambience_targets(hour, busy)
+		_amb_horn_t -= 0.5
+		if _amb_horn_t <= 0.0 and phase != Phase.TITLE and player:
+			var dens := density_at(hour) * busy
+			_amb_horn_t = lerpf(22.0, 7.0, clampf(dens, 0.0, 1.0)) * randf_range(0.7, 1.3)
+			var ang := randf() * TAU
+			var far := Node3D.new()
+			add_child(far)
+			far.global_position = player.global_position + Vector3(cos(ang), 0.0, sin(ang)) * randf_range(45.0, 90.0)
+			var hp := Sfx.play3d(far, Sfx.variant("horn", 3), -20.0, 0.08, 18.0)
+			if hp:
+				hp.finished.connect(far.queue_free)
+			else:
+				far.queue_free()
+			amb_horns += 1
+	amb.volume_db = move_toward(amb.volume_db, amb_target.x, 2.0 * delta)
+	amb_bed.volume_db = move_toward(amb_bed.volume_db, amb_target.y, 2.0 * delta)
 
 ## Phase 2: save when the phone sends the game to the background or closes it.
 func _notification(what: int) -> void:
@@ -106,12 +149,19 @@ func _ready() -> void:
 	music = Music.new()
 	add_child(music)
 	music.play("calm")   # Phase 9a: music from the loading screen on (owner: silent loading)
-	var amb := AudioStreamPlayer.new()
+	amb = AudioStreamPlayer.new()
 	amb.bus = "SFX"
 	amb.stream = Sfx.city()
 	amb.volume_db = -14.0
 	amb.autoplay = true
 	add_child(amb)
+	# Phase 10x: three-layer ambience (bed, street, far horns); see _update_ambience
+	amb_bed = AudioStreamPlayer.new()
+	amb_bed.bus = "SFX"
+	amb_bed.stream = Sfx.file("ambient-city-loop", true)
+	amb_bed.volume_db = -24.0
+	amb_bed.autoplay = true
+	add_child(amb_bed)
 	BootTrace.mark("audio")
 	await _load_step(0.12)
 	gun_sfx = AudioStreamPlayer.new()
@@ -857,6 +907,7 @@ func _process(delta: float) -> void:
 			_clock_min = mins
 			ui.clock_text = day_night.clock_fa()
 	_update_street_traffic(delta)
+	_update_ambience(delta)
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		Car.focus = cam.global_position
@@ -2865,6 +2916,15 @@ func _smoke() -> void:
 	apply_quality(0)
 	var high_ok := _sun_ref.shadow_enabled and _sun_ref.directional_shadow_max_distance == 80.0 and get_viewport().msaa_3d == Viewport.MSAA_2X
 	print("SMOKE DENSITY rush=%.2f day=%.2f night=%.2f" % [density_at(8.0), density_at(13.0), density_at(3.0)])
+	var a_rush := ambience_targets(8.0, 1.0)
+	var a_quiet := ambience_targets(13.0, Streamer.QUIET)
+	var a_night := ambience_targets(3.0, 1.0)
+	print("SMOKE AMBIENCE street rush %.1f / quiet %.1f / night %.1f dB, bed rush %.1f / night %.1f dB, far horns so far %d" % [
+		a_rush.x, a_quiet.x, a_night.x, a_rush.y, a_night.y, amb_horns])
+	if not (a_rush.x > a_quiet.x and a_quiet.x > a_night.x - 4.0 and a_rush.y > a_night.y) or amb_bed == null or amb_bed.stream == null:
+		print("SMOKE FAIL: ambience layers")
+		get_tree().quit(1)
+		return
 	if streamer:   # Phase 10u: density by place
 		var quiet := 0
 		for k in 200:

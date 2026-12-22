@@ -20,6 +20,25 @@ const ROAD_SLICE_US := 700   # v9.5 A: a roads step stops after the point that p
 const BLOCK_CELL := 160.0
 const BLOCK_RANGE := 480.0
 const FURN_CELL := 80.0
+## Phase 10u (living city, density by place): shop fronts and the squares are busy, side streets quiet.
+## A 40 m cell that holds a shops row or a corner building counts as a shop cell (filled as buildings
+## are built, main thread). busy_at() is 1.0 within one cell of a shop cell or near a square, else QUIET.
+const BUSY_CELL := 40.0
+const QUIET := 0.45
+const BUSY_SPOTS := [[Vector3(0, 0, 0), 260.0], [Vector3(1601.7, 0, -45), 120.0], [Vector3(1710, 0, -180), 90.0]]
+var shop_cells := {}
+
+func busy_at(p: Vector3) -> float:
+	for b in BUSY_SPOTS:
+		var q: Vector3 = b[0]
+		if Vector2(p.x - q.x, p.z - q.z).length() < float(b[1]):
+			return 1.0
+	var c := Vector2i(floori(p.x / BUSY_CELL), floori(p.z / BUSY_CELL))
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			if shop_cells.has(c + Vector2i(dx, dz)):
+				return 1.0
+	return QUIET
 const PAINT_CELL := 80.0
 const PAINT_RANGE := 260.0
 const JGRID := 32.0                                    # junction grid cell (worker thread)
@@ -606,6 +625,7 @@ func _commit_paint(j: Dictionary) -> bool:
 func _names(j: Dictionary) -> void:
 	# v9.5 A5: sidewalk lines (both sides of the primary and secondary streets) for the street walkers
 	var walks: Array = []
+	var cls_of := PackedInt32Array()   # Phase 10u: road class of each line (2 primary, 3 secondary)
 	for r in j["data"]["roads"]:
 		var cls: int = int(r[0])
 		if cls < 2 or cls > 3:
@@ -623,7 +643,9 @@ func _names(j: Dictionary) -> void:
 				var dv := (b - a).normalized()
 				line.append(Vector3(pts[i * 2], 0.05, pts[i * 2 + 1]) + Vector3(-dv.z, 0, dv.x) * off * sgn)
 			walks.append(line)
+			cls_of.append(cls)
 	tiles[j["file"]]["walks"] = walks
+	tiles[j["file"]]["walk_cls"] = cls_of
 	for r in j["data"]["roads"]:
 		if r.size() > 3 and String(r[3]) != "":
 			var pts: Array = r[2]
@@ -1323,6 +1345,8 @@ func _shop_props(j: Dictionary, rgrid: Dictionary, id: int, mname: String, c: Ve
 		w: float, d: float, front: float, props: Dictionary) -> void:
 	if mname != "shops_row" and mname != "corner_building":
 		return
+	var sc := Vector2i(floori(c.x / BUSY_CELL), floori(c.z / BUSY_CELL))   # Phase 10u: busy by place
+	shop_cells[sc] = int(shop_cells.get(sc, 0)) + 1
 	var hsh := (id * 7919 + 13) % 16
 	var want: Array = []
 	if hsh == 0:

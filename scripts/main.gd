@@ -648,17 +648,22 @@ func _street_points() -> PackedInt64Array:
 	return _street_ids
 
 ## A graph point between lo and hi metres from p (ten tries), or -1.
-func _street_point_near(p: Vector3, lo: float, hi: float) -> int:
+## Phase 10u: with busy, a point is kept with the chance Streamer.busy_at gives (shops and squares
+## full, quiet streets about half); the last point in range is the fallback.
+func _street_point_near(p: Vector3, lo: float, hi: float, busy := false) -> int:
 	var ids := _street_points()
 	if ids.is_empty():
 		return -1
+	var spare := -1
 	for t in 24:
 		var id := ids[_srng.randi() % ids.size()]
 		var q: Vector3 = ui.map.astar.get_point_position(id)
 		var d := Vector2(q.x - p.x, q.z - p.z).length()
 		if d > lo and d < hi:
-			return id
-	return -1
+			if not busy or streamer == null or _srng.randf() < streamer.busy_at(q):
+				return id
+			spare = id
+	return spare
 
 func _give_route(c: Car, from_id: int) -> bool:
 	var to := _street_point_near(ui.map.astar.get_point_position(from_id), 250.0, 700.0)
@@ -698,7 +703,7 @@ func _update_street_traffic(delta: float) -> void:
 				c.global_position = Vector3(0, -50, 0)
 			continue
 		if (far or c.path.size() < 2) and moved < 4:   # four a tick: no hitch
-			var id := _street_point_near(pp, 110.0, 260.0)
+			var id := _street_point_near(pp, 110.0, 260.0, true)
 			if id >= 0 and _give_route(c, id):
 				c.global_position = c.path[0]
 				c.speed = c.cruise
@@ -2346,10 +2351,20 @@ func _gate_b_test() -> String:
 	var w0 := wf.transform
 	var h0 := hb.transform
 	var maxlean := 0.0
+	# Phase 10u: busier streets by the square (density by place) can put a car in the bike's circle
+	# (local smoke: a parked 206sd stopped it at 0.4 m/s); the lean check is about the bike alone
+	var near: Array[Car] = []
+	near.append_array(traffic)
+	near.append_array(cars)
+	near.erase(bk)
+	for t0 in near:
+		bk.add_collision_exception_with(t0)
 	for i in 180:
 		bk.drive(0.8 if bk.speed < 9.0 else 0.0, 0.6, 1.0 / 60.0)
 		await get_tree().physics_frame
 		maxlean = maxf(maxlean, absf(bk.lean))
+	for t0 in near:
+		bk.remove_collision_exception_with(t0)
 	if wf.transform.is_equal_approx(w0):
 		return "motorbike wheel did not roll"
 	if hb.transform.is_equal_approx(h0):
@@ -2750,6 +2765,16 @@ func _smoke() -> void:
 	apply_quality(0)
 	var high_ok := _sun_ref.shadow_enabled and _sun_ref.directional_shadow_max_distance == 80.0 and get_viewport().msaa_3d == Viewport.MSAA_2X
 	print("SMOKE DENSITY rush=%.2f day=%.2f night=%.2f" % [density_at(8.0), density_at(13.0), density_at(3.0)])
+	if streamer:   # Phase 10u: density by place
+		var quiet := 0
+		for k in 200:
+			if streamer.busy_at(Vector3(_srng.randf_range(-1500, 1500), 0, _srng.randf_range(-1500, 1500))) < 1.0:
+				quiet += 1
+		print("SMOKE PLACE shop_cells=%d square=%.2f quiet_share=%d/200" % [streamer.shop_cells.size(), streamer.busy_at(Vector3(0, 0, 150)), quiet])
+		if streamer.busy_at(Vector3(0, 0, 150)) < 1.0 or streamer.shop_cells.is_empty():
+			print("SMOKE FAIL: place density")
+			get_tree().quit(1)
+			return
 	print("SMOKE QUALITY low=%s medium=%s auto_high=%s" % [low_ok, mid_ok, high_ok])
 	day_night.paused = dn_paused
 	if not (low_ok and mid_ok and high_ok):

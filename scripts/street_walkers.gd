@@ -30,21 +30,32 @@ func setup(p_streamer: Streamer, look_fn: Callable) -> void:
 ## A sidewalk point of a built tile between lo and hi metres from p: [line, index] or [].
 func _pick(p: Vector3, lo: float, hi: float) -> Array:
 	var lines: Array = []
+	var cls := PackedInt32Array()
 	for f in streamer.tiles:
 		var t: Dictionary = streamer.tiles[f]
 		if t["state"] == "ready" and t.has("walks"):
 			lines.append_array(t["walks"])
+			cls.append_array(t.get("walk_cls", PackedInt32Array()))
 	if lines.is_empty():
 		return []
+	# Phase 10u: a spot is kept with the chance of how busy it is (shops and squares full, a quiet
+	# secondary street about half); after 30 tries the last spot in range is taken anyway
+	var spare: Array = []
 	for tries in 30:
-		var line: PackedVector3Array = lines[_rng.randi() % lines.size()]
+		var li := _rng.randi() % lines.size()
+		var line: PackedVector3Array = lines[li]
 		if line.size() < 2:
 			continue
 		var i := _rng.randi() % (line.size() - 1)
 		var d := Vector2(line[i].x - p.x, line[i].z - p.z).length()
 		if d > lo and d < hi:
-			return [line, i]
-	return []
+			var w := streamer.busy_at(line[i])
+			if li < cls.size() and cls[li] == 2:
+				w = maxf(w, 0.8)   # primary streets stay fairly busy
+			if _rng.randf() < w:
+				return [line, i]
+			spare = [line, i]
+	return spare
 
 func _place(w: Dictionary) -> bool:
 	var pk := _pick(focus, 30.0, 140.0)

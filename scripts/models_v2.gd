@@ -320,7 +320,7 @@ static func bicycle_spots() -> Array:
 		var p := Geo.ring_point(a, Geo.ROAD_W + 3.0)
 		var t := Geo.ring_tangent(a, Geo.ROAD_W + 3.0)
 		out.append([Vector3(p.x, 0, p.z), atan2(-t.x, -t.z) + PI * 0.5])
-	for park in [[Vector3(993, 0, -260), 82.0], [Vector3(-876, 0, -516), 107.0]]:
+	for park in [[Vector3(1655, 0, -433.3), 82.0], [Vector3(-1460, 0, -860), 107.0]]:   # Phase 10j: 1:3
 		for i in 4:
 			var a := PI * 0.5 + i * 0.09
 			var c: Vector3 = park[0]

@@ -7,11 +7,12 @@ extends RefCounted
 
 const GRASS := Color(0.55, 0.68, 0.45)
 ## v9.5 gate B, the owner's positions (x east, z south)
-const UNIV_GATE := Vector3(1026, 0, -108)
-const TERMINAL := Vector3(-648, 0, 140)   # Phase 9i: north of the runway (it stood on it)
-const STADIUM := Vector3(-1129, 0, -548)
+## Phase 10j: the map is at 1:3 now (real places K = 5/3 further from Azadi Square than at 1:5).
+const UNIV_GATE := Vector3(1710, 0, -180)
+const TERMINAL := Vector3(-1080, 0, 289.3)   # Phase 9i: north of the runway (it stood on it)
+const STADIUM := Vector3(-1881.7, 0, -913.3)
 ## the courier's drop, in front of the gate on the Enghelab Street side
-const UNIV_DROP := Vector3(1026, 0, -92)
+const UNIV_DROP := Vector3(1710, 0, -153.3)
 
 static func build(root: Node3D, index: Dictionary) -> Node3D:
 	var all := Node3D.new()
@@ -185,7 +186,7 @@ static func _ut_gate() -> Node3D:
 ## corners become paved plazas with planters and lamps, a white abstract sculpture of three rising
 ## fins on the north-east corner (our own design, no symbols), and the square's name over it.
 ## The buildings on the corners are cleared (one clear zone).
-const ENGHELAB := Vector3(961, 0, -27)
+const ENGHELAB := Vector3(1601.7, 0, -45)
 const ENG_ROAD := Vector2(12.0, 15.0)   # half widths of the junction's road corridor (x: Kargar, z: Azadi)
 static func _square() -> Node3D:
 	var n := Node3D.new()

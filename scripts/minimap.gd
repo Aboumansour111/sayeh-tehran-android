@@ -6,7 +6,7 @@ extends Control
 ## once a second. Touch handling comes from TouchUI (it owns all multi-touch input).
 
 ## v9.3 gate 3: the map covers the playable box of the real-Tehran map (assets/map/index.json).
-const BOX := Rect2(-1440.0, -2040.0, 2480.0, 3400.0)   # x, z, width, depth in game metres
+const BOX := Rect2(-2400.0, -3400.0, 4140.0, 5680.0)   # Phase 10j: map at 1:3   # x, z, width, depth in game metres
 const MINI := 230.0                # minimap size in px (canvas units, 1280x720 base)
 const MINI_POS := Vector2(28, 112)
 const MINI_M := 260.0              # metres across the minimap at walking speed

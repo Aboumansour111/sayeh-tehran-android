@@ -13,7 +13,7 @@ const AVENUE_LEN := 260.0
 ## Avenues leave the ring at these angles (degrees, 0 = east, 90 = north).
 const AVENUES := [0.0, 90.0, 180.0, 270.0]
 ## Milad from tools/data/tehran-landmarks.geojson (game_x_1_5, game_z_1_5): the real place at scale 1:5.
-const MILAD := Vector3(674, 0, -995)
+const MILAD := Vector3(1123.3, 0, -1658.3)   # Phase 10j: map at 1:3 (was 674, -995 at 1:5)
 ## Chosen so the line of sight to Milad passes clear of Azadi Tower.
 const START := Vector3(-72, 0.1, 6)
 ## Owner: the ring is one-way, every car the same way round (Geo.ring_tangent: right-hand traffic, park

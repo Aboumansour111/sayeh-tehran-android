@@ -7,15 +7,18 @@ Output assets/map/index.json      tiles, box, landmarks, neighbourhoods, road la
        assets/map/graph.json      the route graph (ring road + four avenues + the real network)
        assets/map/overview.png    the whole map from the same data (full-map fallback, <= 1024 px)
 
-Scale 1:5 (real metres / 5), origin Azadi Square, x east, z south. The playable box is
-x -1440..1040, z -2040..1360 game metres (real x -7200..5200, z -10200..6800).
+Scale 1:3 (real metres / 3; Phase 10j, owner: 1:5 was too small), origin Azadi Square, x east, z south.
+The playable box is x -2400..1740, z -3400..2280 game metres (real x -7200..5220, z -10200..6840).
+The hand-built square (park, ring, avenues, the clear ellipse) keeps its game size; every real place
+(roads, landmarks, mission points) is K = 5/3 further out than at 1:5.
 Run from the repository root:  python3 tools/build_map.py   (deterministic: fixed seed)
 """
 import json, math, os, random
 from collections import defaultdict
 
-S = 0.2
-BOX = (-1440.0, 1040.0, -2040.0, 1360.0)   # x0, x1, z0, z1
+S = 1.0 / 3.0
+K = 5.0 / 3.0                               # game distance now / at 1:5 (landmarks file is 1:5)
+BOX = (-2400.0, 1740.0, -3400.0, 2280.0)   # x0, x1, z0, z1
 TILE = 640.0
 # The hand-built square (Geo): park ellipse, ring road, four avenues of AVENUE_LEN from the ring.
 PARK_RX, PARK_RZ, ROAD_W, AVENUE_W = 100.0, 76.0, 26.0, 30.0
@@ -224,7 +227,7 @@ def main():
     landmarks = []
     for f in lm_src["features"]:
         p = f["properties"]
-        landmarks.append({"id": p["id"], "name": p["name_fa"], "x": float(p["game_x_1_5"]), "z": float(p["game_z_1_5"])})
+        landmarks.append({"id": p["id"], "name": p["name_fa"], "x": round(float(p["game_x_1_5"]) * K, 1), "z": round(float(p["game_z_1_5"]) * K, 1)})
     lm = {l["id"]: l for l in landmarks}
     CLEAR = {"laleh_park": 85.0, "eram_park": 110.0, "univ_tehran": 55.0, "azadi_stadium": 95.0,
              "science_research": 70.0, "enghelab_sq": 30.0, "milad_tower": 40.0}
@@ -392,7 +395,7 @@ def main():
               "science_research": 260.0, "ekbatan": 230.0, "sadeghieh": 260.0, "punak": 300.0, "yaftabad": 300.0,
               "apadana": 200.0}
     SHORT = {"azadi_tower": "میدان آزادی", "univ_tehran": "دانشگاه تهران", "science_research": "دانشگاه علوم و تحقیقات"}
-    areas = [{"name": SHORT.get(l["id"], l["name"]), "x": l["x"], "z": l["z"], "r": AREA_R[l["id"]]} for l in landmarks]
+    areas = [{"name": SHORT.get(l["id"], l["name"]), "x": l["x"], "z": l["z"], "r": AREA_R[l["id"]] * K} for l in landmarks]
 
     # ---- road labels for the full map: each named road once, at the middle of its longest run
     best = {}
@@ -412,8 +415,8 @@ def main():
     azadegan = [p for l in named("آزادگان") for p in l]
     # The data has no crossing of Saeedi and Azadegan inside the box (Saeedi ends 1.4 km real north of
     # Azadegan): the chase ends at the southernmost Saeedi point in the box, toward Azadegan.
-    chase_end = max(saeedi, key=lambda p: p[1]) if saeedi else (0.0, 1300.0)
-    chase_start = min(saeedi, key=lambda p: math.dist(p, (60.0, 560.0))) if saeedi else (60.0, 560.0)
+    chase_end = max(saeedi, key=lambda p: p[1]) if saeedi else (0.0, 1300.0 * K)
+    chase_start = min(saeedi, key=lambda p: math.dist(p, (60.0 * K, 560.0 * K))) if saeedi else (60.0 * K, 560.0 * K)
     missions = {
         "courier_pickup": [avenue_ends[0][0] - 40.0, 10.0],
         "courier_drop": [lm["univ_tehran"]["x"], lm["univ_tehran"]["z"] + 22.0],

@@ -1387,7 +1387,7 @@ func bench() -> String:
 	player.global_position = Geo.ring_point(deg_to_rad(225.0), -24.0)
 	out.append(await _bench_view("foot_park", 300))
 	# 4) v9.3 gate 3: streaming under stress, the focus crossing the map at 5 m a frame (~1100 km/h at 60 FPS)
-	var p0 := Vector3(-1300, 0.1, -20)
+	var p0 := Vector3(-2200, 0.1, -20)   # Phase 10j: map at 1:3
 	player.global_position = p0
 	streamer.stream_now(p0)
 	var mover := func():
@@ -1751,11 +1751,11 @@ func _shots_map(dir: String) -> void:
 	missions.fail("")
 	# places, on foot
 	player.leave(true)
-	var views := [["33_univ_gate", Vector3(1026, 0.1, -48), Vector3(1026, 10, -86)],
-		["34_milad", Vector3(560, 0.1, -760), Vector3(674, 120, -995)],
-		["35_airport", Vector3(-648, 0.1, 140), Vector3(-648, 9, 224)],
-		["36_stadium", Vector3(-1129, 0.1, -400), Vector3(-1129, 10, -548)],
-		["37_edge_wall", Vector3(-1380, 0.1, -60), Vector3(-1440, 4, -60)]]
+	var views := [["33_univ_gate", Vector3(1710, 0.1, -120), Vector3(1710, 10, -158)],
+		["34_milad", Vector3(1009, 0.1, -1423), Vector3(1123, 120, -1658)],
+		["35_airport", Vector3(-1080, 0.1, 289), Vector3(-1080, 9, 373)],
+		["36_stadium", Vector3(-1882, 0.1, -765), Vector3(-1882, 10, -913)],
+		["37_edge_wall", Vector3(-2340, 0.1, -60), Vector3(-2400, 4, -60)]]   # Phase 10j: 1:3
 	for v in views:
 		streamer.stream_now(v[1])
 		player.global_position = v[1]

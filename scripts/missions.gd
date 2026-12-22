@@ -123,15 +123,16 @@ func open() -> void:
 		starts[i].visible = available(DEFS[i]) and not done.has(DEFS[i]["id"])
 
 ## Phase 2: shown on the map when enabled (or forced on by a test) and its required jobs are done.
+## Phase 10j: the map is at 1:3; every point off Azadi Square is 5/3 of its 1:5 place.
 const CH1_POINTS := {
 	"azadi_east": Vector2(144, 0), "azadi_north": Vector2(0, -140), "azadi_south": Vector2(0, 140),
-	"azadi_west": Vector2(-204, 0), "ekbatan": Vector2(-549, -93.5), "ekbatan_west": Vector2(-619, -90.5),
-	"airport_gate": Vector2(-623, 54), "airport_cargo": Vector2(-699.5, 12), "apadana": Vector2(-182, -311.5),
-	"sadeghieh": Vector2(106.5, -485.5), "tehransar_hub": Vector2(-1434, 6),
+	"azadi_west": Vector2(-204, 0), "ekbatan": Vector2(-915, -155.8), "ekbatan_west": Vector2(-1031.7, -150.8),
+	"airport_gate": Vector2(-1038.3, 90), "airport_cargo": Vector2(-1165.8, 20), "apadana": Vector2(-303.3, -519.2),
+	"sadeghieh": Vector2(177.5, -809.2), "tehransar_hub": Vector2(-2390, 10),
 	# phase 5, chapter 2: Enghelab Square and the university, Laleh Park
-	"enghelab": Vector2(940, -30), "enghelab_west": Vector2(860, -18), "laleh": Vector2(993, -215),
+	"enghelab": Vector2(1566.7, -50), "enghelab_west": Vector2(1433.3, -30), "laleh": Vector2(1655, -358.3),
 	# phase 5, chapter 3: Azadi Stadium and the west
-	"stadium_gate": Vector2(-1010, -470), "stadium_west": Vector2(-1296, -330), "eram": Vector2(-860, -440),
+	"stadium_gate": Vector2(-1683.3, -783.3), "stadium_west": Vector2(-2160, -550), "eram": Vector2(-1433.3, -733.3),
 	# Phase 10 (task 4): «پیک سریع» starts on Azadi Square's south avenue; it shared the taxi's drop
 	# point (taxi_drop) before, so its start marker stood on the taxi job's destination
 	"rush_start": Vector2(0, 230),

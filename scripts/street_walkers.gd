@@ -13,6 +13,11 @@ var streamer: Streamer
 var focus := Vector3.ZERO
 var walkers: Array = []     # {"body": Person, "line": PackedVector3Array, "i": int, "s": float, "dir": int, "acc": float, "tick": int}
 var placed_total := 0       # smoke test
+## Phase 10v: the car the player drives (set by main each frame, like Npc.player_car). A walker it
+## heads at (within 12 m ahead, its path within 2.5 m, faster than 6 m/s) steps out of the way,
+## up to 3.5 m off the sidewalk line, and drifts back once it has passed.
+static var player_car: Car
+var dodges := 0             # smoke test
 var _rng := RandomNumberGenerator.new()
 var _respawn_t := 0.0
 
@@ -25,7 +30,7 @@ func setup(p_streamer: Streamer, look_fn: Callable) -> void:
 		add_child(body)
 		body.build(look_fn.call(_rng))
 		body.visible = false
-		walkers.append({"body": body, "line": PackedVector3Array(), "i": 0, "s": 0.0, "dir": 1, "acc": 0.0, "tick": (k * 7) % 30})
+		walkers.append({"body": body, "line": PackedVector3Array(), "i": 0, "s": 0.0, "dir": 1, "acc": 0.0, "tick": (k * 7) % 30, "off": Vector3.ZERO})
 
 ## A sidewalk point of a built tile between lo and hi metres from p: [line, index] or [].
 func _pick(p: Vector3, lo: float, hi: float) -> Array:
@@ -125,9 +130,40 @@ func _walk(w: Dictionary, dt: float, animate: bool) -> void:
 		w["i"] = j
 		w["s"] = 0.0
 		return
-	w["s"] = s
 	var p := a.lerp(b, s / L)
+	var off: Vector3 = w.get("off", Vector3.ZERO)
+	var away := _dodge_dir(p + off)
+	if away != Vector3.ZERO:
+		if off.length() < 3.5:
+			off += away * 4.5 * dt
+			if w.get("off", Vector3.ZERO) == Vector3.ZERO:
+				dodges += 1
+		s = float(w["s"])   # stands aside, does not walk on into the car's path
+		p = a.lerp(b, s / L)
+	elif off != Vector3.ZERO:
+		off = off.move_toward(Vector3.ZERO, 1.2 * dt)
+	w["off"] = off
+	w["s"] = s
 	var fwd := (b - a).normalized()
-	body.global_transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), p)
+	var face := fwd if away == Vector3.ZERO else away
+	body.global_transform = Transform3D(Basis.looking_at(face, Vector3.UP), p + off)
 	if animate:
-		body.animate(dt, 1.0)
+		body.animate(dt, 1.0 if away == Vector3.ZERO else 1.6)
+
+## Phase 10v: the side to step to when the player's car is coming at q, else zero.
+func _dodge_dir(q: Vector3) -> Vector3:
+	var c := player_car
+	if c == null or not is_instance_valid(c) or absf(c.speed) < 6.0:
+		return Vector3.ZERO
+	var v := -c.global_transform.basis.z * signf(c.speed)
+	v.y = 0.0
+	v = v.normalized()
+	var d := q - c.global_position
+	d.y = 0.0
+	var ahead := d.dot(v)
+	if ahead < 0.0 or ahead > 12.0:
+		return Vector3.ZERO
+	var side := d - v * ahead
+	if side.length() > 2.5:
+		return Vector3.ZERO
+	return side.normalized() if side.length() > 0.05 else Vector3(-v.z, 0, v.x)

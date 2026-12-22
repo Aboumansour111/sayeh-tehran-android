@@ -864,6 +864,7 @@ func _process(delta: float) -> void:
 			alborz_ring.position = Vector3(Car.focus.x, 0.0, Car.focus.z)
 		Npc.focus = Car.focus
 	Npc.player_car = player.car if player.car else test_car
+	StreetWalkers.player_car = Npc.player_car   # Phase 10v
 	Npc.world = self
 	streamer.focus = player.global_position if phase != Phase.TITLE else Vector3.ZERO
 	street_walkers.focus = streamer.focus
@@ -2413,6 +2414,29 @@ func _gate3_test() -> String:
 	print("FURNITURE trees, lamps, benches and bus stops on streamed streets: %d; parked cars %d; street walkers placed %d" % [streamer.furniture_total, streamer.parked_total, street_walkers.placed_total])
 	if streamer.parked_total == 0 or street_walkers.placed_total == 0:
 		return "street props: no parked cars or no street walkers"
+	# Phase 10v: a sidewalk walker steps aside from the player's car coming at it
+	var dw: Dictionary = {}
+	for w0 in street_walkers.walkers:
+		if (w0["line"] as PackedVector3Array).size() >= 2 and (w0["body"] as Person).visible:
+			dw = w0
+			break
+	if not dw.is_empty():
+		var dcar: Car = cars[3]
+		var keep := dcar.global_transform
+		var wp := (dw["body"] as Person).global_position
+		dcar.global_transform = Transform3D(Basis.looking_at(Vector3(1, 0, 0), Vector3.UP), wp - Vector3(8, 0, 0))
+		var keep_speed := dcar.speed
+		dcar.speed = 10.0
+		StreetWalkers.player_car = dcar
+		for i in 30:
+			street_walkers._walk(dw, 1.0 / 30.0, false)
+		var off_len := (dw["off"] as Vector3).length()
+		print("WALKER DODGE: stepped %.2f m aside, dodges %d" % [off_len, street_walkers.dodges])
+		dcar.speed = keep_speed
+		dcar.global_transform = keep
+		StreetWalkers.player_car = null
+		if off_len < 0.5:
+			return "street walker did not step out of the car's way"
 	for i in 4:
 		_street_t = 0.0
 		_update_street_traffic(0.1)

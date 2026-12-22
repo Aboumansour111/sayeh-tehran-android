@@ -1423,6 +1423,33 @@ func blocked_ahead(c: Car) -> bool:
 			return true
 	return false
 
+## Phase 10v2 (queues): the nearest thing ahead in this car's lane within LEAD_M, as
+## Vector3(distance, its speed, 1 if it is the player else 0); x is -1 when the way is clear.
+const LEAD_M := 22.0
+func lead_ahead(c: Car) -> Vector3:
+	var fwd := -c.global_transform.basis.z
+	var pos := c.global_position
+	var best := Vector3(-1.0, 0.0, 0.0)
+	var dp := _ahead_dist(pos, fwd, player.global_position)
+	if dp >= 0.0:
+		best = Vector3(dp, absf(player.car.speed) if player.car else 0.0, 1.0)
+	for t in traffic:
+		if t == c or (t.lane_grow != c.lane_grow and t.rejoin >= 1.0 and c.rejoin >= 1.0):
+			continue
+		var d := _ahead_dist(pos, fwd, t.global_position)
+		if d >= 0.0 and (best.x < 0.0 or d < best.x):
+			best = Vector3(d, maxf(t.speed, 0.0), 0.0)
+	return best
+
+static func _ahead_dist(pos: Vector3, fwd: Vector3, o: Vector3) -> float:
+	var dx := o.x - pos.x
+	var dz := o.z - pos.z
+	var d2 := dx * dx + dz * dz
+	if d2 > LEAD_M * LEAD_M or d2 < 0.01:
+		return -1.0
+	var d := sqrt(d2)
+	return d if fwd.x * dx + fwd.z * dz > 0.9 * d else -1.0
+
 static func _ahead(pos: Vector3, fwd: Vector3, o: Vector3) -> bool:
 	var dx := o.x - pos.x
 	var dz := o.z - pos.z
@@ -2106,6 +2133,50 @@ func _drive_test() -> String:
 			return "repair left glass or lamp broken"
 	return ""
 
+## Phase 10v2: a ring car eases in behind a stopped one in its lane and waits in the queue
+## (stops 5-10 m from its centre, never touches it).
+func _queue_test() -> String:
+	var lead: Car = null
+	var fol: Car = null
+	for t in traffic:
+		if t.path.size() < 2 and not street_cars.has(t) and t.mode == Car.Mode.TRAFFIC:
+			if lead == null:
+				lead = t
+			elif t.lane_grow == lead.lane_grow:
+				fol = t
+				break
+	if lead == null or fol == null:
+		return "queue test: no two ring cars in one lane"
+	var keep_cruise := lead.cruise
+	var lg := lead.lane_grow
+	var r := (Geo.PARK_RX + lg + Geo.PARK_RZ + lg) * 0.5
+	lead.cruise = 0.0
+	lead.speed = 0.0
+	fol.lane_angle = lead.lane_angle - 32.0 / r
+	fol.global_transform = Transform3D(Basis.looking_at(Geo.ring_tangent(fol.lane_angle, lg), Vector3.UP), Geo.ring_point(fol.lane_angle, lg))
+	fol.speed = fol.cruise
+	fol.rejoin = 1.0
+	var others: Array[Car] = []
+	for t in traffic:
+		if t != lead and t != fol:
+			others.append(t)
+			fol.add_collision_exception_with(t)
+			lead.add_collision_exception_with(t)
+	var closest := 99.0
+	for i in 360:
+		await get_tree().physics_frame
+		lead.speed = 0.0
+		closest = minf(closest, fol.global_position.distance_to(lead.global_position))
+	var gap := fol.global_position.distance_to(lead.global_position)
+	print("QUEUE: follower stopped %.1f m behind (closest %.1f), speed %.1f m/s" % [gap, closest, fol.speed])
+	for t in others:
+		fol.remove_collision_exception_with(t)
+		lead.remove_collision_exception_with(t)
+	lead.cruise = keep_cruise
+	if gap < 5.0 or gap > 10.0 or closest < 5.0 or fol.speed > 0.5:
+		return "queue test: follower did not line up (gap %.1f m)" % gap
+	return ""
+
 ## Car-vs-car impact (v6 stage 1, owner: "when I hit cars they just stop"): the 405 rams a parked
 ## car at full throttle; the parked car must be shoved and turned, the 405 must lose speed and not
 ## pass through. Then a shoved traffic car must ease back into its lane.
@@ -2417,13 +2488,16 @@ func _gate3_test() -> String:
 	# Phase 10v: a sidewalk walker steps aside from the player's car coming at it
 	var dw: Dictionary = {}
 	for w0 in street_walkers.walkers:
-		if (w0["line"] as PackedVector3Array).size() >= 2 and (w0["body"] as Person).visible:
+		var ln: PackedVector3Array = w0["line"]
+		var j0: int = int(w0["i"]) + int(w0["dir"])
+		if ln.size() >= 2 and (w0["body"] as Person).visible and j0 >= 0 and j0 < ln.size() and ln[w0["i"]].distance_to(ln[j0]) > 4.0:
 			dw = w0
 			break
 	if not dw.is_empty():
+		dw["s"] = 0.0   # from the start of a segment over 4 m, so the walker stays on it for the test
 		var dcar: Car = cars[3]
 		var keep := dcar.global_transform
-		var wp := (dw["body"] as Person).global_position
+		var wp: Vector3 = (dw["line"] as PackedVector3Array)[dw["i"]]
 		dcar.global_transform = Transform3D(Basis.looking_at(Vector3(1, 0, 0), Vector3.UP), wp - Vector3(8, 0, 0))
 		var keep_speed := dcar.speed
 		dcar.speed = 10.0
@@ -2749,6 +2823,8 @@ func _smoke() -> void:
 		get_tree().quit(1)
 		return
 	var crash_err: String = await _crash_test()
+	if crash_err == "":
+		crash_err = await _queue_test()
 	if crash_err != "":
 		push_error("SMOKE FAIL: " + crash_err)
 		get_tree().quit(1)

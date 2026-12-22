@@ -31,6 +31,7 @@ var world: Node  # main, for obstacle queries
 const MAX_SPEED := 24.0
 const REVERSE_SPEED := 6.0
 const ACCEL := 7.5
+const QUEUE_GAP := 7.0   # Phase 10v2: stopping distance to the car ahead (centre to centre)
 const BRAKE := 22.0   # Phase 10c: owner: stronger brakes (was 16)
 const DRAG := 2.5
 
@@ -1150,13 +1151,18 @@ func _follow_path(delta: float, wheels: bool) -> void:
 
 func _traffic(delta: float, wheels := true) -> void:
 	var target := cruise
-	if world and world.blocked_ahead(self):
-		target = 0.0
-		# v9: a held-up driver sometimes honks (one of three horns, attenuated with distance)
+	# Phase 10v2 (queues): ease in behind the car ahead (stop 7 m from its centre, match its speed
+	# by 22 m) instead of the old stop/go at 10 m, so held-up cars line up in a queue
+	var lead: Vector3 = world.lead_ahead(self) if world and world.has_method("lead_ahead") else Vector3(-1, 0, 0)
+	if lead.x >= 0.0:
+		target = minf(cruise, lead.y + maxf(lead.x - QUEUE_GAP, 0.0) * 0.6) if lead.x > QUEUE_GAP else 0.0
+	if target < 0.5 and lead.x >= 0.0:
+		# v9: a held-up driver sometimes honks (one of three horns, attenuated with distance);
+		# Phase 10v2: likelier when the player is in the way than at the back of a queue
 		_honk_cool -= delta
 		if _honk_cool <= 0.0:
 			_honk_cool = randf_range(4.0, 12.0)
-			if randf() < 0.45 and global_position.distance_squared_to(focus) < NEAR_M * NEAR_M:
+			if randf() < (0.6 if lead.z > 0.5 else 0.2) and global_position.distance_squared_to(focus) < NEAR_M * NEAR_M:
 				honk()
 	speed = move_toward(speed, target, (ACCEL if target > speed else BRAKE) * delta)
 	if path.size() >= 2:

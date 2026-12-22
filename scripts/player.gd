@@ -75,6 +75,8 @@ func _physics_process(delta: float) -> void:
 		_transition(0.0 if hold else delta)
 		return
 	var look := ui.take_look() if ui else Vector2.ZERO
+	if car == null and cam.fov != 68.0:
+		cam.fov = move_toward(cam.fov, 68.0, delta * 20.0)
 	yaw -= look.x * 0.0055
 	pitch = clampf(pitch - look.y * 0.004, -1.1, 0.35)
 	var mv := ui.read_move() if ui else Vector2.ZERO
@@ -94,6 +96,8 @@ func _physics_process(delta: float) -> void:
 			steer += ui.button_steer(delta)
 		car.drive(clampf(thr, -1.0, 1.0), clampf(steer, -1.0, 1.0), delta)
 		global_position = car.global_position
+		# Phase 10s (feel): the view widens with speed, 68 degrees standing to 80 at 35 m/s and up
+		cam.fov = lerpf(cam.fov, 68.0 + 12.0 * clampf(absf(car.speed) / 35.0, 0.0, 1.0), clampf(delta * 2.5, 0.0, 1.0))
 		if car.is_bike:
 			_ride_pose(delta)
 		# camera eases behind the car unless the player is looking around

@@ -402,19 +402,19 @@ func _chase(car: Car, delta: float) -> void:
 	var c := suspect_car
 	var pp: Vector3 = main.player.global_position
 	if c.damage_level >= 3 or c.dead:
-		succeed("خودروی مظنون از کار افتاد. راننده دستگیر شد.")
+		succeed("خودروی دزد از کار افتاد و بسته‌ها را پس گرفتی.")
 		return
 	if _flat(pp, c.global_position) < 12.0 and car != null:
 		_close_t += delta
 		if _close_t >= 3.0:
-			succeed("راهش را بستی و مظنون تسلیم شد.")
+			succeed("راهش را بستی؛ راننده ایستاد و بسته‌ها را پس داد.")
 			return
 	else:
 		_close_t = maxf(_close_t - delta * 0.5, 0.0)
 	if _flat(c.global_position, points["chase_end"]) < 18.0 or _route_i >= _route.size() - 1:
-		fail("مظنون به آزادگان رسید و گم شد.")
+		fail("دزد بسته‌ها به آزادگان رسید و گم شد.")
 	elif _flat(pp, c.global_position) > 450.0:
-		fail("مظنون از دید خارج شد.")
+		fail("دزد بسته‌ها از دید خارج شد.")
 
 # ---------------------------------------------------------------- outcome
 

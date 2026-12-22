@@ -2675,6 +2675,11 @@ func _street_swap_test() -> String:
 		_unswap(c)
 	player.global_position = keep
 	print("SMOKE STREETSWAP model=%s swapped=%s nearest=%s" % [slot["mdl"], c != null, ok])
+	# Phase 10k: catalog building models placed in the loaded cells (0 while the catalog is empty)
+	var bld_nodes := 0
+	for n in streamer.find_children("Bld_*", "MultiMeshInstance3D", true, false):
+		bld_nodes += (n as MultiMeshInstance3D).multimesh.instance_count
+	print("SMOKE BUILDINGS catalog=%d instances=%d" % [Buildings.CATALOG.size(), bld_nodes])
 	return "" if ok else "street parked car not swapped in"
 
 ## Phase 10h smoke: at night a parked car shows no lamps and its headlamp glass is the dark twin;

@@ -248,7 +248,7 @@ static func _buildings(root: Node3D) -> void:
 			var out := Vector3(p.x / pow(Geo.PARK_RX + grow, 2), 0, p.z / pow(Geo.PARK_RZ + grow, 2)).normalized()
 			var centre := p + out * (d * 0.5)
 			var basis := Basis.looking_at(-out, Vector3.UP)
-			var t := Transform3D(basis.scaled(Vector3(w, h, d)), centre + Vector3(0, h * 0.5, 0))
+			var t := Transform3D(basis * Basis.from_scale(Vector3(w, h, d)), centre + Vector3(0, h * 0.5, 0))
 			xforms.append(t)
 			cols.append(FACADES[rng.randi() % FACADES.size()])
 			var cs := CollisionShape3D.new()
@@ -272,7 +272,7 @@ static func _buildings(root: Node3D) -> void:
 				var h := rng.randf_range(12.0, 42.0)
 				var centre = start + dir * (along + w * 0.5) + side * s * (Geo.AVENUE_W * 0.5 + 7.0 + d * 0.5)
 				var basis := Basis.looking_at(-side * s, Vector3.UP)
-				xforms.append(Transform3D(basis.scaled(Vector3(w, h, d)), centre + Vector3(0, h * 0.5, 0)))
+				xforms.append(Transform3D(basis * Basis.from_scale(Vector3(w, h, d)), centre + Vector3(0, h * 0.5, 0)))
 				cols.append(FACADES[rng.randi() % FACADES.size()])
 				if along < 260.0:
 					var cs := CollisionShape3D.new()

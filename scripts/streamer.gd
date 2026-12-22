@@ -674,6 +674,7 @@ func _furniture_plan(j: Dictionary) -> void:
 	var extra: Array = []
 	var count_all := 0
 	var rgrid := _road_grid(j["data"]["roads"])
+	j["rgrid"] = rgrid   # Phase 10k: the building models face the street (Buildings.front_sign)
 	var ri := -1
 	for r in j["data"]["roads"]:
 		ri += 1
@@ -1101,17 +1102,10 @@ func _blocks_cell(j: Dictionary) -> bool:
 		return true
 	var ids: PackedInt32Array = cells.pop_back()
 	var b: Array = j["data"]["bld"]
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = City.unit_box()
-	mm.instance_count = ids.size()
-	for n in ids.size():
-		var k := ids[n] * 7
-		var h: float = b[k + 4]
-		var basis := Basis(Vector3.UP, b[k + 5]).scaled(Vector3(b[k + 2], h, b[k + 3]))
-		mm.set_instance_transform(n, Transform3D(basis, Vector3(b[k], h * 0.5, b[k + 1])))
-		mm.set_instance_color(n, City.FACADES[int(b[k + 6]) % City.FACADES.size()])
+	var all_ids := ids
+	if Buildings.enabled():
+		ids = _model_buildings(j, ids)   # Phase 10k: the boxes a model took are drawn as that model
+	var mm := _box_multimesh(b, ids)
 	var parent := (j["node"] as Node3D).get_node("Blocks")
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "BlockCell"
@@ -1122,12 +1116,79 @@ func _blocks_cell(j: Dictionary) -> bool:
 	mmi.visibility_range_end_margin = 20.0
 	parent.add_child(mmi)
 	var tw := MultiMeshInstance3D.new()
-	tw.multimesh = mm
+	# the map twin keeps a box for every building, modelled ones included (the map camera is high up)
+	tw.multimesh = mm if all_ids.size() == ids.size() else _box_multimesh(b, all_ids)
 	tw.layers = MAP_LAYER
 	tw.material_override = flat(MAP_BLOCK)
 	tw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(tw)
 	return cells.is_empty()
+
+static func _box_multimesh(b: Array, ids: PackedInt32Array) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = City.unit_box()
+	mm.instance_count = ids.size()
+	for n in ids.size():
+		var k := ids[n] * 7
+		var h: float = b[k + 4]
+		# Phase 10k: scale in the box's own axes (Basis.scaled() scales in the parent's axes, which
+		# sheared every turned box away from its collision box)
+		var basis := Basis(Vector3.UP, b[k + 5]) * Basis.from_scale(Vector3(b[k + 2], h, b[k + 3]))
+		mm.set_instance_transform(n, Transform3D(basis, Vector3(b[k], h * 0.5, b[k + 1])))
+		mm.set_instance_color(n, City.FACADES[int(b[k + 6]) % City.FACADES.size()])
+	return mm
+
+## Phase 10k: the buildings of one cell that a catalog model fits, drawn as one near and one far
+## MultiMesh per model; returns the ids left for the facade boxes. Collision stays the tile's boxes.
+func _model_buildings(j: Dictionary, ids: PackedInt32Array) -> PackedInt32Array:
+	var b: Array = j["data"]["bld"]
+	var rgrid: Dictionary = j.get("rgrid", {})
+	var left := PackedInt32Array()
+	var by_model := {}   # name -> Array of Transform3D
+	for n in ids.size():
+		var k := ids[n] * 7
+		var w: float = b[k + 2]
+		var d: float = b[k + 3]
+		var h: float = b[k + 4]
+		var name := Buildings.choose(w, d, h, ids[n] * 31 + int(b[k + 6]))
+		if name == "" or Buildings.meshes(name).is_empty():
+			left.append(ids[n])
+			continue
+		var c := Vector3(b[k], 0, b[k + 1])
+		var yaw: float = b[k + 5]
+		if Buildings.front_sign(rgrid, c, yaw, d) < 0.0:
+			yaw += PI
+		var sc := Buildings.scale_for(name, w, d, h)
+		if not by_model.has(name):
+			by_model[name] = []
+		(by_model[name] as Array).append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(sc), c))
+	var parent := (j["node"] as Node3D).get_node("Blocks")
+	for name: String in by_model:
+		var xfs: Array = by_model[name]
+		var ms := Buildings.meshes(name)
+		for part in ["near", "far"]:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = ms[part]
+			mm.instance_count = xfs.size()
+			for i in xfs.size():
+				mm.set_instance_transform(i, xfs[i])
+			var mi := MultiMeshInstance3D.new()
+			mi.name = "Bld_%s_%s" % [name, part]
+			mi.multimesh = mm
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if part == "near":
+				mi.visibility_range_end = Buildings.NEAR_END
+				mi.visibility_range_end_margin = 10.0
+			else:
+				mi.visibility_range_begin = Buildings.NEAR_END
+				mi.visibility_range_begin_margin = 10.0
+				mi.visibility_range_end = BLOCK_RANGE
+				mi.visibility_range_end_margin = 20.0
+			parent.add_child(mi)
+	return left
 
 ## Collision boxes, SHAPES_PER_STEP a step, then the tree trunks and lamp poles. True when done.
 func _shapes(j: Dictionary) -> bool:

@@ -59,6 +59,9 @@ var frame_step_stage := -1
 var max_frame_build_ms := 0.0  # most build time spent in one frame (gameplay)
 var _step_avg_us := 300.0  # running mean of one step's cost (budget planning)
 var furniture_total := 0   # trees and lamps placed on streamed streets (v9.4)
+var joub_total := 0        # Phase 10m: joub_chenar pieces placed (smoke test)
+var kiosk_total := 0       # Phase 10m: news kiosks placed
+var booth_total := 0       # Phase 10m: phone booths placed
 var parked_total := 0      # parked cars on streamed main streets (v9.5)
 ## Phase 10h (owner: the cars parked along the streets cannot be got into): every street-parked
 ## instance as a slot {mi, i, mdl, xf, col, shape}; main swaps a real Car in for the one by the player.
@@ -653,6 +656,9 @@ static func _init_fx() -> void:
 	_fx["bench"] = _bench_mesh()
 	_fx["stop"] = _stop_mesh()
 	_fx["sign"] = _sign_mesh()
+	# Phase 10m: the Muse pack's street pieces (loaded here, on the loading screen)
+	for nm in [JOUB, KIOSK, BOOTH]:
+		Buildings.meshes(nm)
 	var cars := {}
 	for mdl in CarModels.model_names():
 		if STREET_PARKED_SKIP.has(mdl):
@@ -666,8 +672,27 @@ static func _init_fx() -> void:
 		built.free()
 	_fx["cars"] = cars
 
+## Phase 10m: the Muse pack's street pieces. joub_chenar (10 m of kerb, joob and one plane tree, along
+## its X; asphalt at +Z, sidewalk at -Z, origin on the asphalt) runs along both sides of every primary
+## and secondary street in place of the procedural trees; the news kiosk and phone booth stand, few,
+## on the sidewalk in front of shops. All drawn as MultiMesh per 80 m furniture cell: lod0 to 60 m from
+## the cell's middle (a cell's corner is 57 m from it, so the player's own cell is always lod0), lod1 on.
+const JOUB := "joub_chenar"
+const KIOSK := "news_kiosk"
+const BOOTH := "phone_booth"
+const JOUB_STEP := 10.0
+const JOUB_ALONG := 0.9      # the model's joob centre (local z) sits on the painted joob, hw + 0.85 out
+const JOUB_TREE_Z := -1.0    # the model's tree (local x 0)
+const PROP_NEAR := 60.0
+const JOUB_FAR := 260.0
+const KIOSK_FAR := 170.0
+
+static func joub_on() -> bool:
+	return not Buildings.meshes(JOUB).is_empty()
+
 func _furniture_plan(j: Dictionary) -> void:
 	_init_fx()
+	var joub := joub_on()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(j["file"])
 	var cells := {}   # Vector2i -> [trees, lamps]
@@ -697,6 +722,7 @@ func _furniture_plan(j: Dictionary) -> void:
 				continue
 			var d := (b - a) / L
 			var side := Vector3(-d.z, 0, d.x)
+			var seg_items: Array = []   # lamps, stops, signs, benches of this segment (no tree on them)
 			var k := carry
 			while k < L - 6.0:
 				var p := a + d * k
@@ -710,27 +736,31 @@ func _furniture_plan(j: Dictionary) -> void:
 							continue   # Phase 10h: a dual carriageway's other half (Azadi St.): no tree on the asphalt
 						var key := Vector2i(floori(q.x / FURN_CELL), floori(q.z / FURN_CELL))
 						if not cells.has(key):
-							cells[key] = [[], [], [], [], {}, []]
+							cells[key] = [[], [], [], [], {}, [], []]
 						var face := Basis.looking_at(-side * sgn, Vector3.UP)   # towards the road
 						if count % LAMP_EVERY == 0:
 							cells[key][1].append(Transform3D(face.scaled(Vector3.ONE * 1.25), q + Vector3(0, 0.15, 0)))
 							extra.append([q, 0.2])
+							seg_items.append(q)
 						elif cls == 2 and sgn > 0.0 and stop_carry >= 260.0 and k > 14.0 and k < L - 14.0:
 							# v9.5 A5: a bus stop on a main street every ~260 m, on the sidewalk
 							stop_carry = 0.0
 							var xf := Transform3D(face, q + side * sgn * 0.4)
 							cells[key][3].append(xf)
+							seg_items.append(xf.origin)
 							extra.append(["box", xf * Transform3D(Basis(), Vector3(0, 1.2, 0.75)), Vector3(3.6, 2.4, 0.2)])
 						elif rname != "" and sgn > 0.0 and sign_carry >= 220.0 and k > 10.0:
 							sign_carry = 0.0
 							cells[key][5].append([Transform3D(face, q + side * sgn * 0.6), rname])
+							seg_items.append(q)
 							extra.append([q + side * sgn * 0.6, 0.08])
 						elif count % 5 == 2:
 							# v9.5 A5: a bench in place of every fifth tree, facing the road
 							var xf := Transform3D(face, q)
 							cells[key][2].append(xf)
+							seg_items.append(q)
 							extra.append(["box", xf * Transform3D(Basis(), Vector3(0, 0.45, 0.0)), Vector3(1.8, 0.9, 0.6)])
-						else:
+						elif not joub:   # Phase 10m: the joub_chenar pieces bring the plane trees
 							cells[key][0].append(City.tree_variant(rng, q, 0.5, 0.8))
 							extra.append([q, 0.3])
 						count_all += 1
@@ -744,7 +774,7 @@ func _furniture_plan(j: Dictionary) -> void:
 								continue
 							var key := Vector2i(floori(q.x / FURN_CELL), floori(q.z / FURN_CELL))
 							if not cells.has(key):
-								cells[key] = [[], [], [], [], {}, []]
+								cells[key] = [[], [], [], [], {}, [], []]
 							var models: Array = _cars_fx().keys()
 							var mdl: String = models[rng.randi() % models.size()]
 							var xf := Transform3D(Basis.looking_at(d * sgn, Vector3.UP), q)
@@ -758,9 +788,80 @@ func _furniture_plan(j: Dictionary) -> void:
 							parked_total += 1
 				k += TREE_STEP
 			carry = k - L
+			if joub:
+				_joub_plan(j, rgrid, ri, hw, a, d, side, L, seg_items, cells, extra)
 	j["furn"] = cells.values()
 	j["extra_shapes"] = extra   # trunks and poles stop cars; added with the other shapes
 	furniture_total += count_all
+
+## Phase 10m: joub_chenar pieces end to end along one road segment, both sides, 6 m clear of its ends;
+## a piece is left out on a crossing, on any other road's asphalt (a dual carriageway's other half) or
+## where its tree would stand on a lamp, bus stop, sign or bench.
+func _joub_plan(j: Dictionary, rgrid: Dictionary, ri: int, hw: float, a: Vector3, d: Vector3, side: Vector3,
+		L: float, seg_items: Array, cells: Dictionary, extra: Array) -> void:
+	var n_p := floori((L - 12.0) / JOUB_STEP)
+	if n_p < 1:
+		return
+	var start := (L - n_p * JOUB_STEP) * 0.5
+	for pi in n_p:
+		var c := a + d * (start + (pi + 0.5) * JOUB_STEP)
+		if _crossing(j, c, ri, d):
+			continue
+		for sgn in [-1.0, 1.0]:
+			var out: Vector3 = side * sgn
+			var o: Vector3 = c + out * (hw + 0.85 + JOUB_ALONG)
+			var ok := true
+			for t in [-4.5, 0.0, 4.5]:
+				if _on_road(rgrid, c + d * t + out * (hw + 0.85), ri, 0.3):
+					ok = false
+					break
+			if not ok:
+				continue
+			# model +Z (asphalt) towards the road, X along it, Y up (right-handed)
+			var zx: Vector3 = -out
+			var xx: Vector3 = d if sgn < 0.0 else -d
+			var xf := Transform3D(Basis(xx, Vector3.UP, zx), o + Vector3(0, 0.01, 0))
+			var tree: Vector3 = xf * Vector3(0, 0, JOUB_TREE_Z)
+			for q: Vector3 in seg_items:
+				if Vector2(q.x - tree.x, q.z - tree.z).length() < 1.8:
+					ok = false
+					break
+			if not ok:
+				continue
+			var key := Vector2i(floori(o.x / FURN_CELL), floori(o.z / FURN_CELL))
+			if not cells.has(key):
+				cells[key] = [[], [], [], [], {}, [], []]
+			cells[key][6].append(xf)
+			extra.append([tree, 0.3])
+			joub_total += 1
+
+## Phase 10m: lod0 and lod1 MultiMeshes of one street piece in a furniture cell.
+static func _prop_pair(node: Node3D, mname: String, xfs: Array, far_end: float) -> void:
+	var ms := Buildings.meshes(mname)
+	if ms.is_empty() or xfs.is_empty():
+		return
+	for part in ["near", "far"]:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = ms[part]
+		mm.instance_count = xfs.size()
+		for i in xfs.size():
+			mm.set_instance_transform(i, xfs[i])
+		var mi := MultiMeshInstance3D.new()
+		mi.name = "Prop_%s_%s" % [mname, part]
+		mi.set_meta("prop", mname)
+		mi.add_to_group("street_props_" + part)
+		mi.multimesh = mm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if part == "near":
+			mi.visibility_range_end = PROP_NEAR
+			mi.visibility_range_end_margin = 6.0
+		else:
+			mi.visibility_range_begin = PROP_NEAR
+			mi.visibility_range_begin_margin = 6.0
+			mi.visibility_range_end = far_end
+			mi.visibility_range_end_margin = 10.0
+		node.add_child(mi)
 
 ## Phase 10h: every road segment of a tile in 32 m cells, for "is this point on the asphalt".
 const RGRID := 32.0
@@ -878,6 +979,8 @@ func _furniture_cell(j: Dictionary) -> bool:
 		node.add_child(mi)
 	if cell.size() > 5 and not (cell[5] as Array).is_empty():
 		_street_signs(node, cell[5])
+	if cell.size() > 6:
+		_prop_pair(node, JOUB, cell[6], JOUB_FAR)
 	var bymodel: Dictionary = cell[4]
 	for mdl in bymodel:
 		var list: Array = bymodel[mdl]
@@ -1149,6 +1252,7 @@ func _model_buildings(j: Dictionary, ids: PackedInt32Array) -> PackedInt32Array:
 	var left := PackedInt32Array()
 	var took := PackedInt32Array()
 	var by_model := {}   # name -> Array of Transform3D
+	var props := {}      # Phase 10m: 80 m furniture cell -> {kiosk: [], booth: []}
 	for n in ids.size():
 		var k := ids[n] * 7
 		var w: float = b[k + 2]
@@ -1163,6 +1267,7 @@ func _model_buildings(j: Dictionary, ids: PackedInt32Array) -> PackedInt32Array:
 		var yaw: float = b[k + 5]
 		var front := Buildings.front_sign(rgrid, c, yaw, d)
 		var xfs := Buildings.copies(ch[0], ch[1], c, yaw, w, d, h, front)
+		_shop_props(j, rgrid, ids[n], ch[0], c, yaw, w, d, front, props)
 		for i in xfs.size():
 			var name := Buildings.sibling(ch[0], i + ids[n])
 			if Buildings.meshes(name).is_empty():
@@ -1195,6 +1300,9 @@ func _model_buildings(j: Dictionary, ids: PackedInt32Array) -> PackedInt32Array:
 				mi.visibility_range_end = Buildings.FAR
 				mi.visibility_range_end_margin = 15.0
 			parent.add_child(mi)
+	for key in props:
+		_prop_pair(parent, KIOSK, props[key][KIOSK], KIOSK_FAR)
+		_prop_pair(parent, BOOTH, props[key][BOOTH], KIOSK_FAR)
 	if not took.is_empty():
 		var far := MultiMeshInstance3D.new()
 		far.name = "BlockCellFar"
@@ -1207,6 +1315,42 @@ func _model_buildings(j: Dictionary, ids: PackedInt32Array) -> PackedInt32Array:
 		far.visibility_range_end_margin = 20.0
 		parent.add_child(far)
 	return left
+
+## Phase 10m: few news kiosks and phone booths, on the street side of a shops row or a corner building:
+## a kiosk in front of about one such building in sixteen and a booth by another one in sixteen,
+## 2.2 m out from the front, facing the street, never on a road. Their boxes stop cars.
+func _shop_props(j: Dictionary, rgrid: Dictionary, id: int, mname: String, c: Vector3, yaw: float,
+		w: float, d: float, front: float, props: Dictionary) -> void:
+	if mname != "shops_row" and mname != "corner_building":
+		return
+	var hsh := (id * 7919 + 13) % 16
+	var want: Array = []
+	if hsh == 0:
+		want.append([KIOSK, -0.25, Vector3(3.0, 2.8, 2.6)])
+	elif hsh == 8:
+		want.append([BOOTH, 0.3, Vector3(1.2, 2.5, 1.2)])
+	if want.is_empty() or Buildings.meshes(want[0][0]).is_empty():
+		return
+	var turn := yaw + (0.0 if front > 0.0 else PI)
+	var basis := Basis(Vector3.UP, turn)
+	var fwd := basis * Vector3(0, 0, -1)   # towards the street
+	var along := Basis(Vector3.UP, yaw) * Vector3(1, 0, 0)
+	for wt in want:
+		var size: Vector3 = wt[2]
+		var p: Vector3 = c + fwd * (d * 0.5 + 0.8 + size.z * 0.5) + along * (w * float(wt[1]))
+		if _on_road(rgrid, p, -1, 0.6):
+			continue
+		var xf := Transform3D(basis, p + Vector3(0, 0.01, 0))
+		var key := Vector2i(floori(p.x / FURN_CELL), floori(p.z / FURN_CELL))
+		if not props.has(key):
+			props[key] = {KIOSK: [], BOOTH: []}
+		(props[key][wt[0]] as Array).append(xf)
+		if j.has("extra_shapes"):
+			(j["extra_shapes"] as Array).append(["box", xf * Transform3D(Basis(), Vector3(0, size.y * 0.5, 0)), size])
+		if wt[0] == KIOSK:
+			kiosk_total += 1
+		else:
+			booth_total += 1
 
 ## Collision boxes, SHAPES_PER_STEP a step, then the tree trunks and lamp poles. True when done.
 func _shapes(j: Dictionary) -> bool:

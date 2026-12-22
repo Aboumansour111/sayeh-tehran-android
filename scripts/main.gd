@@ -2680,6 +2680,15 @@ func _street_swap_test() -> String:
 	for n in streamer.find_children("Bld_*", "MultiMeshInstance3D", true, false):
 		bld_nodes += (n as MultiMeshInstance3D).multimesh.instance_count
 	print("SMOKE BUILDINGS catalog=%d instances=%d" % [Buildings.CATALOG.size(), bld_nodes])
+	# Phase 10m: the pack's street pieces (joub_chenar, kiosks, phone booths) in the loaded cells
+	var prop := {"joub_chenar": 0, "news_kiosk": 0, "phone_booth": 0}
+	var prop_mmi := 0
+	for part in ["near", "far"]:
+		for n in get_tree().get_nodes_in_group("street_props_" + part):
+			prop_mmi += 1
+			if part == "near":
+				prop[String(n.get_meta("prop"))] += (n as MultiMeshInstance3D).multimesh.instance_count
+	print("SMOKE STREETPROPS joub=%d kiosk=%d booth=%d multimeshes=%d planned joub=%d kiosk=%d booth=%d" % [prop["joub_chenar"], prop["news_kiosk"], prop["phone_booth"], prop_mmi, streamer.joub_total, streamer.kiosk_total, streamer.booth_total])
 	return "" if ok else "street parked car not swapped in"
 
 ## Phase 10h smoke: at night a parked car shows no lamps and its headlamp glass is the dark twin;

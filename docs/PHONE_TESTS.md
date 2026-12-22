@@ -4,7 +4,8 @@ What the owner saw when testing each build on his phone. Only the owner tests on
 here was tested by anyone else. Newest first.
 
 ## Build 170 (commit b7c095a), 2026-12-22
-- Bicycle: the kickstand stays down while riding. Open (task 2).
+- Bicycle: the kickstand stays down while riding. -> 10e: the stand is split off the frame mesh at load
+  (bicycle and motorbike 125) and shown only while parked.
 - Car lamps: still apart from the body and separate from it; when the car rocks left and right the lamps
   stay fixed on the screen. Worst current problem. -> 10d: lamps are children of the body node (or the
   bike's Lean pivot), placed on the model's own lamp surfaces; the model's headlamp glass glows at night.

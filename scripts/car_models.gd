@@ -94,6 +94,7 @@ static func _build_bike(model: String) -> Node3D:
 	root.add_child(lean)
 	var spin: Array = []
 	var bars: Array = []
+	var stands: Array = []
 	for lod in 2:
 		var inst: Node3D = load("%s%s_LOD%d.glb" % [ModelsV2.DIR, model, lod]).instantiate()
 		inst.name = "LOD%d" % lod
@@ -108,11 +109,117 @@ static func _build_bike(model: String) -> Node3D:
 		var h := inst.get_node_or_null("handlebar") as Node3D
 		if h:
 			bars.append({"node": h, "base": h.transform})
+		var stand := _split_stand(inst)
+		if stand:
+			stands.append(stand)
 	root.set_meta("spin", spin)
 	root.set_meta("bars", bars)
+	root.set_meta("stands", stands)   # Phase 10d: the kickstand, down only while parked (Car._update_stand)
 	var m: Dictionary = BIKES[model]
 	root.set_meta("box", AABB(Vector3(-m["wid"] * 0.5, 0, -m["len"] * 0.5), Vector3(m["wid"], 1.2, m["len"])))
 	return root
+
+## Phase 10d (owner, build 170: the bicycle's kickstand stays down while riding): the stand is part of
+## the frame mesh (bicycle_frame / motorbike_body, LOD0 and LOD1), so it is split off once per mesh into
+## its own "kickstand" MeshInstance3D beside the frame: the one connected piece of the frame that
+## reaches the ground (lowest point under 5 cm, under 35 cm tall). The car shows it only while parked.
+const STAND_NODES := ["bicycle_frame", "motorbike_body"]
+static var _stands := {}   # source mesh instance id -> [frame without stand, stand] or [] (none found)
+
+static func _split_stand(inst: Node3D) -> MeshInstance3D:
+	for c in inst.get_children():
+		var mi := c as MeshInstance3D
+		if mi == null or mi.mesh == null or not STAND_NODES.has(String(mi.name).trim_suffix("_lod1")):
+			continue
+		var key := mi.mesh.get_instance_id()
+		if not _stands.has(key):
+			_stands[key] = _stand_meshes(mi.mesh, mi.transform)
+		var pair: Array = _stands[key]
+		if pair.is_empty():
+			return null
+		var mat := mi.get_active_material(0)
+		mi.mesh = pair[0]
+		mi.set_surface_override_material(0, mat)
+		var st := MeshInstance3D.new()
+		st.name = "kickstand"
+		st.mesh = pair[1]
+		st.transform = mi.transform
+		st.set_surface_override_material(0, mat)
+		st.visibility_range_begin = mi.visibility_range_begin
+		st.visibility_range_begin_margin = mi.visibility_range_begin_margin
+		st.visibility_range_end = mi.visibility_range_end
+		st.visibility_range_end_margin = mi.visibility_range_end_margin
+		st.cast_shadow = mi.cast_shadow
+		inst.add_child(st)
+		return st
+	return null
+
+static func _uf_root(par: Array, x: int) -> int:
+	while int(par[x]) != x:
+		par[x] = par[int(par[x])]
+		x = int(par[x])
+	return x
+
+static func _stand_meshes(mesh: Mesh, xf: Transform3D) -> Array:
+	if mesh.get_surface_count() != 1:
+		return []
+	var a := mesh.surface_get_arrays(0)
+	if a.is_empty() or a[Mesh.ARRAY_VERTEX] == null:
+		return []   # headless: no mesh data
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	if v.is_empty() or idx.is_empty():
+		return []
+	# connected pieces by shared position (the export splits vertices along UV seams)
+	var key_of := {}
+	var vid := PackedInt32Array()
+	vid.resize(v.size())
+	for i in v.size():
+		var k := Vector3i((v[i] * 10000.0).round())
+		if not key_of.has(k):
+			key_of[k] = key_of.size()
+		vid[i] = key_of[k]
+	var par: Array = []   # union-find parents (an Array: shared by reference with _uf_root)
+	par.resize(key_of.size())
+	for i in par.size():
+		par[i] = i
+	for t in range(0, idx.size() - 2, 3):
+		var r0 := _uf_root(par, vid[idx[t]])
+		for j in [1, 2]:
+			var rj := _uf_root(par, vid[idx[t + j]])
+			if rj != r0:
+				par[rj] = r0
+	var lo := {}
+	var hi := {}
+	for i in v.size():
+		var r := _uf_root(par, vid[i])
+		var y := (xf * v[i]).y
+		lo[r] = minf(lo.get(r, INF), y)
+		hi[r] = maxf(hi.get(r, -INF), y)
+	var stand := {}
+	for r in lo:
+		if float(lo[r]) < 0.05 and float(hi[r]) - float(lo[r]) < 0.35:
+			stand[r] = true
+	if stand.is_empty() or stand.size() == lo.size():
+		return []
+	var keep_i := PackedInt32Array()
+	var stand_i := PackedInt32Array()
+	for t in range(0, idx.size() - 2, 3):
+		if stand.has(_uf_root(par, vid[idx[t]])):
+			stand_i.append_array([idx[t], idx[t + 1], idx[t + 2]])
+		else:
+			keep_i.append_array([idx[t], idx[t + 1], idx[t + 2]])
+	var out: Array = []
+	for part: PackedInt32Array in [keep_i, stand_i]:
+		var b := a.duplicate()
+		for ch in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
+			b[ch] = null
+		b[Mesh.ARRAY_INDEX] = part
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b)
+		am.surface_set_material(0, mesh.surface_get_material(0))
+		out.append(am)
+	return out
 
 ## Helper meshes some models ship with that must not be drawn.
 const HIDDEN := ["Collision", "ShadowCaster"]

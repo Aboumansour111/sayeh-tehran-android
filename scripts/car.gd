@@ -1009,9 +1009,22 @@ func _jolt_step(delta: float) -> void:
 func mass() -> float:
 	return half_l * half_w * 4.0 / 7.9 * (0.3 if is_bike else 1.0)
 
+## Phase 10d: a two-wheeler's kickstand is down only while parked; ridden, it is folded away (hidden).
+var _stand_down := true
+func _update_stand() -> void:
+	if not is_bike or visual == null:
+		return
+	var down := mode != Mode.PLAYER
+	if down == _stand_down:
+		return
+	_stand_down = down
+	for st: Node3D in visual.get_meta("stands", []):
+		st.visible = down
+
 func _physics_process(delta: float) -> void:
 	_jolt_step(delta)
 	_reverse_lamps()
+	_update_stand()
 	if mode == Mode.PLAYER:
 		_engine_sound(delta)
 		return

@@ -302,12 +302,30 @@ static func _flat_mat(b: StandardMaterial3D) -> StandardMaterial3D:
 			"chrome":
 				f.metallic = 0.9
 				f.roughness = 0.2
-			"gloss", "headl":
+			"gloss":
 				f.roughness = 0.3
+			"headl":
+				# Phase 10d: the model's own headlamp glass glows at night (energy set by set_flat_lamps;
+				# emission stays enabled so switching day/night never recompiles the shader)
+				f.roughness = 0.3
+				f.emission_enabled = true
+				f.emission = Color(1.0, 0.95, 0.80)
+				f.emission_energy_multiplier = _headl_glow
 			_:
 				f.roughness = 0.8
 		_flats[key] = f
 	return _flats[key]
+
+static var _headl_glow := 0.0
+## Phase 10d: night glow 0 (day) .. 1 (night) on the cars' own headlamp surfaces (shared flat finish).
+static func set_flat_lamps(night: float) -> void:
+	var g := 1.6 * clampf(night, 0.0, 1.0)
+	if is_equal_approx(g, _headl_glow):
+		return
+	_headl_glow = g
+	for key in _flats:
+		if String(key).begins_with("headl"):
+			(_flats[key] as StandardMaterial3D).emission_energy_multiplier = g
 
 ## Surface s of mesh with only position, normal and index, every vertex coloured col.
 static func _coloured(mesh: Mesh, s: int, col: Color) -> ArrayMesh:

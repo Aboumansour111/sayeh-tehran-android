@@ -452,6 +452,59 @@ static func _shell_z(pts: PackedVector3Array, x: float, y: float, front: bool, f
 		return fb
 	return float(zs.max()) if front else float(zs.min())
 
+## Phase 10d (owner, build 170: lamps still apart from the body): the lamp patches go on the model's
+## own lamp surfaces. Triangles of the merged Body whose material is a lamp (the "lamp"/"headl" flat
+## finishes, or a source material named light/lamp/tail/brake) in the front or rear fifth of the car
+## are grouped by side; each group gives the patch's centre and size. A group not found keeps the old
+## fitted spot. Returns {"f-1": [centre, half_size], "f1": ..., "r-1": ..., "r1": ...}.
+static func _is_lamp_mat(mat: Material) -> bool:
+	if mat == null:
+		return false
+	var n := mat.resource_name.to_lower()
+	return n.begins_with("car_flat_lamp") or n.begins_with("car_flat_headl") or n.contains("headl") \
+		or n.contains("light") or n.contains("lamp") or n.contains("tail") or n.contains("brake")
+
+func _lamp_spots(lo: Vector3, hi: Vector3) -> Dictionary:
+	var out := {}
+	if is_bike or visual == null:
+		return out
+	var body := visual.find_child("Body", true, false) as MeshInstance3D
+	if body == null or body.mesh == null:
+		return out
+	var xf := CarModels._rel_xform(body, visual)
+	var fifth := (hi.z - lo.z) * 0.2
+	var boxes := {}
+	for si in body.mesh.get_surface_count():
+		if not _is_lamp_mat(body.mesh.surface_get_material(si)):
+			continue
+		var a := body.mesh.surface_get_arrays(si)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		var n := idx.size() if not idx.is_empty() else v.size()
+		for t in range(0, n - 2, 3):
+			var p0 := xf * v[idx[t] if not idx.is_empty() else t]
+			var p1 := xf * v[idx[t + 1] if not idx.is_empty() else t + 1]
+			var p2 := xf * v[idx[t + 2] if not idx.is_empty() else t + 2]
+			var c := (p0 + p1 + p2) / 3.0
+			var end := ""
+			if c.z < lo.z + fifth:
+				end = "f"
+			elif c.z > hi.z - fifth:
+				end = "r"
+			if end == "" or absf(c.x) < (hi.x - lo.x) * 0.12:
+				continue
+			var key := end + ("-1" if c.x < 0.0 else "1")
+			if not boxes.has(key):
+				boxes[key] = AABB(p0, Vector3.ZERO)
+			var b: AABB = boxes[key]
+			boxes[key] = b.expand(p0).expand(p1).expand(p2)
+	for key in boxes:
+		var b: AABB = boxes[key]
+		if b.size.x < 0.03 or b.size.y < 0.02:
+			continue
+		out[key] = [b.get_center(), Vector2(clampf(b.size.x * 0.5, 0.05, 0.24), clampf(b.size.y * 0.5, 0.035, 0.12))]
+	return out
+
 ## Mesh 0: head and tail lamps. Mesh 1: reversing lamps.
 func _lamp_meshes_for() -> Array:
 	if _lamp_meshes.has(model):
@@ -477,18 +530,44 @@ func _lamp_meshes_for() -> Array:
 	rv.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var bs := SurfaceTool.new()
 	bs.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for x: float in xs:
-		var fz := _shell_z(pts, x, hy, true, lo.z) - 0.004
-		var bz := _shell_z(pts, x, ty, false, hi.z) + 0.004
-		MeshKit.quad(st, Vector3(x - sx, hy - sy, fz), Vector3(x + sx, hy - sy, fz), Vector3(x + sx, hy + sy, fz), Vector3(x - sx, hy + sy, fz), Vector3.FORWARD, Color(1.0, 0.97, 0.85))
-		MeshKit.quad(st, Vector3(x - sx, ty - sy, bz), Vector3(x + sx, ty - sy, bz), Vector3(x + sx, ty + sy, bz), Vector3(x - sx, ty + sy, bz), Vector3.BACK, Color(0.55, 0.04, 0.03))
-		# brake lamp: bigger and full red, a hair behind the tail lamp so it draws over it
-		var bk := 1.35
-		MeshKit.quad(bs, Vector3(x - sx * bk, ty - sy * bk, bz + 0.003), Vector3(x + sx * bk, ty - sy * bk, bz + 0.003), Vector3(x + sx * bk, ty + sy * bk, bz + 0.003), Vector3(x - sx * bk, ty + sy * bk, bz + 0.003), Vector3.BACK, Color(1.0, 0.06, 0.04))
+	var spots := _lamp_spots(lo, hi)
+	for x0: float in xs:
+		var side := "-1" if x0 < 0.0 else "1"
+		# front: the model's own headlamp when found, else the fitted spot
+		var x := x0
+		var y := hy
+		var fx := sx
+		var fy := sy
+		if spots.has("f" + side):
+			var c: Vector3 = spots["f" + side][0]
+			var h: Vector2 = spots["f" + side][1]
+			x = c.x
+			y = c.y
+			fx = h.x
+			fy = h.y
+		var fz := _shell_z(pts, x, y, true, lo.z, fx * 0.8, fy * 0.8) - 0.004
+		MeshKit.quad(st, Vector3(x - fx, y - fy, fz), Vector3(x + fx, y - fy, fz), Vector3(x + fx, y + fy, fz), Vector3(x - fx, y + fy, fz), Vector3.FORWARD, Color(1.0, 0.97, 0.85))
+		# rear: the model's own tail lamp when found
+		x = x0
+		y = ty
+		fx = sx
+		fy = sy
+		if spots.has("r" + side):
+			var c2: Vector3 = spots["r" + side][0]
+			var h2: Vector2 = spots["r" + side][1]
+			x = c2.x
+			y = c2.y
+			fx = h2.x
+			fy = h2.y
+		var bz := _shell_z(pts, x, y, false, hi.z, fx * 0.8, fy * 0.8) + 0.004
+		MeshKit.quad(st, Vector3(x - fx, y - fy, bz), Vector3(x + fx, y - fy, bz), Vector3(x + fx, y + fy, bz), Vector3(x - fx, y + fy, bz), Vector3.BACK, Color(0.55, 0.04, 0.03))
+		# brake lamp: a little bigger and full red, a hair behind the tail lamp so it draws over it
+		var bk := 1.15
+		MeshKit.quad(bs, Vector3(x - fx * bk, y - fy * bk, bz + 0.003), Vector3(x + fx * bk, y - fy * bk, bz + 0.003), Vector3(x + fx * bk, y + fy * bk, bz + 0.003), Vector3(x - fx * bk, y + fy * bk, bz + 0.003), Vector3.BACK, Color(1.0, 0.06, 0.04))
 		if not is_bike:
 			var rx := x * 0.55
-			var rz := _shell_z(pts, rx, ty, false, hi.z, 0.07, 0.05) + 0.006
-			MeshKit.quad(rv, Vector3(rx - 0.07, ty - 0.05, rz), Vector3(rx + 0.07, ty - 0.05, rz), Vector3(rx + 0.07, ty + 0.05, rz), Vector3(rx - 0.07, ty + 0.05, rz), Vector3.BACK, Color(1.0, 1.0, 1.0))
+			var rz := _shell_z(pts, rx, y, false, hi.z, 0.07, 0.05) + 0.006
+			MeshKit.quad(rv, Vector3(rx - 0.07, y - 0.05, rz), Vector3(rx + 0.07, y - 0.05, rz), Vector3(rx + 0.07, y + 0.05, rz), Vector3(rx - 0.07, y + 0.05, rz), Vector3.BACK, Color(1.0, 1.0, 1.0))
 	var m := st.commit()
 	m.surface_set_material(0, _lamp_material())
 	var r: ArrayMesh = null
@@ -504,6 +583,13 @@ func _add_lamps() -> void:
 	if CarModels.VANS.has(model) or CarModels.spec(model).get("pedal", false):
 		return
 	var lm := _lamp_meshes_for()
+	# Phase 10d (owner: lamps stayed put on screen while the car rocked): every lamp is a child of the
+	# body itself (the visual root, which pitches, rolls and lifts on kerbs, or the bike's Lean pivot),
+	# never of the car root and never top_level, so it moves and tilts with the body.
+	var holder: Node3D = visual
+	var lp := visual.get_node_or_null("Lean") as Node3D
+	if lp:
+		holder = lp
 	var lamps := MeshInstance3D.new()
 	lamps.name = "Lamps"
 	lamps.mesh = lm[0]
@@ -511,7 +597,7 @@ func _add_lamps() -> void:
 	lamps.visibility_range_end = 140.0
 	lamps.add_to_group("car_lamps")
 	lamps.visible = Streamer.lamps_on
-	add_child(lamps)
+	holder.add_child(lamps)
 	if lm[1] != null:
 		_rev_lamps = MeshInstance3D.new()
 		_rev_lamps.name = "ReverseLamps"
@@ -519,14 +605,14 @@ func _add_lamps() -> void:
 		_rev_lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_rev_lamps.visibility_range_end = 80.0
 		_rev_lamps.visible = false
-		add_child(_rev_lamps)
+		holder.add_child(_rev_lamps)
 	_brake_lamps = MeshInstance3D.new()
 	_brake_lamps.name = "BrakeLamps"
 	_brake_lamps.mesh = lm[3]
 	_brake_lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_brake_lamps.visibility_range_end = 120.0
 	_brake_lamps.visible = false
-	add_child(_brake_lamps)
+	holder.add_child(_brake_lamps)
 	var pool := MeshInstance3D.new()
 	pool.name = "LampPool"
 	pool.mesh = Streamer._pool_mesh()
@@ -536,7 +622,7 @@ func _add_lamps() -> void:
 	pool.visibility_range_end = 70.0
 	pool.add_to_group("car_lamps")
 	pool.visible = Streamer.lamps_on
-	add_child(pool)
+	visual.add_child(pool)
 
 ## Reversing lamps follow the gear: on while the car rolls backwards (checked every physics frame,
 ## one compare; the visibility is written only when it changes).

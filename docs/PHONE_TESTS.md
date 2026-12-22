@@ -3,6 +3,14 @@
 What the owner saw when testing each build on his phone. Only the owner tests on the phone; nothing
 here was tested by anyone else. Newest first.
 
+## Build 170 (commit b7c095a), 2026-12-22
+- Bicycle: the kickstand stays down while riding. Open (task 2).
+- Car lamps: still apart from the body and separate from it; when the car rocks left and right the lamps
+  stay fixed on the screen. Worst current problem. -> 10d: lamps are children of the body node (or the
+  bike's Lean pivot), placed on the model's own lamp surfaces; the model's headlamp glass glows at night.
+- None of the new cars (Logan, Xantia, Zamyad, 206, 206 sedan) are in the game. Open (task 3).
+- Buttons are still not in an open-world (GTA-like) style. Open (task 4).
+
 ## Build 169 (commit ae30ec4), 2026-12-22
 - Benz 190 body: fixed (was only wheels).
 - Head/tail lamps still stand slightly off the body. -> 10c: lamp face at the most recessed point.

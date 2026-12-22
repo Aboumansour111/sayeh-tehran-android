@@ -26,6 +26,11 @@ var path := PackedVector3Array()
 var path_i := 0
 var path_s := 0.0
 const LANE_OFF := 2.6
+## Phase 10z: extra metres to the right per path segment (a divided avenue's other carriageway, so the
+## car keeps to the right-hand side; main.lane_shift); eased at SIDE_RATE m/s, -1 snaps on placement.
+var path_side := PackedFloat32Array()
+var _side := -1.0
+const SIDE_RATE := 3.0
 var world: Node  # main, for obstacle queries
 
 const MAX_SPEED := 24.0
@@ -1136,7 +1141,9 @@ func _follow_path(delta: float, wheels: bool) -> void:
 	if d.length() < 0.01:
 		return
 	d = d.normalized()
-	var p := a.lerp(b, clampf(path_s / maxf(a.distance_to(b), 0.01), 0.0, 1.0)) + Vector3(-d.z, 0, d.x) * LANE_OFF
+	var want := LANE_OFF + (path_side[path_i] if path_i < path_side.size() else 0.0)
+	_side = want if _side < 0.0 else move_toward(_side, want, SIDE_RATE * delta)
+	var p := a.lerp(b, clampf(path_s / maxf(a.distance_to(b), 0.01), 0.0, 1.0)) + Vector3(-d.z, 0, d.x) * _side
 	p.y = 0.0
 	var goal := Basis.looking_at(d, Vector3.UP)
 	var k := clampf(delta * (2.0 + rejoin * 4.0), 0.0, 1.0)

@@ -174,11 +174,22 @@ func _build_graph() -> void:
 	var id := pts.size()
 	astar.add_point(id, drop)
 	astar.connect_points(near, id)
+	# Phase 10z: right-hand lanes on the divided avenues (tools/lane_sides.py)
+	if FileAccess.file_exists("res://assets/map/lanes.json"):
+		var ln: Dictionary = JSON.parse_string(FileAccess.open("res://assets/map/lanes.json", FileAccess.READ).get_as_text())
+		for e in ln["sides"]:
+			_lanes[int(e[0]) * 65536 + int(e[1])] = float(e[2])
 	var idx: Dictionary = JSON.parse_string(FileAccess.open("res://assets/map/index.json", FileAccess.READ).get_as_text())
 	for l in idx["labels"]:
 		map_labels.append([l["name"], l["x"], l["z"], 18])
 	for a in idx["areas"]:
 		map_labels.append([a["name"], a["x"], a["z"], 24])
+
+## Phase 10z: driving graph point a -> b, how many metres further right than LANE_OFF the car keeps
+## (the other carriageway of a divided avenue); 0 on every other road.
+var _lanes := {}
+func lane_shift(a: int, b: int) -> float:
+	return _lanes.get(a * 65536 + b, 0.0)
 
 func target() -> Vector3:
 	return waypoint if waypoint != Vector3.INF else goal

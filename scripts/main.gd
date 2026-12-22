@@ -725,10 +725,17 @@ func _give_route(c: Car, from_id: int) -> bool:
 	var to := _street_point_near(ui.map.astar.get_point_position(from_id), 250.0, 700.0)
 	if to < 0:
 		return false
-	var route: PackedVector3Array = ui.map.astar.get_point_path(from_id, to)
-	if route.size() < 2:
+	var ids: PackedInt64Array = ui.map.astar.get_id_path(from_id, to)
+	if ids.size() < 2:
 		return false
+	var route := PackedVector3Array()
+	var side := PackedFloat32Array()
+	for k in ids.size():
+		route.append(ui.map.astar.get_point_position(ids[k]))
+		if k > 0:
+			side.append(ui.map.lane_shift(ids[k - 1], ids[k]))
 	c.path = route
+	c.path_side = side
 	c.path_i = 0
 	c.path_s = 0.0
 	return true
@@ -762,6 +769,7 @@ func _update_street_traffic(delta: float) -> void:
 			var id := _street_point_near(pp, 110.0, 260.0, true)
 			if id >= 0 and _give_route(c, id):
 				c.global_position = c.path[0]
+				c._side = -1.0   # Phase 10z: placed straight into its lane
 				c.speed = c.cruise
 				c.rejoin = 1.0
 				moved += 1
@@ -2580,6 +2588,29 @@ func _gate3_test() -> String:
 	for i in 60:
 		c0._traffic(1.0 / 30.0)
 	print("STREET traffic: %d of %d cars on routes; first moved %.1f m in 2 s" % [placed, street_cars.size(), p0.distance_to(c0.global_position)])
+	# Phase 10z: on a divided avenue's wrong carriageway the car keeps to the right of the other one
+	var lk: Array = ui.map._lanes.keys()
+	if lk.size() < 500:
+		return "lanes: only %d right-hand shifts loaded" % lk.size()
+	var la := int(lk[0]) / 65536
+	var lb := int(lk[0]) % 65536
+	var pa: Vector3 = ui.map.astar.get_point_position(la)
+	var pb: Vector3 = ui.map.astar.get_point_position(lb)
+	var keep_path := c0.path
+	var keep_side := c0.path_side
+	c0.path = PackedVector3Array([pa, pb])
+	c0.path_side = PackedFloat32Array([ui.map.lane_shift(la, lb)])
+	c0.path_i = 0
+	c0.path_s = 0.5
+	c0._side = -1.0
+	c0._follow_path(0.0, false)
+	var ld := (pb - pa).normalized()
+	var lat := (c0.global_position - pa).dot(Vector3(-ld.z, 0, ld.x))
+	print("LANES: %d shifts; car %.1f m right of its line (shift %.1f)" % [lk.size(), lat, ui.map.lane_shift(la, lb)])
+	c0.path = keep_path
+	c0.path_side = keep_side
+	if absf(lat - Car.LANE_OFF - ui.map.lane_shift(la, lb)) > 0.3:
+		return "lanes: car not on the right-hand carriageway"
 	if placed < 4:
 		return "street traffic: only %d cars on routes" % placed
 	print("AREA at the start: %s; street at the chase start: %s" % [an, rn])

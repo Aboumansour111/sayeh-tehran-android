@@ -3,6 +3,15 @@
 What the owner saw when testing each build on his phone. Only the owner tests on the phone; nothing
 here was tested by anyone else. Newest first.
 
+## Build 205 (commit 1b8b901), 2026-12-23
+- Graphics levels now make a difference. At Azadi Square, standing still: low ~30 FPS (its cap), medium
+  ~30, high ~25. Driving fast: high up to ~47, low stays ~30 (cap).
+- HUD on high at the square: FPS 24-26, 38.5-41.7 ms; cpu script ~17 ms, physics 6.0-7.3 ms, render
+  4.2-7.8 ms; draw 181-198 (HUD 15-18), ~800k tris, res 0.60. Script time is the biggest cost. Open
+  (stage 2-3).
+- Some street cars drive on the left (English lanes). -> 10z: right-hand lanes on divided avenues.
+- The cpu line shows the script figure in Persian digits mixed with Latin ones. Open (small).
+
 ## Build 192 (commit 37a68d3), 2026-12-22
 - Lag: not much, but could be smoother. Open (performance).
 - Graphics level (automatic / low / medium / high): no visible difference between the levels. Open: the

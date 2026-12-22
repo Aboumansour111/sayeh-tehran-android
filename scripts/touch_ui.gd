@@ -30,6 +30,8 @@ var credits_box: Control
 var credits_btn: Control
 var free_btn: Control
 var wallet_lbl: Label   # phase 2: money and reputation, under the minimap
+var clock_lbl: Label    # Phase 10h: the game clock over the minimap
+var clock_text := ""
 var area_lbl: Label   # v9.3: neighbourhood name, fades in and out at the bottom
 var _area_t := 0.0
 var font_b: FontFile
@@ -83,7 +85,7 @@ func _ready() -> void:
 	root.add_child(crosshair)
 	objective = _label(font_b, 26, HORIZONTAL_ALIGNMENT_RIGHT)
 	objective.anchor_left = 0.35; objective.anchor_right = 1.0
-	objective.offset_left = 0; objective.offset_right = -28; objective.offset_top = 22; objective.offset_bottom = 120
+	objective.offset_left = 0; objective.offset_right = -112; objective.offset_top = 22; objective.offset_bottom = 120
 	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(objective)
 	message = _label(font_b, 30, HORIZONTAL_ALIGNMENT_CENTER)
@@ -105,6 +107,15 @@ func _ready() -> void:
 	wallet_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	wallet_lbl.visible = false
 	root.add_child(wallet_lbl)
+	# Phase 10h: the game clock (Persian digits) over the minimap; same font, size and outline as the
+	# wallet line and next to it in draw order, so its glyphs batch with it (no new draw call)
+	clock_lbl = _label(font_r, 20, HORIZONTAL_ALIGNMENT_CENTER)
+	clock_lbl.position = Vector2(28, 80)
+	clock_lbl.size = Vector2(230, 28)
+	clock_lbl.add_theme_constant_override("outline_size", 6)
+	clock_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	clock_lbl.visible = false
+	root.add_child(clock_lbl)
 	# v8 stage 5a: minimap (tap = full map)
 	map = Minimap.new()
 	map.visible = false
@@ -352,6 +363,7 @@ func show_title(v: bool) -> void:
 	objective.visible = not v
 	timer_lbl.visible = not v
 	wallet_lbl.visible = not v
+	clock_lbl.visible = not v
 	crosshair.visible = not v
 
 ## Neighbourhood banner (GTA style): fades in, holds, fades out over 4 s.
@@ -380,7 +392,7 @@ func _draw_btn_bg() -> void:
 				fill = Color(edge.r, edge.g, edge.b, 0.42)
 			_round_rect(verts, cols, r, float(sb.corner_radius_top_left), float(sb.border_width_left) + (1.0 if down else 0.0), fill, edge)
 			if ICONS.has(id):
-				_icon(verts, cols, id, r, Color(1, 1, 1, 0.95 if down else 0.82))
+				_icon(verts, cols, _icon_key(id), r, Color(1, 1, 1, 0.95 if down else 0.82))
 	if verts.is_empty():
 		return
 	var arr := []
@@ -419,10 +431,10 @@ static func _round_rect(verts: PackedVector2Array, cols: PackedColorArray, r: Re
 
 ## Phase 10g (task 4, part 1): every round button but the mission ones (fire, action) is an icon drawn
 ## in this one mesh, our own simple shapes (nothing copied): no label, so fewer HUD draw calls.
-const ICONS := ["steer_l", "steer_r", "gas", "brake", "horn", "jump", "sprint", "cam", "reset", "settings", "radio", "car"]
+const ICONS := ["steer_l", "steer_r", "gas", "brake", "horn", "jump", "sprint", "cam", "reset", "settings", "radio", "car", "fire", "action"]
 const ICON_TINT := {"steer_l": Color(1, 1, 1, 0.55), "steer_r": Color(1, 1, 1, 0.55),
 	"gas": Color(0.35, 0.95, 0.55, 0.75), "brake": Color(1.0, 0.38, 0.32, 0.75), "horn": Color(1.0, 0.85, 0.35, 0.7),
-	"car": Color(0.45, 0.80, 1.0, 0.75)}
+	"car": Color(0.45, 0.80, 1.0, 0.75), "fire": Color(1.0, 0.62, 0.25, 0.75), "action": Color(0.55, 0.95, 0.90, 0.75)}
 
 static func _arc(verts: PackedVector2Array, cols: PackedColorArray, c: Vector2, r0: float, r1: float, a0: float, a1: float, col: Color, seg := 16) -> void:
 	for i in seg:
@@ -447,6 +459,21 @@ static func _tri(verts: PackedVector2Array, cols: PackedColorArray, a: Vector2, 
 static func _quad(verts: PackedVector2Array, cols: PackedColorArray, r: Rect2, col: Color) -> void:
 	_tri(verts, cols, r.position, r.position + Vector2(r.size.x, 0), r.end, col)
 	_tri(verts, cols, r.position, r.end, r.position + Vector2(0, r.size.y), col)
+
+## Phase 10h: fire and action change meaning with the mission, so their icon follows the label text.
+func _icon_key(id: String) -> String:
+	if id == "fire" or id == "action":
+		var t := (buttons[id].get_node("Text") as Label).text
+		if t.contains("دوربین"):
+			return "cam"
+		if t.contains("از نو"):
+			return "reset"
+		if t.contains("دستگیر"):
+			return "hold"
+		if t.contains("شناسایی"):
+			return "eye"
+		return "burst"
+	return id
 
 static func _icon(verts: PackedVector2Array, cols: PackedColorArray, id: String, r: Rect2, col: Color) -> void:
 	var c := r.get_center()
@@ -531,6 +558,37 @@ static func _icon(verts: PackedVector2Array, cols: PackedColorArray, id: String,
 			_quad(verts, cols, Rect2(c + Vector2(s * 0.04, -s * 0.03), Vector2(s * 0.16, s * 0.04)), col)
 			_quad(verts, cols, Rect2(c + Vector2(s * 0.04, s * 0.06), Vector2(s * 0.16, s * 0.04)), col)
 			_tri(verts, cols, c + Vector2(s * 0.14, -s * 0.10), c + Vector2(s * 0.24, -s * 0.30), c + Vector2(s * 0.19, -s * 0.10), col)
+		"eye":
+			# identify: an eye, two lid arcs as a lens shape, a dark iris ring and a pupil (our own design)
+			for k in 10:
+				var x0 := -0.26 + 0.052 * k
+				var x1 := x0 + 0.052
+				var y0 := 0.15 * (1.0 - pow(x0 / 0.26, 2))
+				var y1 := 0.15 * (1.0 - pow(x1 / 0.26, 2))
+				var a := Color(col.r, col.g, col.b, col.a * 0.35)
+				_tri(verts, cols, c + Vector2(x0, -y0) * s, c + Vector2(x1, -y1) * s, c + Vector2(x1, y1) * s, a)
+				_tri(verts, cols, c + Vector2(x0, -y0) * s, c + Vector2(x1, y1) * s, c + Vector2(x0, y0) * s, a)
+			_arc(verts, cols, c, s * 0.07, s * 0.11, 0.0, TAU, col)
+			_disc(verts, cols, c, s * 0.04, col, 10)
+		"hold":
+			# stop and hold: two chevrons closing in on a dot (our own design, no badge, no cuffs)
+			for d: float in [-1.0, 1.0]:
+				var x: float = c.x - d * s * 0.24
+				var t := s * 0.06
+				_tri(verts, cols, Vector2(x, c.y - s * 0.16), Vector2(x + d * s * 0.12, c.y), Vector2(x + d * s * 0.12 - d * t, c.y), col)
+				_tri(verts, cols, Vector2(x, c.y - s * 0.16), Vector2(x + d * s * 0.12 - d * t, c.y), Vector2(x - d * t, c.y - s * 0.16), col)
+				_tri(verts, cols, Vector2(x + d * s * 0.12, c.y), Vector2(x, c.y + s * 0.16), Vector2(x - d * t, c.y + s * 0.16), col)
+				_tri(verts, cols, Vector2(x + d * s * 0.12, c.y), Vector2(x - d * t, c.y + s * 0.16), Vector2(x + d * s * 0.12 - d * t, c.y), col)
+			_disc(verts, cols, c, s * 0.06, col, 12)
+		"burst":
+			# fire: an eight-ray burst round a disc
+			_disc(verts, cols, c, s * 0.08, col, 12)
+			for k in 8:
+				var a := TAU * k / 8.0 + PI / 8.0
+				var d := Vector2(cos(a), sin(a))
+				var n := Vector2(-d.y, d.x)
+				var ray := 0.30 if k % 2 == 0 else 0.22
+				_tri(verts, cols, c + d * s * 0.11 - n * s * 0.035, c + d * s * ray, c + d * s * 0.11 + n * s * 0.035, col)
 		"car":
 			# a car door with its window and handle (get in / get out)
 			_quad(verts, cols, Rect2(c + Vector2(-s * 0.20, -s * 0.06), Vector2(s * 0.40, s * 0.30)), Color(col.r, col.g, col.b, col.a * 0.45))
@@ -563,6 +621,8 @@ func _process(_d: float) -> void:
 	if wallet_lbl and wallet_lbl.visible and Progress.changed:   # only after the title, never during loading
 		Progress.changed = false
 		wallet_lbl.text = Progress.hud_line()
+	if clock_lbl and clock_lbl.visible and clock_lbl.text != clock_text:
+		clock_lbl.text = clock_text   # main sets clock_text; written only when the minute changes
 	if _area_t > 0.0:
 		_area_t = maxf(_area_t - _d, 0.0)
 		area_lbl.modulate.a = clampf(minf((4.0 - _area_t) / 0.6, _area_t / 0.9), 0.0, 1.0)
@@ -714,9 +774,15 @@ func _apply_layout() -> void:
 	for id in specs:
 		var sp: Array = specs[id]
 		var p: Control = buttons[id]
-		if id == "settings":   # bottom centre, fixed size
-			p.anchor_left = 0.5; p.anchor_right = 0.5; p.anchor_top = 1.0; p.anchor_bottom = 1.0
-			p.offset_left = -65; p.offset_right = 65; p.offset_top = -78; p.offset_bottom = -22
+		if id == "settings":   # Phase 10h: a round gear in the top-right corner
+			p.anchor_left = 1.0; p.anchor_right = 1.0; p.anchor_top = 0.0; p.anchor_bottom = 0.0
+			p.offset_left = -88; p.offset_right = -20; p.offset_top = 20; p.offset_bottom = 88
+			continue
+		if id == "car":   # Phase 10h: get in / out at the top right, under the gear
+			var cs: float = sp[1] * btn_scale
+			p.anchor_left = 1.0; p.anchor_right = 1.0; p.anchor_top = 0.0; p.anchor_bottom = 0.0
+			p.offset_left = -54 - cs * 0.5; p.offset_right = -54 + cs * 0.5
+			p.offset_top = 104; p.offset_bottom = 104 + cs
 			continue
 		var off: Vector2 = sp[0]
 		var size: float = sp[1] * btn_scale

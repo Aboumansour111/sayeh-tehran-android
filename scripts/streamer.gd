@@ -60,6 +60,9 @@ var max_frame_build_ms := 0.0  # most build time spent in one frame (gameplay)
 var _step_avg_us := 300.0  # running mean of one step's cost (budget planning)
 var furniture_total := 0   # trees and lamps placed on streamed streets (v9.4)
 var parked_total := 0      # parked cars on streamed main streets (v9.5)
+## Phase 10h (owner: the cars parked along the streets cannot be got into): every street-parked
+## instance as a slot {mi, i, mdl, xf, col, shape}; main swaps a real Car in for the one by the player.
+var parked_slots: Array = []
 var baked := {}            # file -> {"tex": ImageTexture, "rect": Rect2} (kept after the tile is freed)
 var _bake_q: Array = []
 var _bake_vp: SubViewport
@@ -664,7 +667,10 @@ func _furniture_plan(j: Dictionary) -> void:
 	var cells := {}   # Vector2i -> [trees, lamps]
 	var extra: Array = []
 	var count_all := 0
+	var rgrid := _road_grid(j["data"]["roads"])
+	var ri := -1
 	for r in j["data"]["roads"]:
+		ri += 1
 		var cls: int = int(r[0])
 		if cls < 2 or cls > 3:   # primary and secondary only (motorways have no sidewalk trees)
 			continue
@@ -693,6 +699,8 @@ func _furniture_plan(j: Dictionary) -> void:
 					count += 1
 					for sgn in [-1.0, 1.0]:
 						var q: Vector3 = p + side * off * sgn
+						if _on_road(rgrid, q, -1, 1.0):
+							continue   # Phase 10h: a dual carriageway's other half (Azadi St.): no tree on the asphalt
 						var key := Vector2i(floori(q.x / FURN_CELL), floori(q.z / FURN_CELL))
 						if not cells.has(key):
 							cells[key] = [[], [], [], [], {}, []]
@@ -725,7 +733,7 @@ func _furniture_plan(j: Dictionary) -> void:
 							if rng.randf() < 0.5:
 								continue
 							var q: Vector3 = p + d * 6.0 + side * (hw - 1.05) * sgn
-							if _crossing(j, q, -1, d):
+							if _crossing(j, q, -1, d) or _on_road(rgrid, q, ri, 1.2):
 								continue
 							var key := Vector2i(floori(q.x / FURN_CELL), floori(q.z / FURN_CELL))
 							if not cells.has(key):
@@ -737,14 +745,53 @@ func _furniture_plan(j: Dictionary) -> void:
 							var bymodel: Dictionary = cells[key][4]
 							if not bymodel.has(mdl):
 								bymodel[mdl] = []
-							bymodel[mdl].append([xf, col])
-							extra.append(["box", xf * Transform3D(Basis(), Vector3(0, 0.75, 0)), Vector3(1.8, 1.5, 4.4)])
+							var slot := {"mdl": mdl, "xf": xf, "col": col, "mi": null, "i": -1, "shape": null}
+							bymodel[mdl].append([xf, col, slot])
+							extra.append(["box", xf * Transform3D(Basis(), Vector3(0, 0.75, 0)), Vector3(1.8, 1.5, 4.4), slot])
 							parked_total += 1
 				k += TREE_STEP
 			carry = k - L
 	j["furn"] = cells.values()
 	j["extra_shapes"] = extra   # trunks and poles stop cars; added with the other shapes
 	furniture_total += count_all
+
+## Phase 10h: every road segment of a tile in 32 m cells, for "is this point on the asphalt".
+const RGRID := 32.0
+static func _road_grid(roads: Array) -> Dictionary:
+	var g := {}
+	for i in roads.size():
+		var r: Array = roads[i]
+		var hw := float(r[1]) * 0.5
+		var pts: Array = r[2]
+		for k in range(1, pts.size() / 2):
+			var a := Vector2(pts[k * 2 - 2], pts[k * 2 - 1])
+			var b := Vector2(pts[k * 2], pts[k * 2 + 1])
+			var lo := Vector2(minf(a.x, b.x), minf(a.y, b.y)) - Vector2(hw + 2.0, hw + 2.0)
+			var hi := Vector2(maxf(a.x, b.x), maxf(a.y, b.y)) + Vector2(hw + 2.0, hw + 2.0)
+			for cx in range(floori(lo.x / RGRID), floori(hi.x / RGRID) + 1):
+				for cz in range(floori(lo.y / RGRID), floori(hi.y / RGRID) + 1):
+					var key := Vector2i(cx, cz)
+					if not g.has(key):
+						g[key] = []
+					g[key].append([a, b, hw, i])
+	return g
+
+## True when q lies on a road of the grid (within its half width + margin), road `skip` aside.
+static func _on_road(g: Dictionary, q: Vector3, skip: int, margin: float) -> bool:
+	var p := Vector2(q.x, q.z)
+	var key := Vector2i(floori(p.x / RGRID), floori(p.y / RGRID))
+	if not g.has(key):
+		return false
+	for sg: Array in g[key]:
+		if int(sg[3]) == skip:
+			continue
+		var a: Vector2 = sg[0]
+		var b: Vector2 = sg[1]
+		var ab := b - a
+		var t := 0.0 if ab.length_squared() < 0.0001 else clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		if p.distance_to(a + ab * t) < float(sg[2]) + margin:
+			return true
+	return false
 
 ## Visibility ranges are measured to each instance's box centre, so the street furniture is cut into
 ## 80 m cells (a whole 640 m tile would vanish while its trees stood right beside the camera).
@@ -832,10 +879,15 @@ func _furniture_cell(j: Dictionary) -> bool:
 		mm.use_custom_data = true
 		mm.mesh = _cars_fx()[mdl]
 		mm.instance_count = list.size()
+		var mi := MultiMeshInstance3D.new()
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])
 			mm.set_instance_custom_data(i, list[i][1])
-		var mi := MultiMeshInstance3D.new()
+			if list[i].size() > 2:
+				var slot: Dictionary = list[i][2]
+				slot["mi"] = mi
+				slot["i"] = i
+				parked_slots.append(slot)
 		mi.name = "Parked"
 		mi.multimesh = mm
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1104,6 +1156,8 @@ func _shapes(j: Dictionary) -> bool:
 			bx.size = ex[i][2]
 			cs.shape = bx
 			cs.transform = ex[i][1]
+			if ex[i].size() > 3:
+				(ex[i][3] as Dictionary)["shape"] = cs   # Phase 10h: a parked car's box, off while swapped
 		else:
 			var cyl := CylinderShape3D.new()
 			cyl.radius = ex[i][1]

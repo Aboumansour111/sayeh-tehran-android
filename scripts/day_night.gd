@@ -1,11 +1,11 @@
 class_name DayNight
 extends Node
-## Phase 5: day and night. A game day lasts DAY_S real seconds (16 minutes). The owner's golden-hour sky
+## Phase 5: day and night. A game day lasts DAY_S real seconds (48 minutes since 10h). The owner's golden-hour sky
 ## panorama stays (its sun is fixed in the west), so daytime looks as before and the night is the same sky
 ## dimmed and cooled, with a weak blue moonlight. The sun's shadow pass is switched off at night, which
 ## also saves the phone a pass. Values move every UPDATE_S, not every frame; the hour is kept in the save.
 
-const DAY_S := 960.0
+const DAY_S := 2880.0   # Phase 10h (owner): one game hour = 2 real minutes, a day 48 minutes
 const UPDATE_S := 0.25
 const START_HOUR := 17.0
 

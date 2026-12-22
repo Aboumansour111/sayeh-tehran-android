@@ -3,6 +3,13 @@
 What the owner saw when testing each build on his phone. Only the owner tests on the phone; nothing
 here was tested by anyone else. Newest first.
 
+## Build 179 (commit 37c3403), 2026-12-22
+- Day/night speed: owner chose one game hour = 2 real minutes. -> 10h: DAY_S 2880 (48 min day).
+- Cars parked along the streets cannot be got into. -> 10h: the one by the player is swapped for a real Car.
+- Between Azadi and Enghelab squares the middle of the street is full of trees. -> 10h: no street furniture
+  or parked car on another road's asphalt (dual carriageways).
+- Enghelab Square does not exist at all. -> 10h: rebuilt at the real junction (Enghelab/Azadi x Kargar).
+
 ## Build 178 (commit 1fb0971), 2026-12-22
 - Car lamps: look OK now (on the body).
 - Parked cars have their lamps on at night; they should be off. Open.

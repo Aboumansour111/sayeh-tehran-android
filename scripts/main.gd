@@ -30,6 +30,7 @@ var bicycles: Array = []
 var gun_sfx: AudioStreamPlayer
 var streamer: Streamer
 var day_night: DayNight   # phase 5
+var alborz_ring: Node3D   # Phase 10h
 var collectibles: Collectibles
 var missions: Missions
 var _last_car: Car = null
@@ -145,6 +146,7 @@ func _ready() -> void:
 	BootTrace.mark("bicycles")
 	var alborz := Landmarks.alborz_backdrop()
 	add_child(alborz)
+	alborz_ring = alborz
 	if day_night:
 		day_night.backdrop = (alborz.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D
 		day_night._apply()
@@ -761,12 +763,20 @@ func on_run_over(n: Npc, c: Car) -> void:
 		say("یک شهروند را زیر گرفتی!", 3.0)
 var _clock_s := -1
 
+var _clock_min := -1
 func _process(delta: float) -> void:
 	_dynamic_scale(delta)
+	if day_night:   # Phase 10h: the HUD clock, rebuilt only when the game minute changes
+		var mins := int(day_night.hour * 60.0)
+		if mins != _clock_min:
+			_clock_min = mins
+			ui.clock_text = day_night.clock_fa()
 	_update_street_traffic(delta)
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		Car.focus = cam.global_position
+		if alborz_ring:   # Phase 10h: the horizon ring stays centred on the camera
+			alborz_ring.position = Vector3(Car.focus.x, 0.0, Car.focus.z)
 		Npc.focus = Car.focus
 	Npc.player_car = player.car if player.car else test_car
 	Npc.world = self
@@ -897,6 +907,7 @@ func _update_prompts() -> void:
 		ui.set_button_text("car", "پیاده شو")
 		ui.set_button_visible("car", true)
 	else:
+		_swap_street_parked(get_process_delta_time())
 		near_car = _nearest_car()
 		ui.set_button_visible("car", near_car != null)
 		if near_car:
@@ -934,11 +945,87 @@ func _update_prompts() -> void:
 		ui.set_button_visible("action", false)
 
 ## Parked cars and traffic alike within 5 m (traffic stops for the player, GTA style).
+## Phase 10h (owner, build 178: the cars parked along the streets could not be got into): the street
+## rows are MultiMesh pictures. Four times a second on foot, the one within SWAP_R of the player is
+## swapped for a real Car of its model and paint (its instance hidden, its collision box off), so
+## the car button finds it. At most SWAP_MAX such cars; the farthest unused one gives way (its
+## picture comes back when it was not moved).
+const SWAP_R := 9.0
+const SWAP_MAX := 3
+var street_parked: Array[Car] = []
+var _swap_t := 0.0
+func _swap_street_parked(delta: float) -> void:
+	_swap_t -= delta
+	if _swap_t > 0.0 or streamer == null or player == null:
+		return
+	_swap_t = 0.25
+	var pp := player.global_position
+	var best: Dictionary = {}
+	var bd := SWAP_R * SWAP_R
+	var live: Array = []
+	for slot: Dictionary in streamer.parked_slots:
+		if not is_instance_valid(slot["mi"]):
+			continue
+		live.append(slot)
+		if slot.get("car") != null or slot.get("gone", false):
+			continue
+		var o: Vector3 = (slot["xf"] as Transform3D).origin
+		var d2 := (o.x - pp.x) * (o.x - pp.x) + (o.z - pp.z) * (o.z - pp.z)
+		if d2 < bd:
+			bd = d2
+			best = slot
+	streamer.parked_slots = live   # drop the slots of unloaded tiles
+	if best.is_empty():
+		return
+	if street_parked.size() >= SWAP_MAX:
+		var far: Car = null
+		var fd := 60.0 * 60.0
+		for c in street_parked:
+			if c == player.car:
+				continue
+			var d2 := c.global_position.distance_squared_to(pp)
+			if d2 > fd:
+				fd = d2
+				far = c
+		if far == null:
+			return
+		_unswap(far)
+	var mdl: String = best["mdl"]
+	var c := Car.new()
+	add_child(c)
+	c.setup(mdl, best["col"], false)
+	c.world = self
+	c.damaged.connect(_on_damaged.bind(c))
+	c.global_transform = best["xf"]
+	c.set_meta("slot", best)
+	best["car"] = c
+	var mm := (best["mi"] as MultiMeshInstance3D).multimesh
+	var xf: Transform3D = best["xf"]
+	mm.set_instance_transform(int(best["i"]), Transform3D(Basis().scaled(Vector3(0.001, 0.001, 0.001)), xf.origin - Vector3(0, 5, 0)))
+	if is_instance_valid(best.get("shape")):
+		(best["shape"] as CollisionShape3D).set_deferred("disabled", true)
+	_set_range(c, 160.0)
+	street_parked.append(c)
+
+func _unswap(c: Car) -> void:
+	street_parked.erase(c)
+	var slot: Dictionary = c.get_meta("slot", {})
+	if not slot.is_empty():
+		slot["car"] = null
+		var xf: Transform3D = slot["xf"]
+		if is_instance_valid(slot["mi"]) and c.global_position.distance_to(xf.origin) < 0.6 and c.damage_level == 0:
+			(slot["mi"] as MultiMeshInstance3D).multimesh.set_instance_transform(int(slot["i"]), xf)
+			if is_instance_valid(slot.get("shape")):
+				(slot["shape"] as CollisionShape3D).set_deferred("disabled", false)
+		else:
+			slot["gone"] = true
+	c.queue_free()
+
 func _nearest_car() -> Car:
 	var best := 25.0
 	var found: Car = null
 	var pp := player.global_position
-	for list in [cars, traffic]:
+	for list in [cars, traffic, street_parked]:
 		for c: Car in list:
 			var gp := c.global_position
 			var d2 := (gp.x - pp.x) * (gp.x - pp.x) + (gp.z - pp.z) * (gp.z - pp.z)
@@ -2149,7 +2236,7 @@ func _gate_b_test() -> String:
 			return "model %s has no LOD0/LOD1" % id
 		if not is_equal_approx(m.scale.x, 1.0):
 			return "model %s scale %.2f" % [id, m.scale.x]
-	if Streamer.clear_zones.size() != 3 + StoryProps.zones:   # the owner's three models + the story props
+	if Streamer.clear_zones.size() != 4 + StoryProps.zones:   # the owner's three models, Enghelab Square (10h) + the story props
 		return "clear zones %d" % Streamer.clear_zones.size()
 	if bicycles.size() < 8:
 		return "bicycles %d" % bicycles.size()
@@ -2558,12 +2645,35 @@ func _smoke() -> void:
 	var nc_err := _new_cars_test()
 	if nc_err == "":
 		nc_err = _parked_lamps_test()
+	if nc_err == "":
+		nc_err = _street_swap_test()
 	if nc_err != "":
 		push_error("SMOKE FAIL: " + nc_err)
 		get_tree().quit(1)
 		return
 	print("SMOKE OK: cars=%d traffic=%d npcs=%d speed=%.1f" % [cars.size(), traffic.size(), npcs.size(), sp])
 	get_tree().quit(0)
+
+## Phase 10h smoke: walking up to a car parked along a street swaps in a real Car the button finds.
+func _street_swap_test() -> String:
+	var live: Array = streamer.parked_slots.filter(func(sl): return is_instance_valid(sl["mi"]))
+	if live.is_empty():
+		print("SMOKE STREETSWAP no street-parked slot loaded, skipped")
+		return ""
+	var slot: Dictionary = live[0]
+	var keep := player.global_position
+	var o: Vector3 = (slot["xf"] as Transform3D).origin
+	player.global_position = o + Vector3(3.0, 0.0, 0.0)
+	_swap_t = 0.0
+	_swap_street_parked(1.0)
+	var c: Car = slot.get("car")
+	var found := _nearest_car()
+	var ok: bool = c != null and found == c and c.model == String(slot["mdl"])
+	if c:
+		_unswap(c)
+	player.global_position = keep
+	print("SMOKE STREETSWAP model=%s swapped=%s nearest=%s" % [slot["mdl"], c != null, ok])
+	return "" if ok else "street parked car not swapped in"
 
 ## Phase 10h smoke: at night a parked car shows no lamps and its headlamp glass is the dark twin;
 ## the same car lights up once driven and goes dark again when left; a traffic car is lit.

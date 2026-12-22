@@ -321,23 +321,48 @@ static func milad_tower() -> Node3D:
 	root.name = "MiladTower"
 	return root
 
-## Owner's Muse Alborz painting (alpha already cut) as one wide backdrop card north of the map.
+## Owner's Muse Alborz painting (alpha already cut) round the whole horizon. Phase 10h (owner, build
+## 178: the range stopped on the right and a flat cream wall showed): one ring mesh (one draw call)
+## of radius RING_R that main keeps centred on the camera, so its edge is never seen. Full height in
+## the north (the Alborz), easing down to low hills in the other directions; the painting repeats
+## every RING_SPAN degrees with its highest peak due north.
+const RING_R := 2600.0
+const RING_H := 1200.0
+const RING_SPAN := 90.0
 static func alborz_backdrop() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Alborz"
-	var q := QuadMesh.new()
-	q.size = Vector2(4800.0, 1200.0)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const N := 96
+	var prev := {}
+	for i in N + 1:
+		var deg := -180.0 + 360.0 * i / N
+		var a := deg_to_rad(deg)
+		var dir := Vector3(sin(a), 0.0, -cos(a))   # 0 deg is north (-z)
+		var k := 1.0 - smoothstep(60.0, 115.0, absf(deg))
+		var h := RING_H * lerpf(0.28, 1.0, k)
+		var u := deg / RING_SPAN + 0.5
+		var cur := {"b": dir * RING_R + Vector3(0, -40.0, 0), "t": dir * RING_R + Vector3(0, h - 40.0, 0), "u": u}
+		if not prev.is_empty():
+			for v in [[prev["t"], prev["u"], 0.0], [cur["t"], cur["u"], 0.0], [cur["b"], cur["u"], 1.0],
+					[prev["t"], prev["u"], 0.0], [cur["b"], cur["u"], 1.0], [prev["b"], prev["u"], 1.0]]:
+				st.set_uv(Vector2(v[1], v[2]))
+				st.add_vertex(v[0])
+		prev = cur
 	var mi := MeshInstance3D.new()
-	mi.mesh = q
+	mi.mesh = st.commit()
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load("res://assets/sky/muse_alborz.png")
+	m.texture_repeat = true
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	m.alpha_scissor_threshold = 0.4
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.albedo_color = Color(0.97, 0.93, 0.90)
 	m.disable_receive_shadows = true
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = Vector3(0, 560.0, -2600.0)
+	mi.extra_cull_margin = 16384.0
 	root.add_child(mi)
 	return root

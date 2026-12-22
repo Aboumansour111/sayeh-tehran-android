@@ -37,6 +37,8 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 			n.name = "Place_" + String(l["id"])
 			all.add_child(n)
 			n.global_position = p if String(l["id"]) != "mehrabad_airport" else Vector3.ZERO
+			if String(l["id"]) == "enghelab_sq":
+				n.global_position = ENGHELAB   # Phase 10h: the real junction (the index point was 23 m east)
 			_range(n, 700.0)
 	return all
 
@@ -127,21 +129,60 @@ static func _gate(title: String, width: float) -> Node3D:
 	n.add_child(l)
 	return n
 
-## Enghelab Square: a round paved plaza with a slim column in the middle.
+## Phase 10h (owner, build 178: "Enghelab Square does not exist"): the old plaza stood on Enghelab
+## Street 23 m east of the junction, a grass disc on the asphalt with a column in the carriageway.
+## Now at the real junction (Enghelab/Azadi x Kargar, ENGHELAB): the roads stay open and the four
+## corners become paved plazas with planters and lamps, a white abstract sculpture of three rising
+## fins on the north-east corner (our own design, no symbols), and the square's name over it.
+## The buildings on the corners are cleared (one clear zone).
+const ENGHELAB := Vector3(961, 0, -27)
+const ENG_ROAD := Vector2(12.0, 15.0)   # half widths of the junction's road corridor (x: Kargar, z: Azadi)
 static func _square() -> Node3D:
 	var n := Node3D.new()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var c := Vector3(0, 0.05, 0)
-	for k in 32:
-		var a0 := TAU * k / 32.0
-		var a1 := TAU * (k + 1) / 32.0
-		MeshKit.tri(st, c, c + Vector3(cos(a0), 0, -sin(a0)) * 14.0, c + Vector3(cos(a1), 0, -sin(a1)) * 14.0, Vector3.UP, GRASS)
-	MeshKit.box(st, Vector3(-1.2, 0, -1.2), Vector3(1.2, 14.0, 1.2), Color(0.92, 0.90, 0.86))
-	n.add_child(MeshKit.mesh_instance(st, MeshKit.tex_mat("muse_travertine", 3.0, 0.7)))
+	var stone := Color(0.88, 0.85, 0.80)
+	var lawn := GRASS
 	var body := StaticBody3D.new()
-	_wall(body, Vector3(2.4, 14.0, 2.4), Vector3(0, 7.0, 0))
 	n.add_child(body)
+	const P := 26.0   # plaza size
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var x0: float = sx * ENG_ROAD.x
+			var z0: float = sz * ENG_ROAD.y
+			var a := Vector3(minf(x0, x0 + sx * P), 0.0, minf(z0, z0 + sz * P))
+			var b := Vector3(maxf(x0, x0 + sx * P), 0.16, maxf(z0, z0 + sz * P))
+			MeshKit.box(st, a, b, stone)   # a raised paved corner (16 cm kerb)
+			# a round planter with a lawn top, set back from the corner
+			var pc := Vector3(x0 + sx * P * 0.62, 0, z0 + sz * P * 0.62)
+			MeshKit.box(st, pc - Vector3(3.2, 0, 3.2), pc + Vector3(3.2, 0.55, 3.2), Color(0.80, 0.77, 0.72))
+			MeshKit.box(st, pc - Vector3(2.8, -0.55, 2.8), pc + Vector3(2.8, 0.60, 2.8), lawn)
+			_wall(body, Vector3(6.4, 0.6, 6.4), pc + Vector3(0, 0.3, 0))
+			# two lamp posts on the kerb line
+			for t in [0.25, 0.75]:
+				var lp := Vector3(x0 + sx * 1.2, 0, z0 + sz * P * t)
+				MeshKit.box(st, lp - Vector3(0.12, 0, 0.12), lp + Vector3(0.12, 6.0, 0.12), Color(0.25, 0.27, 0.30))
+				MeshKit.box(st, lp + Vector3(-0.35, 6.0, -0.35), lp + Vector3(0.35, 6.3, 0.35), Color(0.95, 0.92, 0.80))
+	# the sculpture: three slim white fins of rising height on a round-cornered base, NE corner
+	var sc := Vector3(ENG_ROAD.x + P * 0.35, 0.16, -ENG_ROAD.y - P * 0.30)
+	MeshKit.box(st, sc - Vector3(3.5, 0, 3.5), sc + Vector3(3.5, 0.9, 3.5), Color(0.70, 0.68, 0.64))
+	for k in 3:
+		var fx := sc + Vector3(-1.8 + 1.8 * k, 0.9, 0)
+		var h := 9.0 + 4.0 * k
+		MeshKit.box(st, fx - Vector3(0.35, 0, 1.4), fx + Vector3(0.35, h, 1.4), Color(0.96, 0.95, 0.92))
+	_wall(body, Vector3(7.0, 14.0, 7.0), sc + Vector3(0, 7.0, 0))
+	n.add_child(MeshKit.mesh_instance(st, MeshKit.tex_mat("muse_travertine", 3.0, 0.7)))
+	var l := Label3D.new()
+	l.text = "میدان انقلاب"
+	l.font = load("res://fonts/Vazirmatn-Bold.ttf")
+	l.font_size = 96
+	l.pixel_size = 0.03
+	l.outline_size = 16
+	l.position = sc + Vector3(0, 17.5, 0)
+	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	l.visibility_range_end = 400.0
+	n.add_child(l)
+	Streamer.clear_zones.append([Vector2(ENGHELAB.x, ENGHELAB.z), ENG_ROAD + Vector2(P + 4.0, P + 4.0), 0.0])
 	return n
 
 ## Azadi Stadium: an oval bowl (outer wall and a sloped stand) round a green pitch.

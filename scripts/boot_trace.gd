@@ -119,8 +119,11 @@ static func mark(step: String) -> void:
 ## opened on the owner's phone). Only when a start dies are all of them turned off ("started"); from then on
 ## each start after one that reached "ready" turns one back on ("testing"); if that start dies, the feature
 ## is the culprit and stays off, else it stays on. Bump RENDER_BUILD to run the test again.
-const RENDER_KEYS := ["adjust", "scale", "sky", "fog", "tex"]
-const RENDER_BUILD := "r2"
+## Phase 10ad: "scale" is no longer tested (render scale ran fine on the owner's phone in build 205; phone
+## builds 210/211 showed res 1.00 on every level, i.e. scale was left off by this test), and RENDER_BUILD
+## r3 starts the test afresh with every feature on.
+const RENDER_KEYS := ["adjust", "sky", "fog", "tex"]
+const RENDER_BUILD := "r3"
 ## Phase 5f: a new build clears every safe-mode flag of the builds before it (their traces were not this code).
 const SAFE_BUILD := "s2"
 static var safe_warm := false

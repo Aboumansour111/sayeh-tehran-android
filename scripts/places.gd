@@ -36,7 +36,10 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 			"univ_tehran":   # Phase 10h (owner: "like the real one"): Farzami's two concrete wings, built in code
 				n = _ut_gate()
 				Streamer.clear_zones.append([Vector2(UNIV_GATE.x, UNIV_GATE.z), Vector2(40, 24.5), PI])
-			"science_research": n = _gate("دانشگاه علوم و تحقیقات", 30.0)
+			"science_research":   # Phase 10ar: campus after the owner's pack image 13
+				n = _gate("دانشگاه علوم و تحقیقات", 30.0)
+				_campus(n)
+				Streamer.clear_zones.append([Vector2(p.x, p.z - 38.0), Vector2(34.0, 34.0), 0.0])
 			"enghelab_sq": n = _square()
 			"azadi_stadium": ModelsV2.place(all, streamer, "azadi_stadium", STADIUM, 0.0, true)
 			"mehrabad_airport":
@@ -365,6 +368,83 @@ static func _stadium() -> Node3D:
 	n.add_child(bowl)
 	Streamer.map_twin(bowl, Streamer.MAP_WALK)
 	return n
+
+## Phase 10ar: the Science and Research campus after the owner's pack image 13 (our own shapes, no
+## emblem): a dark granite name wall with gold letters by the gate, low hedge planters, and on the lawn
+## behind it a modern block of stone floor slabs and glass bands and a round glass hall, their glass
+## lit warm in the evening. ~1k tris, about five draws in view (stone, glass, hedges, the name).
+static func _campus(n: Node3D) -> void:
+	var stone := Color(0.84, 0.80, 0.72)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var gl := SurfaceTool.new()
+	gl.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	# the block: four floors of a stone slab and a recessed glass band
+	var b0 := Vector3(-28.0, 0, -46.0)
+	var b1 := Vector3(-6.0, 0, -30.0)
+	for f in 4:
+		var y := f * 3.6
+		MeshKit.box(st, Vector3(b0.x, y, b0.z), Vector3(b1.x, y + 0.9, b1.z), stone)
+		MeshKit.box(gl, Vector3(b0.x + 0.4, y + 0.9, b0.z + 0.4), Vector3(b1.x - 0.4, y + 3.6, b1.z - 0.4), Color(1, 1, 1))
+	MeshKit.box(st, Vector3(b0.x - 0.3, 14.4, b0.z - 0.3), Vector3(b1.x + 0.3, 15.3, b1.z + 0.3), stone)
+	for x in [b0.x, b0.x + 7.0, b1.x - 7.0, b1.x - 1.0]:   # stone fins on the front
+		MeshKit.box(st, Vector3(x, 0, b1.z - 0.2), Vector3(x + 1.0, 14.4, b1.z + 0.5), stone)
+	_wall(body, Vector3(b1.x - b0.x, 15.3, b1.z - b0.z), Vector3((b0.x + b1.x) * 0.5, 7.65, (b0.z + b1.z) * 0.5))
+	# the round hall: a stone plinth, a glass drum, a stone ring and a flat roof
+	var hc := Vector3(17.0, 0, -42.0)
+	var hall := SurfaceTool.new()
+	hall.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_ring(hall, 10.5, 0.0, 10.5, 1.2, stone, 20)
+	_ring(hall, 10.6, 8.2, 10.8, 9.6, stone, 20)
+	_disc_cap(hall, 10.8, 9.6, true, Color(0.62, 0.60, 0.58), 20)
+	var hall_mi := MeshKit.mesh_instance(hall, MeshKit.material(0.8))
+	hall_mi.position = hc
+	n.add_child(hall_mi)
+	var hg := SurfaceTool.new()
+	hg.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_ring(hg, 10.1, 1.2, 10.3, 8.2, Color(1, 1, 1), 20)
+	var glass_mat := MeshKit.plain(Color(0.12, 0.20, 0.24), 0.1, 0.4, Color(1.0, 0.78, 0.50))
+	glass_mat.emission_energy_multiplier = 0.45   # warm light behind the glass
+	var hg_mi := MeshKit.mesh_instance(hg, glass_mat)
+	hg_mi.position = hc
+	n.add_child(hg_mi)
+	var cs := CollisionShape3D.new()
+	var cy := CylinderShape3D.new()
+	cy.radius = 10.8
+	cy.height = 9.6
+	cs.shape = cy
+	cs.position = hc + Vector3(0, 4.8, 0)
+	body.add_child(cs)
+	# the granite name wall left of the gate, facing the street (+z), and hedge planters along the walk
+	var wall_at := Vector3(-27.0, 0, 4.0)
+	MeshKit.box(st, wall_at + Vector3(-7.0, 0, -0.8), wall_at + Vector3(7.0, 0.6, 0.8), stone)
+	n.add_child(MeshKit.mesh_instance(st, MeshKit.material(0.8)))
+	n.add_child(MeshKit.mesh_instance(gl, glass_mat))
+	var gw := SurfaceTool.new()
+	gw.begin(Mesh.PRIMITIVE_TRIANGLES)
+	MeshKit.box(gw, wall_at + Vector3(-6.5, 0.6, -0.5), wall_at + Vector3(6.5, 4.6, 0.5), Color(0.16, 0.16, 0.17))
+	n.add_child(MeshKit.mesh_instance(gw, MeshKit.plain(Color(0.16, 0.16, 0.17), 0.3, 0.2)))
+	_wall(body, Vector3(14.0, 4.6, 1.6), wall_at + Vector3(0, 2.3, 0))
+	var hedge := SurfaceTool.new()
+	hedge.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 4:
+		var x := -40.0 + k * 9.0 if k < 2 else 22.0 + (k - 2) * 9.0
+		MeshKit.box(hedge, Vector3(x, 0, 2.6), Vector3(x + 6.5, 0.5, 4.2), stone)
+		MeshKit.box(hedge, Vector3(x + 0.3, 0.5, 2.9), Vector3(x + 6.2, 1.2, 3.9), Color(0.25, 0.42, 0.22))
+	n.add_child(MeshKit.mesh_instance(hedge, MeshKit.material(0.9)))
+	var l := Label3D.new()
+	l.name = "CampusName"
+	l.text = "دانشگاه علوم و تحقیقات"
+	l.font = load("res://fonts/Vazirmatn-Bold.ttf")
+	l.font_size = 64
+	l.pixel_size = 0.012
+	l.modulate = Color(0.93, 0.80, 0.52)
+	l.outline_size = 0
+	l.position = wall_at + Vector3(0, 2.9, 0.52)
+	l.visibility_range_end = 250.0
+	n.add_child(l)
 
 ## Phase 10aq: Mehrabad's control tower after the owner's pack image 05 (our own simple shape): a pale
 ## concrete shaft, a cab that flares out over it with dark tinted glass and a warm lit band inside, a

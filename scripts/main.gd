@@ -2589,7 +2589,7 @@ func _gate_b_test() -> String:
 			return "model %s has no LOD0/LOD1" % id
 		if not is_equal_approx(m.scale.x, 1.0):
 			return "model %s scale %.2f" % [id, m.scale.x]
-	if Streamer.clear_zones.size() != 4 + StoryProps.zones:   # the owner's three models, Enghelab Square (10h) + the story props
+	if Streamer.clear_zones.size() != 5 + StoryProps.zones:   # the owner's three models, Enghelab Square (10h), the Science and Research campus (10ar) + the story props
 		return "clear zones %d" % Streamer.clear_zones.size()
 	if bicycles.size() < 8:
 		return "bicycles %d" % bicycles.size()
@@ -3216,6 +3216,19 @@ func _smoke() -> void:
 	print("SMOKE ATC tower=%s at=%s tris=%d" % [tower != null, tower.global_position if tower else Vector3.ZERO, tw_tris])
 	if tower == null or tw_tris > 5000:
 		print("SMOKE FAIL: control tower")
+		get_tree().quit(1)
+		return
+	# Phase 10ar: the Science and Research campus (owner's pack image 13)
+	var campus := get_node_or_null("Places/Place_science_research")
+	var cp_tris := 0
+	if campus:
+		for c in campus.get_children():
+			if c is MeshInstance3D:
+				cp_tris += (c as MeshInstance3D).mesh.get_faces().size() / 3
+	var cp_name: bool = campus != null and campus.get_node_or_null("CampusName") != null
+	print("SMOKE CAMPUS name=%s tris=%d" % [cp_name, cp_tris])
+	if not cp_name or cp_tris > 8000:
+		print("SMOKE FAIL: campus")
 		get_tree().quit(1)
 		return
 	if fw == null or not lake_ok or fw_tris > 25000:

@@ -539,6 +539,7 @@ static func _ut_gate() -> Node3D:
 ## The buildings on the corners are cleared (one clear zone).
 const ENGHELAB := Vector3(1601.7, 0, -45)
 const ENG_ROAD := Vector2(12.0, 15.0)   # half widths of the junction's road corridor (x: Kargar, z: Azadi)
+static var square_trees: Array = []   # 10ay: square-local tree spots (smoke reads them)
 static func _square() -> Node3D:
 	var n := Node3D.new()
 	var st := SurfaceTool.new()
@@ -557,9 +558,10 @@ static func _square() -> Node3D:
 			MeshKit.box(st, a, b, stone)   # a raised paved corner (16 cm kerb)
 			# a round planter with a lawn top, set back from the corner
 			var pc := Vector3(x0 + sx * P * 0.62, 0, z0 + sz * P * 0.62)
-			MeshKit.box(st, pc - Vector3(3.2, 0, 3.2), pc + Vector3(3.2, 0.55, 3.2), Color(0.80, 0.77, 0.72))
-			MeshKit.box(st, pc - Vector3(2.8, -0.55, 2.8), pc + Vector3(2.8, 0.60, 2.8), lawn)
-			_wall(body, Vector3(6.4, 0.6, 6.4), pc + Vector3(0, 0.3, 0))
+			if sx < 0.0 or sz < 0.0:   # 10ay: the SE corner has the fountain instead
+				MeshKit.box(st, pc - Vector3(3.2, 0, 3.2), pc + Vector3(3.2, 0.55, 3.2), Color(0.80, 0.77, 0.72))
+				MeshKit.box(st, pc - Vector3(2.8, -0.55, 2.8), pc + Vector3(2.8, 0.60, 2.8), lawn)
+				_wall(body, Vector3(6.4, 0.6, 6.4), pc + Vector3(0, 0.3, 0))
 			# two lamp posts on the kerb line
 			for t in [0.25, 0.75]:
 				var lp := Vector3(x0 + sx * 1.2, 0, z0 + sz * P * t)
@@ -617,6 +619,40 @@ static func _square() -> Node3D:
 	MeshKit.box(st, ks + Vector3(-1.8, 2.5, -1.6), ks + Vector3(1.8, 2.7, 1.6), Color(0.85, 0.83, 0.78))
 	MeshKit.box(st, ks + Vector3(-1.4, 0.9, -1.25), ks + Vector3(1.4, 1.9, -1.2), Color(0.92, 0.90, 0.85))
 	_wall(body, Vector3(3.2, 2.5, 2.4), ks + Vector3(0, 1.25, 0))
+	# Phase 10ay (owner's pack image 02): a round stone fountain on the SE plaza in place of its planter,
+	# and plane trees only on the plazas' outer edges along the streets, never in the junction itself
+	# (owner, earlier: no trees in the middle of the square).
+	var fc := Vector3(ENG_ROAD.x + P * 0.62, 0.16, ENG_ROAD.y + P * 0.62)
+	_fountain(n, st, body, fc)
+	var trees: Array = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1602
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var x0: float = sx * ENG_ROAD.x
+			var z0: float = sz * ENG_ROAD.y
+			for t in [0.86, 0.97]:   # along the Kargar kerb and along the Azadi/Enghelab kerb, far end only
+				trees.append(Vector3(x0 + sx * 1.8, 0.16, z0 + sz * P * t))
+				trees.append(Vector3(x0 + sx * P * t, 0.16, z0 + sz * 1.8))
+	square_trees = trees
+	var tlist: Array = []
+	for tp: Vector3 in trees:
+		tlist.append(City.tree_variant(rng, tp, 0.6, 0.8))
+		var tcs := CollisionShape3D.new()
+		var tcy := CylinderShape3D.new()
+		tcy.radius = 0.4
+		tcy.height = 4.0
+		tcs.shape = tcy
+		tcs.position = tp + Vector3(0, 2.0, 0)
+		body.add_child(tcs)
+	for part in [["SquareCrowns", Streamer._fx.get("near", null), 260.0], ["SquareTrunks", Streamer._fx.get("trunk", null), 110.0]]:
+		var tmesh: Mesh = part[1] if part[1] != null else (City._tree_mesh() if part[0] == "SquareCrowns" else City._trunk_mesh())
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = part[0]
+		mmi.multimesh = City.tree_multimesh(tmesh, tlist)
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = part[2]
+		n.add_child(mmi)
 	n.add_child(MeshKit.mesh_instance(st, MeshKit.tex_mat("muse_travertine", 3.0, 0.7)))
 	var fb := load("res://fonts/Vazirmatn-Bold.ttf")
 	for lb in labels:
@@ -643,6 +679,61 @@ static func _square() -> Node3D:
 	n.add_child(l)
 	Streamer.clear_zones.append([Vector2(ENGHELAB.x, ENGHELAB.z), ENG_ROAD + Vector2(P + 4.0, P + 4.0), 0.0])
 	return n
+
+## Phase 10ay: a round fountain (owner's pack image 02): a stone basin 5 m across the rim with water,
+## a two-tier centre bowl and white jets (one translucent spray mesh). Stone goes into the square's
+## mesh; water and spray add two draws while the square is in view (~600 tris).
+static func _fountain(n: Node3D, st: SurfaceTool, body: StaticBody3D, c: Vector3) -> void:
+	var rimc := Color(0.86, 0.83, 0.77)
+	var o := Vector3(c.x, 0, c.z)
+	_ring(st, 5.0, c.y, 5.0, c.y + 0.6, rimc, 24, o)
+	_ring(st, 4.5, c.y + 0.6, 4.5, c.y, rimc, 24, o)
+	_ring(st, 5.0, c.y + 0.6, 4.5, c.y + 0.6, rimc, 24, o)
+	_ring(st, 0.7, c.y, 0.5, c.y + 1.6, rimc, 10, o)        # pedestal
+	_ring(st, 0.5, c.y + 1.6, 2.0, c.y + 1.9, rimc, 16, o)   # lower bowl
+	_disc_cap(st, 2.0, c.y + 1.9, true, rimc, 16, o)
+	_ring(st, 0.3, c.y + 1.9, 0.25, c.y + 2.9, rimc, 8, o)
+	_ring(st, 0.25, c.y + 2.9, 1.0, c.y + 3.1, rimc, 12, o)  # upper bowl
+	_disc_cap(st, 1.0, c.y + 3.1, true, rimc, 12, o)
+	var cs := CollisionShape3D.new()
+	var cy := CylinderShape3D.new()
+	cy.radius = 5.0
+	cy.height = 0.6
+	cs.shape = cy
+	cs.position = c + Vector3(0, 0.3, 0)
+	body.add_child(cs)
+	var wst := SurfaceTool.new()
+	wst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_disc_cap(wst, 4.5, c.y + 0.45, true, Color(1, 1, 1), 24, o)
+	_disc_cap(wst, 1.9, c.y + 1.95, true, Color(1, 1, 1), 16, o)
+	_disc_cap(wst, 0.95, c.y + 3.15, true, Color(1, 1, 1), 12, o)
+	var water := MeshKit.mesh_instance(wst, MeshKit.plain(Color(0.20, 0.42, 0.52), 0.05, 0.4))
+	water.name = "FountainWater"
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(water)
+	var sst := SurfaceTool.new()
+	sst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var white := Color(0.92, 0.96, 1.0)
+	_ring(sst, 0.18, c.y + 3.1, 0.05, c.y + 5.2, white, 8, o)   # the centre jet
+	_ring(sst, 0.05, c.y + 5.2, 0.9, c.y + 3.2, white, 10, o)   # falling back over the top bowl
+	_ring(sst, 1.0, c.y + 3.1, 1.9, c.y + 1.95, white, 14, o)   # the curtain from the upper into the lower bowl
+	_ring(sst, 2.0, c.y + 1.9, 3.0, c.y + 0.45, white, 16, o)   # and from the lower bowl into the basin
+	for k in 8:   # eight arcing jets from the rim toward the centre
+		var a := TAU * k / 8.0
+		var d := Vector3(cos(a), 0, sin(a))
+		var p0 := c + d * 4.3 + Vector3(0, 0.6, 0)
+		var p1 := c + d * 3.0 + Vector3(0, 1.8, 0)
+		var p2 := c + d * 2.1 + Vector3(0, 0.5, 0)
+		FerrisWheel._beam(sst, p0, p1, 0.06, white)
+		FerrisWheel._beam(sst, p1, p2, 0.06, white)
+	var sm := MeshKit.plain(white, 0.3, 0.0, Color(0.25, 0.28, 0.30))
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_color.a = 0.55
+	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var spray := MeshKit.mesh_instance(sst, sm)
+	spray.name = "FountainSpray"
+	spray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(spray)
 
 ## Azadi Stadium: an oval bowl (outer wall and a sloped stand) round a green pitch.
 static func _stadium() -> Node3D:
@@ -755,21 +846,21 @@ static func _campus(n: Node3D) -> void:
 ## three draws in view.
 const ATC_TOWER := Vector3(-905.0, 0, 282.0)
 
-static func _ring(st: SurfaceTool, r0: float, y0: float, r1: float, y1: float, col: Color, seg := 8) -> void:
+static func _ring(st: SurfaceTool, r0: float, y0: float, r1: float, y1: float, col: Color, seg := 8, o := Vector3.ZERO) -> void:
 	for i in seg:
 		var a0 := TAU * (i + 0.5) / seg
 		var a1 := TAU * (i + 1.5) / seg
 		var d0 := Vector3(cos(a0), 0, sin(a0))
 		var d1 := Vector3(cos(a1), 0, sin(a1))
 		var outw := ((d0 + d1) * 0.5).normalized()
-		MeshKit.quad(st, d0 * r0 + Vector3(0, y0, 0), d1 * r0 + Vector3(0, y0, 0), d1 * r1 + Vector3(0, y1, 0), d0 * r1 + Vector3(0, y1, 0),
+		MeshKit.quad(st, o + d0 * r0 + Vector3(0, y0, 0), o + d1 * r0 + Vector3(0, y0, 0), o + d1 * r1 + Vector3(0, y1, 0), o + d0 * r1 + Vector3(0, y1, 0),
 			(outw + Vector3(0, (r0 - r1) / maxf(y1 - y0, 0.01), 0)).normalized(), col)
 
-static func _disc_cap(st: SurfaceTool, r: float, y: float, up: bool, col: Color, seg := 8) -> void:
+static func _disc_cap(st: SurfaceTool, r: float, y: float, up: bool, col: Color, seg := 8, o := Vector3.ZERO) -> void:
 	for i in seg:
 		var a0 := TAU * (i + 0.5) / seg
 		var a1 := TAU * (i + 1.5) / seg
-		MeshKit.tri(st, Vector3(0, y, 0), Vector3(cos(a0) * r, y, sin(a0) * r), Vector3(cos(a1) * r, y, sin(a1) * r), Vector3.UP if up else Vector3.DOWN, col)
+		MeshKit.tri(st, o + Vector3(0, y, 0), o + Vector3(cos(a0) * r, y, sin(a0) * r), o + Vector3(cos(a1) * r, y, sin(a1) * r), Vector3.UP if up else Vector3.DOWN, col)
 
 static func _control_tower() -> Node3D:
 	var n := Node3D.new()

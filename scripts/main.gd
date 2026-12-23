@@ -3252,6 +3252,22 @@ func _smoke() -> void:
 			print("SMOKE FAIL: gantry " + String(gi[0]))
 			get_tree().quit(1)
 			return
+	# Phase 10ay: Enghelab Square fountain and plane trees (pack image 02); no tree in the junction itself
+	var sq := get_node_or_null("Places/Place_enghelab_sq") as Node3D
+	var sq_trees := 0
+	var trees_out := true
+	if sq and sq.get_node_or_null("SquareCrowns"):
+		sq_trees = (sq.get_node("SquareCrowns") as MultiMeshInstance3D).multimesh.instance_count
+		for o: Vector3 in Places.square_trees:
+			if absf(o.x) < Places.ENG_ROAD.x + 1.0 or absf(o.z) < Places.ENG_ROAD.y + 1.0:
+				trees_out = false
+				print("SQUARE tree in junction at ", o)
+	var fountain_ok: bool = sq != null and sq.get_node_or_null("FountainWater") != null and sq.get_node_or_null("FountainSpray") != null
+	print("SMOKE ENGHELAB fountain=%s trees=%d outside_junction=%s" % [fountain_ok, sq_trees, trees_out])
+	if not fountain_ok or sq_trees == 0 or not trees_out:
+		print("SMOKE FAIL: enghelab fountain/trees")
+		get_tree().quit(1)
+		return
 	# Phase 10at: Enghelab Street book stalls (owner's pack images 02, 17): on the sidewalk, off the asphalt
 	var stalls := get_node_or_null("Places/BookStalls") as Node3D
 	var stalls_clear := stalls != null

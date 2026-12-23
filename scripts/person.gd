@@ -99,6 +99,7 @@ func build(look: Dictionary) -> void:
 		_add_manto(Color(0.17, 0.17, 0.19) if model_name == "npc_w_office" else Color(0.07, 0.07, 0.08))
 	if model_name.begins_with("arash"):
 		_add_backpack()   # 10bn: the owner's Arash design (docs/design/arash)
+		_add_watch()   # 10bs: the same design's wrist watch
 	ok = true
 
 static func _variant_mat(mname: String, variant: String, base: Material) -> Material:
@@ -457,6 +458,57 @@ func _add_backpack() -> void:
 	var turn := Basis(Vector3.UP, PI) if faces_pz else Basis()
 	var back := Vector3(0, 0, -0.11 if faces_pz else 0.11) * inv
 	mi.transform = br.affine_inverse() * Transform3D(turn.scaled(Vector3.ONE * inv), br.origin + back)
+
+## Phase 10bs (owner's Arash design): a dark wrist watch with a steel case on the left wrist, built
+## along the forearm's rest direction just before the hand. One tiny shared vertex-coloured mesh.
+static var _watch_mesh: ArrayMesh
+func _add_watch() -> void:
+	var hb := skel.find_bone("LeftHand")
+	var fb := skel.find_bone("LeftForeArm")
+	if hb < 0 or fb < 0:
+		return
+	if _watch_mesh == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var band := Color(0.10, 0.10, 0.11)
+		var r := 0.034
+		for k in 8:   # an octagonal strap around the arm axis (local x)
+			var a0 := TAU * k / 8.0
+			var a1 := TAU * (k + 1) / 8.0
+			var p0 := Vector3(0, cos(a0) * r, sin(a0) * r)
+			var p1 := Vector3(0, cos(a1) * r, sin(a1) * r)
+			var nn := Vector3(0, cos((a0 + a1) * 0.5), sin((a0 + a1) * 0.5))
+			var w := Vector3(0.012, 0, 0)
+			MeshKit.quad(st, p0 - w, p1 - w, p1 + w, p0 + w, nn, band)
+		MeshKit.box(st, Vector3(-0.017, r - 0.004, -0.017), Vector3(0.017, r + 0.008, 0.017), Color(0.72, 0.73, 0.75), false)   # steel case
+		MeshKit.box(st, Vector3(-0.013, r + 0.008, -0.013), Vector3(0.013, r + 0.010, 0.013), Color(0.05, 0.12, 0.20), false)   # dial
+		_watch_mesh = st.commit()
+	var att := BoneAttachment3D.new()
+	att.bone_name = "LeftForeArm"
+	skel.add_child(att)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _watch_mesh
+	mi.material_override = _pack_mat
+	mi.visibility_range_end = 60.0
+	att.add_child(mi)
+	var fr := skel.get_bone_global_rest(fb)
+	var hp := skel.get_bone_global_rest(hb).origin
+	var sk_scale := 1.0
+	var n: Node = skel
+	while n != null and n != self:
+		if n is Node3D:
+			sk_scale *= (n as Node3D).scale.x
+		n = n.get_parent()
+	var inv := 1.0 / maxf(sk_scale, 0.0001)
+	var d := hp - fr.origin
+	var dist := d.length()
+	if dist < 0.0001:
+		return
+	var x := d / dist
+	var y := (Vector3.UP - x * x.dot(Vector3.UP))
+	y = y.normalized() if y.length() > 0.01 else Vector3.FORWARD
+	var b := Basis(x, y, x.cross(y)).scaled(Vector3.ONE * inv)
+	mi.transform = fr.affine_inverse() * Transform3D(b, hp - x * minf(0.05 * inv, dist * 0.2))
 
 func add_gun() -> void:
 	if _hand_bone < 0:

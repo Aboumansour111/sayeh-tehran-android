@@ -3250,6 +3250,24 @@ func _smoke() -> void:
 		print("SMOKE FAIL: azadi gantry")
 		get_tree().quit(1)
 		return
+	# Phase 10at: Enghelab Street book stalls (owner's pack images 02, 17): on the sidewalk, off the asphalt
+	var stalls := get_node_or_null("Places/BookStalls") as Node3D
+	var stalls_clear := stalls != null
+	for sx in Places.STALL_XS:
+		for dz in [-0.9, 1.0]:   # back and front edges (the awning reaches z +0.85)
+			var q2 := Vector2(sx, Places.STALL_Z + dz)
+			for rn in streamer.road_names:
+				var a3: Vector2 = rn[1]
+				var ab3: Vector2 = rn[2] - a3
+				var t3 := 0.0 if ab3.length_squared() < 0.01 else clampf((q2 - a3).dot(ab3) / ab3.length_squared(), 0.0, 1.0)
+				if q2.distance_to(a3 + ab3 * t3) < float(rn[3]):
+					stalls_clear = false
+					print("STALL on road %s at %s" % [rn[0], q2])
+	print("SMOKE BOOKSTALLS stalls=%d signs=%s off_road=%s" % [Places.STALL_XS.size(), stalls != null and stalls.get_node_or_null("BookSign1") != null, stalls_clear])
+	if stalls == null or not stalls_clear:
+		print("SMOKE FAIL: book stalls")
+		get_tree().quit(1)
+		return
 	if not cp_name or cp_tris > 8000:
 		print("SMOKE FAIL: campus")
 		get_tree().quit(1)

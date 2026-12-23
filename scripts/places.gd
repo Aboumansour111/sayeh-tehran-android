@@ -64,7 +64,85 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 	all.add_child(g)
 	g.global_position = AZADI_GANTRY
 	_range(g, 600.0)
+	var bs := _book_stalls()   # Phase 10at: owner's pack images 02 and 17
+	bs.name = "BookStalls"
+	all.add_child(bs)
+	_range(bs, 350.0)
 	return all
+
+## Phase 10at: book stalls on the north sidewalk of Enghelab Street by the University (owner's pack
+## images 02 and 17): six tables piled with books under coloured canvas awnings, a line of warm bulbs
+## along each awning and two "کتاب" signs. The sidewalk here runs from the asphalt's edge at z -58.3
+## (read from the map tiles) to the buildings at z -63; the stalls stand at z -59.9 .. -61.5.
+## All six in one mesh plus one bulb mesh and two signs: four draws in view, ~1.5k tris.
+const STALL_XS := [1652.0, 1666.0, 1680.0, 1694.0, 1708.0, 1722.0]
+const STALL_Z := -60.7
+const AWNINGS := [Color(0.80, 0.22, 0.18), Color(0.16, 0.42, 0.62), Color(0.85, 0.62, 0.18), Color(0.22, 0.50, 0.30)]
+
+static func _book_stalls() -> Node3D:
+	var n := Node3D.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bl := SurfaceTool.new()
+	bl.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1357
+	var wood := Color(0.42, 0.28, 0.17)
+	for i in STALL_XS.size():
+		var c := Vector3(STALL_XS[i], 0, STALL_Z)
+		# table, front (towards the street, +z) slightly lower so the books show
+		MeshKit.box(st, c + Vector3(-1.0, 0.0, -0.45), c + Vector3(1.0, 0.8, 0.45), wood)
+		for row in 3:
+			var z0 := -0.4 + row * 0.27
+			var x := -0.95
+			while x < 0.9:
+				var w := rng.randf_range(0.12, 0.26)
+				var h := rng.randf_range(0.04, 0.16) if row < 2 else rng.randf_range(0.18, 0.30)
+				var col := Color.from_hsv(rng.randf(), rng.randf_range(0.35, 0.75), rng.randf_range(0.45, 0.9))
+				MeshKit.box(st, c + Vector3(x, 0.8, z0), c + Vector3(x + w - 0.02, 0.8 + h, z0 + 0.22), col)
+				x += w
+		# posts and the awning, sloping down towards the street
+		for px in [-1.05, 1.05]:
+			for pz in [-0.55, 0.55]:
+				MeshKit.box(st, c + Vector3(px - 0.03, 0, pz - 0.03), c + Vector3(px + 0.03, 2.3 if pz < 0.0 else 2.05, pz + 0.03), Color(0.3, 0.3, 0.32))
+		var aw: Color = AWNINGS[i % AWNINGS.size()]
+		var a0 := c + Vector3(-1.2, 2.35, -0.75)
+		var a1 := c + Vector3(1.2, 2.35, -0.75)
+		var a2 := c + Vector3(1.2, 2.05, 0.85)
+		var a3 := c + Vector3(-1.2, 2.05, 0.85)
+		MeshKit.quad(st, a0, a1, a2, a3, Vector3(0, 0.98, 0.19).normalized(), aw)
+		MeshKit.quad(st, a3, a2, a1, a0, Vector3(0, -0.98, -0.19).normalized(), aw.darkened(0.3))
+		MeshKit.quad(st, a3, a2, a2 + Vector3(0, -0.25, 0), a3 + Vector3(0, -0.25, 0), Vector3.BACK, aw)   # the valance
+		# warm bulbs under the front edge
+		for k in 6:
+			var bp := c + Vector3(-1.0 + k * 0.4, 1.9, 0.8)
+			MeshKit.box(bl, bp - Vector3(0.05, 0.05, 0.05), bp + Vector3(0.05, 0.05, 0.05), Color(1.0, 0.85, 0.55), false)
+		_wall(body, Vector3(2.0, 0.8, 0.9), c + Vector3(0, 0.4, 0))
+	n.add_child(MeshKit.mesh_instance(st, MeshKit.material(0.85)))
+	var lamp := StandardMaterial3D.new()
+	lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lamp.vertex_color_use_as_albedo = true
+	lamp.vertex_color_is_srgb = true
+	var bulbs := MeshKit.mesh_instance(bl, lamp)
+	bulbs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(bulbs)
+	var font: Font = load("res://fonts/Vazirmatn-Bold.ttf")
+	for i in [1, 4]:
+		var l := Label3D.new()
+		l.name = "BookSign%d" % i
+		l.text = "کتاب"
+		l.font = font
+		l.font_size = 64
+		l.pixel_size = 0.008
+		l.modulate = Color(1.0, 0.93, 0.75)
+		l.outline_size = 10
+		l.outline_modulate = Color(0.25, 0.08, 0.05)
+		l.double_sided = false
+		l.position = Vector3(STALL_XS[i], 2.15, STALL_Z + 1.0)
+		n.add_child(l)
+	return n
 
 ## Phase 10as: a green overhead direction sign over Azadi Street after the owner's pack image 03: two
 ## steel posts outside the asphalt (both carriageways and the service roads span z -27.3 .. -5 here, read

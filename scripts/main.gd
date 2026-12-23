@@ -3182,6 +3182,18 @@ func _smoke() -> void:
 		print("SMOKE FAIL: graphics levels")
 		get_tree().quit(1)
 		return
+	# Phase 10be: top bar (avatar, level, coins, reputation) in the shared button mesh, map and pause buttons
+	var tv := PackedVector2Array()
+	var tc := PackedColorArray()
+	ui._top_bar(tv, tc)
+	Progress.changed = true
+	ui._process_timed(0.0)
+	var tb_ok: bool = tv.size() > 0 and tv.size() == tc.size() and ui.buttons.has("map") and ui.buttons.has("pause") and ui.level_lbl.text != ""
+	print("SMOKE TOPBAR verts=%d level=%s coins=%s rep=%s ok=%s" % [tv.size(), ui.level_lbl.text, ui.wallet_lbl.text, ui.rep_lbl.text, tb_ok])
+	if not tb_ok:
+		print("SMOKE FAIL: top bar")
+		get_tree().quit(1)
+		return
 	# Phase 10an: compass and speedometer. West (heading +90 degrees) at 20 m/s must read W / 72 km/h,
 	# and the whole of it is one mesh (one HUD draw call).
 	var gg = ui.gauges

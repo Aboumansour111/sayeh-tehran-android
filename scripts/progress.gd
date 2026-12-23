@@ -96,5 +96,10 @@ func fa_num(n: int) -> String:
 		out += "۰۱۲۳۴۵۶۷۸۹"[int(ch)] if ch >= "0" and ch <= "9" else ch
 	return out
 
+## Phase 10be: the top bar's level: one more for every different job finished (a stand-in until the owner
+## decides how levels should work).
+func level() -> int:
+	return 1 + done.size()
+
 func hud_line() -> String:
 	return "کیف پول: %s هزار تومان   اعتبار: %s" % [fa_num(money), fa_num(rep)]

@@ -34,6 +34,17 @@ var credits_btn: Control
 var free_btn: Control
 var wallet_lbl: Label   # phase 2: money and reputation, under the minimap
 var clock_lbl: Label    # Phase 10h: the game clock over the minimap
+var level_lbl: Label    # Phase 10be: top bar level number
+var rep_lbl: Label      # Phase 10be: top bar reputation
+var _paused := false    # Phase 10be: the pause button stopped game time
+const TOP_BAR := Rect2(16, 14, 420, 48)
+const TOP_AVATAR := Vector2(40, 38)
+const TOP_LEVEL_C := Vector2(70, 22)
+const TOP_XP := Rect2(84, 42, 66, 8)
+const TOP_COIN := Rect2(160, 22, 132, 32)
+const TOP_COIN_TEXT := Vector2(196, 24)
+const TOP_REP := Rect2(300, 22, 130, 32)
+const TOP_REP_TEXT := Vector2(336, 24)
 var clock_text := ""
 var area_lbl: Label   # v9.3: neighbourhood name, fades in and out at the bottom
 var _area_t := 0.0
@@ -93,7 +104,7 @@ func _ready() -> void:
 	root.add_child(crosshair)
 	objective = _label(font_b, 26, HORIZONTAL_ALIGNMENT_RIGHT)
 	objective.anchor_left = 0.35; objective.anchor_right = 1.0
-	objective.offset_left = 0; objective.offset_right = -112; objective.offset_top = 58; objective.offset_bottom = 156   # 10an: under the compass
+	objective.offset_left = 0; objective.offset_right = -112; objective.offset_top = 96; objective.offset_bottom = 194   # 10an: under the compass; 10be: under the map and pause buttons
 	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(objective)
 	message = _label(font_b, 30, HORIZONTAL_ALIGNMENT_CENTER)
@@ -102,23 +113,35 @@ func _ready() -> void:
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(message)
 	timer_lbl = _label(font_r, 22, HORIZONTAL_ALIGNMENT_LEFT)
-	timer_lbl.position = Vector2(28, 22)
+	timer_lbl.position = Vector2(280, 118)   # 10be: right of the minimap (the top bar took the corner)
 	root.add_child(timer_lbl)
 	# Debug builds: FPS and draw calls for the owner's phone test (hidden in release).
 	fps_lbl = _label(font_r, 18, HORIZONTAL_ALIGNMENT_LEFT)
-	fps_lbl.position = Vector2(270, 52)   # Phase 10ac: right of the minimap and its clock (they hid the script numbers)
+	fps_lbl.position = Vector2(280, 150)   # 10be: right of the minimap, under the race timer (the top bar took y 14-62)
 	# Phase 10aa: the stats line is English with ASCII digits. With the phone's Persian locale the font's
 	# locl feature drew some digits Persian and the decimal point as a Persian separator ("17.2" read "۱۷:۲").
 	fps_lbl.language = "en"
 	fps_lbl.text_direction = Control.TEXT_DIRECTION_LTR
 	fps_lbl.visible = show_stats   # Phase 9c: off by default, on from settings
 	root.add_child(fps_lbl)
-	wallet_lbl = _label(font_r, 20, HORIZONTAL_ALIGNMENT_LEFT)
-	wallet_lbl.position = Vector2(300, 300)   # 10al: beside the round minimap (its distance pill sits under it)
-	wallet_lbl.add_theme_constant_override("outline_size", 6)
-	wallet_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	wallet_lbl.visible = false
-	root.add_child(wallet_lbl)
+	# Phase 10be: top bar after hud_reference_1 (avatar, level, coins, reputation). Its pills and icons are
+	# drawn in the shared button mesh; the three numbers use the clock's font, size and outline and sit next
+	# to it in draw order, so their glyphs batch with it.
+	wallet_lbl = _label(font_r, 20, HORIZONTAL_ALIGNMENT_LEFT)   # the coins
+	wallet_lbl.position = TOP_COIN_TEXT
+	wallet_lbl.size = Vector2(92, 28)
+	level_lbl = _label(font_r, 20, HORIZONTAL_ALIGNMENT_CENTER)
+	level_lbl.position = TOP_LEVEL_C - Vector2(16, 14)
+	level_lbl.size = Vector2(32, 28)
+	rep_lbl = _label(font_r, 20, HORIZONTAL_ALIGNMENT_LEFT)
+	rep_lbl.position = TOP_REP_TEXT
+	rep_lbl.size = Vector2(92, 28)
+	for tl: Label in [wallet_lbl, level_lbl, rep_lbl]:
+		tl.add_theme_constant_override("outline_size", 6)
+		tl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tl.visible = false
+		root.add_child(tl)
 	# Phase 10h: the game clock (Persian digits) over the minimap; same font, size and outline as the
 	# wallet line and next to it in draw order, so its glyphs batch with it (no new draw call)
 	clock_lbl = _label(font_r, 20, HORIZONTAL_ALIGNMENT_CENTER)
@@ -151,6 +174,8 @@ func _ready() -> void:
 	_add_button("cam", "دوربین", Vector2(110, -270), 84, true)
 	_add_button("reset", "برگرداندن\nماشین", Vector2(230, -270), 96, true)
 	_add_button("settings", "تنظیمات", Vector2.ZERO, 84, true)
+	_add_button("map", "نقشه", Vector2.ZERO, 68, true)     # 10be: top right, left of the gear
+	_add_button("pause", "توقف", Vector2.ZERO, 68, true)
 	_add_button("radio", "رادیو", Vector2(-430, -250), 84)
 	# v9.4 on foot, GTA style: jump above the fire button's left, sprint held under the thumb
 	_add_button("jump", "پرش", Vector2(-300, -250), 92)
@@ -377,6 +402,8 @@ func show_title(v: bool) -> void:
 	objective.visible = not v
 	timer_lbl.visible = not v
 	wallet_lbl.visible = not v
+	level_lbl.visible = not v
+	rep_lbl.visible = not v
 	clock_lbl.visible = not v
 	crosshair.visible = not v
 	gauges.visible = not v
@@ -416,6 +443,8 @@ func _draw_btn_bg() -> void:
 				_round_rect(verts, cols, r.grow(-4.0), maxf(rad - 4.0, 0.0), 3.0, Color(0, 0, 0, 0), Color(tint.r, tint.g, tint.b, 0.9))
 			if ICONS.has(id):
 				_icon(verts, cols, _icon_key(id), r, Color(1, 1, 1, 0.95 if down else 0.82))
+	if wallet_lbl and wallet_lbl.visible:
+		_top_bar(verts, cols)
 	if verts.is_empty():
 		return
 	var arr := []
@@ -426,6 +455,33 @@ func _draw_btn_bg() -> void:
 	_bg_mesh = ArrayMesh.new()
 	_bg_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
 	btn_bg.draw_mesh(_bg_mesh, null)
+
+## Phase 10be: the top bar after hud_reference_1, in the shared button mesh (no draw call of its own):
+## a dark pill with the matte gold rim, the avatar disc with a simple head-and-shoulders mark, a gold
+## level badge, the reputation bar, a coin pill and a reputation pill with a blue diamond.
+func _top_bar(verts: PackedVector2Array, cols: PackedColorArray) -> void:
+	var dark := Color(0.04, 0.05, 0.07, 0.58)
+	var rim := Color(GOLD.r, GOLD.g, GOLD.b, 0.9)
+	_round_rect(verts, cols, TOP_BAR, 24.0, 2.0, dark, rim)
+	_arc(verts, cols, TOP_AVATAR, 0.0, 19.0, 0.0, TAU, Color(0.20, 0.26, 0.32, 0.95), 20)
+	_arc(verts, cols, TOP_AVATAR, 19.0, 21.5, 0.0, TAU, rim, 20)
+	_arc(verts, cols, TOP_AVATAR + Vector2(0, -5), 0.0, 6.5, 0.0, TAU, Color(0.85, 0.88, 0.92, 0.95), 12)
+	_arc(verts, cols, TOP_AVATAR + Vector2(0, 14), 0.0, 11.0, PI, TAU, Color(0.85, 0.88, 0.92, 0.95), 10)
+	_arc(verts, cols, TOP_LEVEL_C, 0.0, 11.5, 0.0, TAU, Color(0.80, 0.62, 0.22, 0.98), 14)
+	_round_rect(verts, cols, TOP_XP, 4.0, 1.0, Color(0, 0, 0, 0.55), Color(1, 1, 1, 0.35))
+	var f := clampf(float(Progress.rep) / 100.0, 0.0, 1.0)
+	if f > 0.0:
+		_quad(verts, cols, Rect2(TOP_XP.position + Vector2(1, 1), Vector2((TOP_XP.size.x - 2.0) * f, TOP_XP.size.y - 2.0)), Color(0.30, 0.75, 0.95, 0.95))
+	for pill in [TOP_COIN, TOP_REP]:
+		_round_rect(verts, cols, pill, 16.0, 1.5, Color(0, 0, 0, 0.45), Color(1, 1, 1, 0.25))
+	var cc := TOP_COIN.position + Vector2(18, 16)
+	_arc(verts, cols, cc, 0.0, 10.0, 0.0, TAU, Color(0.95, 0.75, 0.25, 1.0), 14)
+	_arc(verts, cols, cc, 6.0, 7.5, 0.0, TAU, Color(0.75, 0.52, 0.12, 1.0), 14)
+	var gc := TOP_REP.position + Vector2(18, 16)
+	var gem := Color(0.35, 0.70, 1.0, 1.0)
+	_tri(verts, cols, gc + Vector2(-9, -3), gc + Vector2(9, -3), gc + Vector2(0, 10), gem)
+	_tri(verts, cols, gc + Vector2(-9, -3), gc + Vector2(-5, -9), gc + Vector2(5, -9), gem.lightened(0.3))
+	_tri(verts, cols, gc + Vector2(-9, -3), gc + Vector2(5, -9), gc + Vector2(9, -3), gem.lightened(0.3))
 
 ## Rounded rectangle as 2D triangles: a fan for the fill and a ring of quads for the border.
 static func _round_rect(verts: PackedVector2Array, cols: PackedColorArray, r: Rect2, rad: float, bw: float, fill: Color, edge: Color) -> void:
@@ -455,7 +511,7 @@ static func _round_rect(verts: PackedVector2Array, cols: PackedColorArray, r: Re
 
 ## Phase 10g (task 4, part 1): every round button but the mission ones (fire, action) is an icon drawn
 ## in this one mesh, our own simple shapes (nothing copied): no label, so fewer HUD draw calls.
-const ICONS := ["steer_l", "steer_r", "gas", "brake", "horn", "jump", "sprint", "cam", "reset", "settings", "radio", "car", "fire", "action"]
+const ICONS := ["steer_l", "steer_r", "gas", "brake", "horn", "jump", "sprint", "cam", "reset", "settings", "radio", "car", "fire", "action", "map", "pause"]
 const GOLD := Color(0.74, 0.62, 0.40)   # the minimap's matte gold rim (Minimap.C_GOLD)
 const ICON_TINT := {"steer_l": Color(1, 1, 1, 0.55), "steer_r": Color(1, 1, 1, 0.55),
 	"gas": Color(0.35, 0.95, 0.55, 0.75), "brake": Color(1.0, 0.38, 0.32, 0.75), "horn": Color(1.0, 0.85, 0.35, 0.7),
@@ -565,6 +621,17 @@ static func _icon(verts: PackedVector2Array, cols: PackedColorArray, id: String,
 			_arc(verts, cols, c, s * 0.15, s * 0.22, -PI * 0.35, PI * 1.25, col)
 			var hp := c + Vector2(cos(-PI * 0.35), sin(-PI * 0.35)) * s * 0.185
 			_tri(verts, cols, hp + Vector2(-s * 0.13, -s * 0.02), hp + Vector2(s * 0.05, -s * 0.12), hp + Vector2(s * 0.05, s * 0.10), col)
+		"map":   # 10be: a folded map, three panels in a zigzag, and a pin
+			var w := s * 0.16
+			for k in 3:
+				var x0 := c.x - w * 1.5 + w * k
+				var up := -s * 0.04 if k % 2 == 0 else s * 0.04
+				_tri(verts, cols, Vector2(x0, c.y - s * 0.20 + up), Vector2(x0 + w, c.y - s * 0.20 - up), Vector2(x0 + w, c.y + s * 0.20 - up), Color(col.r, col.g, col.b, col.a * (0.9 if k == 1 else 0.6)))
+				_tri(verts, cols, Vector2(x0, c.y - s * 0.20 + up), Vector2(x0 + w, c.y + s * 0.20 - up), Vector2(x0, c.y + s * 0.20 + up), Color(col.r, col.g, col.b, col.a * (0.9 if k == 1 else 0.6)))
+			_arc(verts, cols, c + Vector2(0, -s * 0.04), 0.0, s * 0.07, 0.0, TAU, Color(0.93, 0.25, 0.20, col.a), 10)
+		"pause":   # 10be: two bars
+			_quad(verts, cols, Rect2(c + Vector2(-s * 0.13, -s * 0.18), Vector2(s * 0.09, s * 0.36)), col)
+			_quad(verts, cols, Rect2(c + Vector2(s * 0.04, -s * 0.18), Vector2(s * 0.09, s * 0.36)), col)
 		"settings":
 			# a gear: ring with eight teeth and a hole
 			_arc(verts, cols, c, s * 0.09, s * 0.20, 0.0, TAU, col)
@@ -645,7 +712,10 @@ func _process_timed(_d: float) -> void:
 	_check_btn_bg()
 	if wallet_lbl and wallet_lbl.visible and Progress.changed:   # only after the title, never during loading
 		Progress.changed = false
-		wallet_lbl.text = Progress.hud_line()
+		wallet_lbl.text = Progress.fa_num(Progress.money)
+		level_lbl.text = Progress.fa_num(Progress.level())
+		rep_lbl.text = Progress.fa_num(Progress.rep)
+		_bg_sig = -1   # the reputation bar is in the button mesh
 	if clock_lbl and clock_lbl.visible and clock_lbl.text != clock_text:
 		clock_lbl.text = clock_text   # main sets clock_text; written only when the minute changes
 	if _area_t > 0.0:
@@ -704,6 +774,14 @@ func _input(event: InputEvent) -> void:
 				return
 			var b := _hit_button(e.position)
 			if b == "settings":
+				show_settings(true)
+				return
+			if b == "map":   # 10be: the same full map the minimap opens
+				map.open_full(true)
+				return
+			if b == "pause":   # 10be: game time stops; the settings screen is the pause menu, closing it resumes
+				_paused = true
+				Engine.time_scale = 0.0
 				show_settings(true)
 				return
 			if b != "":
@@ -804,9 +882,10 @@ func _apply_layout() -> void:
 	for id in specs:
 		var sp: Array = specs[id]
 		var p: Control = buttons[id]
-		if id == "settings":   # Phase 10h: a round gear in the top-right corner
+		if id == "settings" or id == "map" or id == "pause":   # Phase 10h: a round gear in the top-right corner; 10be: map and pause left of it
+			var k := ["settings", "pause", "map"].find(id)
 			p.anchor_left = 1.0; p.anchor_right = 1.0; p.anchor_top = 0.0; p.anchor_bottom = 0.0
-			p.offset_left = -88; p.offset_right = -20; p.offset_top = 20; p.offset_bottom = 88
+			p.offset_left = -88 - 80 * k; p.offset_right = -20 - 80 * k; p.offset_top = 20; p.offset_bottom = 88
 			continue
 		if id == "car":   # Phase 10h: get in / out at the top right, under the gear
 			var cs: float = sp[1] * btn_scale
@@ -874,6 +953,9 @@ func _save_settings() -> void:
 
 func show_settings(v: bool) -> void:
 	settings_box.visible = v
+	if not v and _paused:
+		_paused = false
+		Engine.time_scale = 1.0
 	if not v:
 		_save_settings()
 		_apply_layout()

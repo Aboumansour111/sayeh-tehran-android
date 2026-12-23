@@ -3296,6 +3296,26 @@ func _smoke() -> void:
 		print("SMOKE FAIL: punak mall")
 		get_tree().quit(1)
 		return
+	# Phase 10bb: Apadana playground and café (pack image 12): sidewalk pieces off the asphalt
+	var ap := get_node_or_null("Places/Apadana") as Node3D
+	var ap_clear := ap != null
+	for i in Places.APA_SPOTS.size():
+		for lp in [Vector3(-1.3, 0, 0.6), Vector3(1.3, 0, 0.6)]:
+			var w5: Vector3 = Places.apa_spot(i) * lp
+			var q5 := Vector2(w5.x, w5.z)
+			for rn in streamer.road_names:
+				var a5: Vector2 = rn[1]
+				var ab5: Vector2 = rn[2] - a5
+				var t5 := 0.0 if ab5.length_squared() < 0.01 else clampf((q5 - a5).dot(ab5) / ab5.length_squared(), 0.0, 1.0)
+				if q5.distance_to(a5 + ab5 * t5) < float(rn[3]):
+					ap_clear = false
+					print("APADANA piece on road %s at %s" % [rn[0], q5])
+	var ap_ok: bool = ap != null and ap.get_node_or_null("ApadanaSign2") != null and ap.get_node_or_null("ApadanaMesh") != null
+	print("SMOKE APADANA ok=%s off_road=%s first_at=%s" % [ap_ok, ap_clear, Places.apa_spot(0).origin])
+	if not ap_ok or not ap_clear:
+		print("SMOKE FAIL: apadana")
+		get_tree().quit(1)
+		return
 	# Phase 10at: Enghelab Street book stalls (owner's pack images 02, 17): on the sidewalk, off the asphalt
 	var stalls := get_node_or_null("Places/BookStalls") as Node3D
 	var stalls_clear := stalls != null

@@ -89,6 +89,10 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 	pk.add_child(_punak_totem())
 	_range(pk, 700.0)
 	Streamer.clear_zones.append(punak_clear_zone())
+	var ap := _apadana()   # Phase 10bb: owner's pack image 12
+	ap.name = "Apadana"
+	all.add_child(ap)
+	_range(ap, 300.0)
 	all.add_child(MetroViaduct.new())   # Phase 10av: owner's pack image 16 (ranges set inside)
 	Streamer.clear_zones.append(MetroViaduct.clear_zone())
 	return all
@@ -508,6 +512,123 @@ static func _punak_totem() -> Node3D:
 	l.double_sided = false
 	l.position = Vector3(0, 5.3, 0.22)
 	n.add_child(l)
+	return n
+
+## Phase 10bb: Apadana after the owner's pack image 12, on the west side of «برادران رحمانی» inside
+## Apadana: a children's playground on the open lot 9 .. 23 m from the centreline (swings, a red slide,
+## a seesaw, two benches on a rubber mat) and, on the sidewalk in front of the shops, café tables with
+## chairs, a chalkboard and lit boards «کافه» and «سوپرمارکت آپادانا» over a fruit stand. All spots
+## checked offline against the map tiles (sidewalk corners 0.6 m off the asphalt and 0.3 m off the
+## buildings; the lot at least 2.4 m clear of both). One mesh, one lit mesh, two labels: four draws, to 300 m.
+const APA_A := Vector2(-212.7, -347.7)
+const APA_B := Vector2(-210.9, -295.3)
+const APA_SPOTS := [[7.0, 0], [12.0, 1], [18.5, 2]]   # [metres from A, 0 café table / 1 café board+table / 2 market]
+const APA_PLAY := [39.0, 16.0]   # [metres from A, metres from the centreline]
+
+static func apa_spot(i: int) -> Transform3D:
+	return street_xf(APA_A, APA_B, float(APA_SPOTS[i][0]), -1.0, 6.85)
+
+static func _cafe_table(st: SurfaceTool, x: float) -> void:
+	var metal := Color(0.22, 0.22, 0.24)
+	MeshKit.box(st, Vector3(x - 0.05, 0, -0.05), Vector3(x + 0.05, 0.72, 0.05), metal)
+	MeshKit.box(st, Vector3(x - 0.4, 0.72, -0.4), Vector3(x + 0.4, 0.76, 0.4), Color(0.55, 0.38, 0.22))
+	for cx in [-0.75, 0.75]:   # a chair each side
+		MeshKit.box(st, Vector3(x + cx - 0.22, 0.44, -0.22), Vector3(x + cx + 0.22, 0.48, 0.22), Color(0.30, 0.22, 0.16))
+		MeshKit.box(st, Vector3(x + cx - 0.03, 0, -0.03), Vector3(x + cx + 0.03, 0.44, 0.03), metal)
+		var bx: float = x + cx + (0.2 if cx > 0 else -0.24)
+		MeshKit.box(st, Vector3(bx, 0.48, -0.22), Vector3(bx + 0.04, 0.95, 0.22), Color(0.30, 0.22, 0.16))
+
+static func _apadana() -> Node3D:
+	var n := Node3D.new()
+	var all_st := SurfaceTool.new()
+	all_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lit := SurfaceTool.new()
+	lit.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	var font: Font = load("res://fonts/Vazirmatn-Bold.ttf")
+	var dark := Color(0.20, 0.21, 0.23)
+	for i in APA_SPOTS.size():
+		var kind: int = APA_SPOTS[i][1]
+		var xf := apa_spot(i)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		if kind <= 1:
+			_cafe_table(st, -0.5)
+		if kind == 1:   # chalkboard A-frame by the kerb
+			MeshKit.box(st, Vector3(1.0, 0.0, 0.3), Vector3(1.6, 1.1, 0.36), Color(0.10, 0.12, 0.11))
+			MeshKit.box(st, Vector3(0.96, 0.0, 0.26), Vector3(1.64, 1.14, 0.3), Color(0.45, 0.30, 0.18))
+		if kind == 2:
+			_fruit_stand(st, 0.0)
+		if kind >= 1:
+			var col := Color(0.30, 0.18, 0.10) if kind == 1 else Color(0.12, 0.12, 0.13)
+			for px in [-1.35, 1.35]:
+				MeshKit.box(st, Vector3(px - 0.05, 0.0, -0.9), Vector3(px + 0.05, 2.4, -0.8), dark)
+			MeshKit.box(st, Vector3(-1.5, 2.4, -0.92), Vector3(1.5, 3.2, -0.78), col)
+			var lst := SurfaceTool.new()
+			lst.begin(Mesh.PRIMITIVE_TRIANGLES)
+			MeshKit.box(lst, Vector3(-1.5, 2.33, -0.88), Vector3(1.5, 2.4, -0.74), Color(1.0, 0.86, 0.55))
+			lit.append_from(lst.commit(), 0, xf)
+			var l := Label3D.new()
+			l.name = "ApadanaSign%d" % kind
+			l.text = "کافه" if kind == 1 else "سوپرمارکت آپادانا"
+			l.font = font
+			l.font_size = 48
+			l.pixel_size = 0.0085
+			l.modulate = Color(1.0, 0.85, 0.45)
+			l.outline_size = 0
+			l.double_sided = false
+			l.transform = xf * Transform3D(Basis(), Vector3(0, 2.8, -0.77))
+			n.add_child(l)
+		all_st.append_from(st.commit(), 0, xf)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(2.4, 1.0, 1.2)
+		cs.shape = bs
+		cs.transform = xf * Transform3D(Basis(), Vector3(0, 0.5, -0.1))
+		body.add_child(cs)
+	# the playground; local +z looks at the street, the lot spans x ±8, z ±6
+	var pxf := street_xf(APA_A, APA_B, float(APA_PLAY[0]), -1.0, float(APA_PLAY[1]))
+	var ps := SurfaceTool.new()
+	ps.begin(Mesh.PRIMITIVE_TRIANGLES)
+	MeshKit.box(ps, Vector3(-8, 0.0, -6), Vector3(8, 0.05, 6), Color(0.45, 0.62, 0.35))      # lawn
+	MeshKit.box(ps, Vector3(-6.5, 0.05, -4.5), Vector3(1.5, 0.08, 3.0), Color(0.62, 0.22, 0.18))   # rubber mat
+	var steel := Color(0.85, 0.65, 0.15)
+	for sx in [-6.0, -2.0]:   # swing A-frames
+		for dz in [-0.9, 0.9]:
+			FerrisWheel._beam(ps, Vector3(sx, 0.08, -2.0 + dz), Vector3(sx, 2.6, -2.0), 0.07, steel)
+	FerrisWheel._beam(ps, Vector3(-6.0, 2.6, -2.0), Vector3(-2.0, 2.6, -2.0), 0.07, steel)
+	for cx in [-5.0, -3.0]:   # two seats on chains
+		FerrisWheel._beam(ps, Vector3(cx - 0.2, 2.6, -2.0), Vector3(cx - 0.2, 0.55, -2.0), 0.02, dark)
+		FerrisWheel._beam(ps, Vector3(cx + 0.2, 2.6, -2.0), Vector3(cx + 0.2, 0.55, -2.0), 0.02, dark)
+		MeshKit.box(ps, Vector3(cx - 0.25, 0.5, -2.12), Vector3(cx + 0.25, 0.55, -1.88), Color(0.15, 0.35, 0.70))
+	# slide: ladder to a platform and a red chute down toward the street
+	MeshKit.box(ps, Vector3(-0.5, 0.08, -3.8), Vector3(0.5, 1.8, -3.0), Color(0.20, 0.45, 0.75))
+	MeshKit.box(ps, Vector3(-0.55, 1.8, -3.85), Vector3(0.55, 1.9, -2.95), Color(0.95, 0.75, 0.15))
+	var chute := [Vector3(-0.35, 1.85, -2.95), Vector3(0.35, 1.85, -2.95), Vector3(0.35, 0.3, 0.6), Vector3(-0.35, 0.3, 0.6)]
+	MeshKit.quad(ps, chute[0], chute[1], chute[2], chute[3], Vector3(0, 0.9, 0.4).normalized(), Color(0.85, 0.15, 0.12))
+	MeshKit.quad(ps, chute[1], chute[0], chute[3], chute[2], Vector3(0, -0.9, -0.4).normalized(), Color(0.70, 0.12, 0.10))
+	# seesaw
+	MeshKit.box(ps, Vector3(3.8, 0.05, 1.0), Vector3(4.2, 0.45, 1.4), dark)
+	MeshKit.box(ps, Vector3(2.2, 0.45, 1.1), Vector3(5.8, 0.52, 1.3), Color(0.15, 0.55, 0.30))
+	for bx in [-6.0, 4.0]:   # benches facing the play area
+		MeshKit.box(ps, Vector3(bx, 0.42, 4.6), Vector3(bx + 1.8, 0.47, 5.1), Color(0.50, 0.34, 0.20))
+		MeshKit.box(ps, Vector3(bx, 0.47, 5.05), Vector3(bx + 1.8, 0.9, 5.12), Color(0.50, 0.34, 0.20))
+		MeshKit.box(ps, Vector3(bx + 0.1, 0.05, 4.7), Vector3(bx + 1.7, 0.42, 5.0), dark)
+	all_st.append_from(ps.commit(), 0, pxf)
+	for c in [[Vector3(-4.0, 1.3, -2.0), Vector3(4.6, 2.6, 2.0)], [Vector3(0.0, 0.95, -3.4), Vector3(1.2, 1.9, 1.0)]]:
+		var pcs := CollisionShape3D.new()
+		var pbs := BoxShape3D.new()
+		pbs.size = c[1]
+		pcs.shape = pbs
+		pcs.transform = pxf * Transform3D(Basis(), c[0])
+		body.add_child(pcs)
+	var mi := MeshKit.mesh_instance(all_st, MeshKit.material(0.85))
+	mi.name = "ApadanaMesh"
+	n.add_child(mi)
+	var lm := MeshKit.mesh_instance(lit, MeshKit.plain(Color(1.0, 0.86, 0.55), 0.6, 0.0, Color(1.0, 0.80, 0.45)))
+	lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(lm)
 	return n
 
 ## Phase 10au: Eram Park's front after the owner's pack images 05 and 14: a lit name sign «پارک ارم»

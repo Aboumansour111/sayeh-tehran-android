@@ -325,6 +325,14 @@ const EXIT_DOOR := 0.12
 const EXIT_SILL := 0.10
 const EXIT_RISE := 0.20
 const EXIT_STEP := 0.20
+## Phase 10bf: getting in, about 0.7 s on the driver's side (the steps of the way out, backwards)
+const ENTER_APPROACH := 0.30   # the step to the door takes this long...
+const ENTER_SPEED_MIN := 3.0   # ...at 3 to 16 m/s (a dash round the bonnet when he stands in front)
+const ENTER_SPEED_MAX := 16.0
+const ENTER_STEP := 0.14       # into the opening while the door swings open
+const ENTER_DIP := 0.18        # down into the seat through the opening
+const ENTER_SILL := 0.10       # across onto the seat
+const ENTER_CLOSE := 0.10      # the door shuts
 ## Hip height of Arash standing (metres above his feet), measured from the skeleton at first use.
 var _hip_h := 0.0
 
@@ -378,6 +386,26 @@ func door_side(c: Car) -> String:
 		if _free_at(c, d["stand"]) and _free_at(c, d["wait"]):
 			return side
 	return "L"
+
+## Phase 10bf: the door to get in by: the nearer free one (walking round the car to the driver's door
+## took a second or more); the passenger door counts 1 m longer, for the slide across the seat.
+func _enter_side(c: Car, p0: Vector3) -> String:
+	var best := ""
+	var best_len := INF
+	for side in ["L", "R"]:
+		var d := _door(c, side)
+		if not (_free_at(c, d["stand"]) and _free_at(c, d["wait"])):
+			if OS.has_environment("SAYEH_DEBUG"):
+				print("ENTER SIDE ", side, " blocked")
+			continue
+		var pts := _walk_path(c, p0, d["wait"])
+		var n := 0.0 if side == "L" else 2.0
+		for i in pts.size() - 1:
+			n += (pts[i] as Vector3).distance_to(pts[i + 1])
+		if n < best_len:
+			best_len = n
+			best = side
+	return best if best != "" else "L"
 
 ## Walking path in the car's frame from `a` to `b` that keeps clear of the body: straight if the line
 ## misses the car (grown by 0.55 m), else round the nearer end through its two corners.
@@ -436,25 +464,33 @@ func enter(c: Car, instant := false) -> void:
 	if c.is_bike:
 		_enter_bike(c)
 		return
-	var side := door_side(c)
+	var p0 := c.global_transform.affine_inverse() * global_position
+	p0.y = 0.0
+	var side := _enter_side(c, p0)
 	var d := _door(c, side)
 	var cy := c.global_rotation.y
 	var out_yaw := cy + (PI * 0.5 if side == "L" else -PI * 0.5)    # facing away from the car
 	var sink := _hip_height() - float(d["seat_h"])
-	var p0 := c.global_transform.affine_inverse() * global_position
-	p0.y = 0.0
+	# Phase 10bf: getting in is the way out backwards, about 0.7 s on the driver's side (owner's phone
+	# test of build 245: the old get-in took about 6 s with a slow walk, turn and sit-down). A brisk step
+	# to the door (0.25 s or less unless he is far off), the door opens while he steps into the opening,
+	# he drops into the seat through it (the hips go down, the head ducks under the frame) and slides
+	# onto it, and the door shuts.
 	_steps = []
 	var pts := _walk_path(c, p0, d["wait"])
+	var dist := 0.0
 	for i in pts.size() - 1:
-		_steps.append({"k": "walk", "t": maxf((pts[i] as Vector3).distance_to(pts[i + 1]) / WALK_SPEED, 0.12), "a": pts[i], "b": pts[i + 1]})
+		dist += (pts[i] as Vector3).distance_to(pts[i + 1])
+	var spd := clampf(dist / ENTER_APPROACH, ENTER_SPEED_MIN, ENTER_SPEED_MAX)
+	for i in pts.size() - 1:
+		_steps.append({"k": "walk", "t": maxf((pts[i] as Vector3).distance_to(pts[i + 1]) / spd, 0.04), "a": pts[i], "b": pts[i + 1]})
+	var mid := Vector3(d["edge"] * 0.55, 0.0, d["seat_z"])
+	var half_yaw := lerp_angle(cy, out_yaw, 0.5)
 	_steps.append_array([
-		{"k": "door", "t": T_DOOR, "open": 1.0},
-		{"k": "walk", "t": maxf((d["wait"] as Vector3).distance_to(d["stand"]) / 1.2, 0.3), "a": d["wait"], "b": d["stand"]},
-		{"k": "turn", "t": T_TURN, "yaw": out_yaw},
-		{"k": "sit", "t": T_SIT, "sink": sink, "at": d["stand"]},
-		{"k": "slide", "t": T_SLIDE, "a": d["stand"], "b": Vector3(d["edge"] * 0.55 + float(d["sx"]) * -0.0, 0.0, d["seat_z"]), "yaw0": out_yaw, "yaw1": cy, "sink": sink},
-		{"k": "slide", "t": 0.35 if side == "L" else 0.75, "a": Vector3(d["edge"] * 0.55, 0.0, d["seat_z"]), "b": d["seat"], "yaw0": cy, "yaw1": cy, "sink": sink},
-		{"k": "door", "t": T_DOOR * 0.8, "open": 0.0},
+		{"k": "walk", "t": ENTER_STEP, "a": d["wait"], "b": d["stand"], "open": true},
+		{"k": "dip", "t": ENTER_DIP, "a": d["stand"], "b": mid, "yaw1": half_yaw, "sink": sink},
+		{"k": "slide", "t": ENTER_SILL if side == "L" else ENTER_SILL + 0.25, "a": mid, "b": d["seat"], "yaw0": half_yaw, "yaw1": cy, "sink": sink},
+		{"k": "door", "t": ENTER_CLOSE, "open": 0.0},
 	])
 	_tr = {"car": c, "kind": "in", "side": side, "i": 0, "t": 0.0, "door": 0.0}
 	if OS.has_environment("SAYEH_DEBUG"):
@@ -645,6 +681,11 @@ func _transition(delta: float) -> void:
 			var b: Vector3 = st["b"]
 			global_position = cx * a.lerp(b, k)
 			global_position.y = lerpf(cx.origin.y, float(_tr["gy"]), s) if _tr.has("gy") else 0.0
+			if st.get("open", false):
+				# Phase 10bf: the door swings open while he steps into the opening
+				CarModels.set_door(c.visual, _tr["side"], lerpf(float(_tr["door"]), 1.0, s))
+				if k >= 1.0:
+					_tr["door"] = 1.0
 			if st.get("close", false):
 				# Phase 10am: the door swings shut while he steps back clear of it
 				CarModels.set_door(c.visual, _tr["side"], lerpf(float(_tr["door"]), 0.0, s))
@@ -688,6 +729,20 @@ func _transition(delta: float) -> void:
 			body.rotation.y = lerp_angle(float(st["yaw0"]), float(st["yaw1"]), s)
 			body.lean_w = 0.6 * sin(PI * clampf(k * 1.4, 0.0, 1.0))
 			anim = 0.6 * k
+		"dip":
+			# Phase 10bf: the way in, the "rise" of the way out backwards: from standing in the opening down
+			# to seat height at the sill, turning from where he faced toward the seat, ducking under the frame
+			if not st.has("yaw0"):
+				st["yaw0"] = body.rotation.y
+			var a4: Vector3 = st["a"]
+			var b4: Vector3 = st["b"]
+			global_position = cx * a4.lerp(b4, s)
+			global_position.y = 0.0   # as the walk before it and the slide after it on the way in
+			body.sit_w = s
+			body.position.y = -float(st["sink"]) * s
+			body.rotation.y = lerp_angle(float(st["yaw0"]), float(st["yaw1"]), s)
+			body.lean_w = 0.6 * sin(PI * clampf((1.0 - k) * 1.4, 0.0, 1.0))
+			anim = 0.6 * (1.0 - k)
 		"slide":
 			var a2: Vector3 = st["a"]
 			var b2: Vector3 = st["b"]
@@ -704,13 +759,18 @@ func _transition(delta: float) -> void:
 	body.animate(delta, anim)
 	if k >= 1.0:
 		_tr["i"] += 1
-		_tr["t"] = 0.0
+		# 10bf: getting in carries the leftover time into the next step (no frame lost per step);
+		# getting out stays as it was (owner: the exit is good, leave it)
+		_tr["t"] = maxf(float(_tr["t"]) - float(st["t"]), 0.0) if _tr["kind"] == "in" else 0.0
 		if _tr["i"] >= _steps.size():
 			busy = 0.0
 			if _tr["kind"] == "in":
 				_attach(c)
 			else:
 				_free_from(c)
+		elif _tr["kind"] == "in" and float(_tr["t"]) > 0.0:
+			_transition(0.0)   # 10bf: the next step starts in this same frame, at the leftover time
+			return
 	# camera a little back and up so the whole move is seen
 	rig.global_position = global_position + Vector3(0, 2.0, 0) + Basis(Vector3.UP, yaw) * Vector3(0.45, 0, 0)
 	arm.spring_length = lerpf(arm.spring_length, 5.6, clampf(delta * 3.0, 0.0, 1.0))

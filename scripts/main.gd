@@ -21,6 +21,7 @@ var title_t := 0.0
 var msg_timer := 0.0
 var rng := RandomNumberGenerator.new()
 var near_car: Car = null
+var _enter_msg := ""   # Phase 10bf: "you got in the X", shown when the get-in ends (it showed while he still stood outside)
 var focus_npc: Npc = null
 
 const MARKER_ANGLE := deg_to_rad(62.0)
@@ -1067,6 +1068,10 @@ func _feed_map() -> void:
 	m.bar = clampf(player.car.health / 100.0, 0.0, 1.0) if player.car else -1.0   # phase 10al
 	m.energy = clampf(absf(player.car.speed) / (Car.MAX_SPEED * 1.25), 0.0, 1.0) if player.car else 0.0   # 10al: blue arc
 	ui.gauges.feed(m.heading, player.car.speed if player.car else 0.0, player.car != null)   # 10an: compass, speedometer
+	if _enter_msg != "" and player.busy <= 0.0:
+		if player.car:
+			say(_enter_msg, 2.0)
+		_enter_msg = ""
 	if player.car:
 		_last_car = player.car
 	m.car_pos = _last_car.global_position if _last_car and player.car == null and is_instance_valid(_last_car) else Vector3.INF
@@ -1299,7 +1304,7 @@ func _on_button(id: String) -> void:
 				near_car = _nearest_car()
 				if near_car:
 					player.enter(near_car)
-					say("سوار " + near_car.model_fa + " شدی.", 2.0)
+					_enter_msg = "سوار " + near_car.model_fa + " شدی."   # 10bf: said once he is in the seat
 			_update_prompts()
 		"fire":
 			if player.car == null:
@@ -3033,7 +3038,13 @@ func _smoke() -> void:
 		through += player.through_body(cars[0])
 		steps += 1
 	print("ENTER: %d frames to get in, largest jump between frames %.2f m, joints through the shell %d" % [steps, max_step, through])
-	if player.car == null or steps < 30 or max_step > 0.3 or through > 0:
+	# Phase 10bf: getting in about 0.7 s (owner: as fast as getting out, no long sit-down), at most 0.9 s here
+	print("ENTER TIME: %.2f s (%d frames)" % [steps / float(Engine.physics_ticks_per_second), steps])
+	if steps > int(0.9 * Engine.physics_ticks_per_second):
+		push_error("SMOKE FAIL: getting in took %d frames (about 0.7 s wanted)" % steps)
+		get_tree().quit(1)
+		return
+	if player.car == null or steps < 24 or max_step > 0.3 or through > 0:
 		push_error("SMOKE FAIL: car")
 		get_tree().quit(1)
 		return

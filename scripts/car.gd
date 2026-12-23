@@ -904,6 +904,9 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 	var turn := steer * clampf(absf(speed) / 4.0, 0.0, 1.0) * lerpf(2.0, 0.95, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0))
 	# 10bg: the yaw rate itself is eased too, so the body follows the wheels without a jerk
 	yaw_rate = lerpf(yaw_rate, turn * signf(speed if absf(speed) > 0.01 else 1.0), clampf(delta * YAW_EASE, 0.0, 1.0))
+	# a standing car cannot keep yawing (a teleported or stopped car kept its old rate: CI 250 crash test)
+	var yaw_lim := 3.0 * clampf(absf(speed) / 4.0, 0.0, 1.0)
+	yaw_rate = clampf(yaw_rate, -yaw_lim, yaw_lim)
 	rotate_y(-yaw_rate * delta)
 	crash_cool = maxf(crash_cool - delta, 0.0)
 	rotate_y(knock_spin * delta)

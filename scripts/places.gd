@@ -58,7 +58,69 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 			if String(l["id"]) == "enghelab_sq":
 				n.global_position = ENGHELAB   # Phase 10h: the real junction (the index point was 23 m east)
 			_range(n, 700.0)
+	# Phase 10as: the green overhead sign over Azadi Street (owner's pack image 03)
+	var g := _azadi_gantry()
+	g.name = "AzadiGantry"
+	all.add_child(g)
+	g.global_position = AZADI_GANTRY
+	_range(g, 600.0)
 	return all
+
+## Phase 10as: a green overhead direction sign over Azadi Street after the owner's pack image 03: two
+## steel posts outside the asphalt (both carriageways and the service roads span z -27.3 .. -5 here, read
+## from the map tiles), a lattice beam, a green panel with a white edge over each direction, the names in
+## white Persian (east: Enghelab Square and the University; west: Azadi Square and Mehrabad).
+## ~0.6k tris, four draws in view (steel, panels, two names).
+const AZADI_GANTRY := Vector3(560.0, 0, -16.2)
+const GANTRY_HALF := 13.8   # posts at z -2.4 and -30 (world)
+
+static func _azadi_gantry() -> Node3D:
+	var n := Node3D.new()
+	var steel := Color(0.62, 0.64, 0.66)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	for sz in [-1.0, 1.0]:
+		var z: float = sz * GANTRY_HALF
+		MeshKit.box(st, Vector3(-0.8, 0, z - 0.8), Vector3(0.8, 0.5, z + 0.8), Color(0.7, 0.68, 0.64))
+		MeshKit.box(st, Vector3(-0.25, 0.5, z - 0.25), Vector3(0.25, 8.2, z + 0.25), steel)
+		_wall(body, Vector3(1.6, 8.2, 1.6), Vector3(0, 4.1, z))
+	for y in [6.4, 7.8]:
+		MeshKit.box(st, Vector3(-0.15, y - 0.15, -GANTRY_HALF), Vector3(0.15, y + 0.15, GANTRY_HALF), steel)
+	var z0 := -GANTRY_HALF
+	while z0 < GANTRY_HALF - 0.1:   # the lattice between the two chords
+		FerrisWheel._beam(st, Vector3(0, 6.4, z0), Vector3(0, 7.8, z0 + 1.4), 0.12, steel)
+		z0 += 1.4
+	n.add_child(MeshKit.mesh_instance(st, MeshKit.material(0.5, 0.6)))
+	# panels: eastbound traffic (driving +x) reads the face looking -x, westbound the one looking +x
+	var ps := SurfaceTool.new()
+	ps.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var green := Color(0.05, 0.42, 0.24)
+	var white := Color(0.95, 0.95, 0.95)
+	for side in [[-1.0, 5.6], [1.0, -5.6]]:   # [face x direction, panel centre z]
+		var fx: float = side[0]
+		var cz: float = side[1]
+		var x0 := fx * 0.25
+		MeshKit.box(ps, Vector3(minf(x0, x0 + fx * 0.15), 5.6, cz - 5.2), Vector3(maxf(x0, x0 + fx * 0.15), 8.8, cz + 5.2), white)
+		MeshKit.box(ps, Vector3(minf(x0, x0 + fx * 0.2), 5.75, cz - 5.05), Vector3(maxf(x0, x0 + fx * 0.2), 8.65, cz + 5.05), green)
+	n.add_child(MeshKit.mesh_instance(ps, MeshKit.material(0.6)))
+	var font: Font = load("res://fonts/Vazirmatn-Bold.ttf")
+	for side in [[-1.0, 5.6, "میدان انقلاب\nدانشگاه تهران"], [1.0, -5.6, "میدان آزادی\nفرودگاه مهرآباد"]]:
+		var l := Label3D.new()
+		l.name = "SignEast" if float(side[0]) < 0.0 else "SignWest"
+		l.text = side[2]
+		l.font = font
+		l.font_size = 72
+		l.pixel_size = 0.014
+		l.outline_size = 0
+		l.modulate = Color(0.97, 0.97, 0.97)
+		l.double_sided = false
+		l.line_spacing = -6.0
+		l.position = Vector3(float(side[0]) * 0.5, 7.2, float(side[1]))
+		l.rotation.y = -PI * 0.5 if float(side[0]) < 0.0 else PI * 0.5   # face -x or +x
+		n.add_child(l)
+	return n
 
 static func _range(n: Node, end: float) -> void:
 	if n is GeometryInstance3D and (n as GeometryInstance3D).visibility_range_end == 0.0:

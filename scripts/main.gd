@@ -3227,6 +3227,29 @@ func _smoke() -> void:
 				cp_tris += (c as MeshInstance3D).mesh.get_faces().size() / 3
 	var cp_name: bool = campus != null and campus.get_node_or_null("CampusName") != null
 	print("SMOKE CAMPUS name=%s tris=%d" % [cp_name, cp_tris])
+	# Phase 10as: the green overhead sign over Azadi Street (owner's pack image 03); its posts must stand off the asphalt
+	var gantry := get_node_or_null("Places/AzadiGantry") as Node3D
+	var posts_clear := gantry != null
+	var near_segs := 0
+	if gantry:
+		for rn in streamer.road_names:
+			if (rn[1] as Vector2).distance_to(Vector2(gantry.global_position.x, gantry.global_position.z)) < 120.0:
+				near_segs += 1
+		for sz in [-1.0, 1.0]:
+			var q: Vector3 = gantry.global_position + Vector3(0, 0, sz * Places.GANTRY_HALF)
+			for rn in streamer.road_names:   # on the asphalt itself (road_at adds a 4 m margin for the sidewalk)
+				var a2: Vector2 = rn[1]
+				var ab: Vector2 = rn[2] - a2
+				var t2 := 0.0 if ab.length_squared() < 0.01 else clampf((Vector2(q.x, q.z) - a2).dot(ab) / ab.length_squared(), 0.0, 1.0)
+				var dist := Vector2(q.x, q.z).distance_to(a2 + ab * t2)
+				if dist < float(rn[3]) + 0.8:
+					posts_clear = false
+					print("GANTRY post on road %s at %s (%.1f m from its middle)" % [rn[0], q, dist])
+	print("SMOKE GANTRY sign=%s posts_off_road=%s road_segments_near=%d" % [gantry != null and gantry.get_node_or_null("SignEast") != null, posts_clear, near_segs])
+	if gantry == null or not posts_clear:
+		print("SMOKE FAIL: azadi gantry")
+		get_tree().quit(1)
+		return
 	if not cp_name or cp_tris > 8000:
 		print("SMOKE FAIL: campus")
 		get_tree().quit(1)

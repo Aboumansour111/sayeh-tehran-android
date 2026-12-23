@@ -144,6 +144,8 @@ const CH1_POINTS := {
 	"rush_start": Vector2(0, 230),
 }
 var force_enabled := {}   # id -> true (tests)
+## Phase 10ak: set from the settings screen of a debug build (owner's phone tests); not saved.
+static var test_unlock_ch4 := false
 func available(d: Dictionary) -> bool:
 	if not (bool(d["enabled"]) or force_enabled.has(d["id"])):
 		return false
@@ -152,6 +154,8 @@ func available(d: Dictionary) -> bool:
 	if Progress.money < int(d["cost"]):
 		return false
 	for r in d["requires"]:
+		if test_unlock_ch4 and String(r) in ["a12", "b4", "c6"]:
+			continue   # Phase 10ak: debug builds' test switch opens chapter 4 without chapter 3
 		if not Progress.is_done(String(r)):
 			return false
 	return true

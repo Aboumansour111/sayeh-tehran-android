@@ -2858,6 +2858,24 @@ func _gate3_test() -> String:
 		return "chapter 2 did not end"
 	if not missions.chapter3_end or not Progress.flags.get("chapter3_done", false):
 		return "chapter 3 did not end"
+	# Phase 10ak: the debug test switch opens chapter 4's first jobs without chapter 3
+	var keep_done: Dictionary = Progress.get("done") if Progress.get("done") is Dictionary else {}
+	var a13d: Dictionary = {}
+	for dd in Missions.DEFS:
+		if dd["id"] == "b5":
+			a13d = dd
+	var saved := keep_done.duplicate()
+	for k in ["a12", "b4", "c6"]:
+		keep_done.erase(k)
+	var locked := not missions.available(a13d)
+	Missions.test_unlock_ch4 = true
+	var opened := missions.available(a13d)
+	Missions.test_unlock_ch4 = false
+	for k in saved:
+		keep_done[k] = saved[k]
+	print("CH4 TEST SWITCH: locked without chapter 3 %s, open with the switch %s" % [locked, opened])
+	if not opened:
+		return "chapter 4 test switch did not open b5"
 	print("CHAPTER 4 end: %s, mehdi %s" % [missions.chapter4_end, Progress.flags.get("mehdi_joined", false)])
 	if not missions.chapter4_end or not Progress.flags.get("chapter4_done", false):
 		return "chapter 4 did not end"

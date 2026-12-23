@@ -896,6 +896,20 @@ func _build_settings() -> void:
 	_slider_row(box, "بلندی افکت‌ها", sfx_vol, 0.0, 1.0, func(v):
 		sfx_vol = v
 		Sfx.set_volume("SFX", v))
+	# Phase 10ak: debug builds only, for the owner's phone tests: opens chapter 4 without playing chapter 3
+	if OS.is_debug_build():
+		var t4 := Button.new()
+		t4.text = "تست: فصل ۴ باز است" if Missions.test_unlock_ch4 else "تست: باز کردن فصل ۴"
+		t4.add_theme_font_override("font", font_r)
+		t4.add_theme_font_size_override("font_size", 22)
+		t4.custom_minimum_size = Vector2(0, 50)
+		t4.pressed.connect(func():
+			Missions.test_unlock_ch4 = true
+			t4.text = "تست: فصل ۴ باز است"
+			var m := get_tree().root.find_child("Missions", true, false)
+			if m and m.state == Missions.State.IDLE:
+				m.open())
+		box.add_child(t4)
 	var close := Button.new()
 	close.text = "ذخیره و بازگشت"
 	close.add_theme_font_override("font", font_b)

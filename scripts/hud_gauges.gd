@@ -12,6 +12,7 @@ const C_GOLD := Color(0.74, 0.62, 0.40)
 const C_DARK := Color(0.04, 0.05, 0.07, 0.62)
 const C_BLUE := Color(0.20, 0.62, 1.0)
 const C_RED := Color(0.95, 0.22, 0.20)
+const C_GREEN := Color(0.35, 0.90, 0.45)
 
 const COMPASS_W := 360.0       # px at the 1280x720 base (10bf: 360, so at 1280 wide it spans 460..820, clear of the top bar and the top-right buttons)
 const COMPASS_H := 34.0
@@ -24,6 +25,8 @@ const KMH_FULL := 140.0        # the arc is full at this speed
 var bearing := 0.0             # degrees clockwise from north
 var kmh := 0.0
 var reverse := false
+var hp := 1.0                  # 10bk: the car's health, 1 whole .. 0 wrecked (energy bar)
+var parked := false            # 10bk: handbrake held, the gear box shows P
 var in_car := false
 var left_handed := false
 var btn_scale := 1.0
@@ -42,12 +45,14 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 ## Main calls this each frame with the way Arash (or his car) faces and the car's speed.
-func feed(heading_rad: float, speed_ms: float, car: bool) -> void:
+func feed(heading_rad: float, speed_ms: float, car: bool, health := 1.0, hbrake := false) -> void:
 	bearing = fposmod(-rad_to_deg(heading_rad), 360.0)
 	in_car = car
 	kmh = absf(speed_ms) * 3.6 if car else 0.0
 	reverse = car and speed_ms < -0.3
-	var sig := [roundi(bearing), roundi(kmh), in_car, reverse, size, left_handed, btn_scale]
+	hp = clampf(health, 0.0, 1.0)
+	parked = car and hbrake
+	var sig := [roundi(bearing), roundi(kmh), in_car, reverse, size, left_handed, btn_scale, roundi(hp * 20.0), parked]
 	# rebuilt at most 12 times a second (script time is the phone's biggest cost)
 	var now := Time.get_ticks_msec()
 	if sig != _sig and now - _last_ms >= 80:
@@ -187,7 +192,20 @@ func _dial() -> void:
 	var gb := Rect2(c + Vector2(-10, 33) * s, Vector2(20, 20) * s)
 	_rect(gb, Color(C_GOLD, 0.85))
 	_rect(gb.grow(-1.5 * s), Color(0.04, 0.05, 0.07, 0.95))
-	_text("R" if reverse else "D", gb.get_center(), 12.0 * s, 2.0 * s, Color(1, 0.4, 0.35) if reverse else Color(1, 1, 1), false)
+	var gear := "P" if parked else ("R" if reverse else "D")
+	var gcol := Color(1, 0.62, 0.30) if parked else (Color(1, 0.4, 0.35) if reverse else Color(1, 1, 1))
+	_text(gear, gb.get_center(), 12.0 * s, 2.0 * s, gcol, false)
+	# 10bk (hud_reference_1): the car's energy as a short bar in the dial's open bottom, outside the rim,
+	# green when whole, amber then red as the damage stages climb; its dim track always shows
+	var e0 := PI * 0.33
+	var e1 := PI * 0.67
+	var er0 := R + 5.0 * s
+	var er1 := R + 9.0 * s
+	_ring(c, er0, er1, e0, e1, Color(1, 1, 1, 0.12), 12)
+	if hp > 0.01:
+		var ecol := C_RED.lerp(Color(1.0, 0.75, 0.25), smoothstep(0.15, 0.5, hp)).lerp(C_GREEN, smoothstep(0.55, 0.95, hp))
+		# fills from the right (clockwise end) towards the left as in the reference
+		_ring(c, er0, er1, e1 - (e1 - e0) * hp, e1, ecol, maxi(int(12 * hp), 1))
 
 # ---------------------------------------------------------------- stroke letters and digits
 ## Each glyph is polylines in a box 1 unit high (y down); width given by the first value.
@@ -198,6 +216,7 @@ const GLYPHS := {
 		Vector2(0.48, 0.5), Vector2(0.6, 0.62), Vector2(0.6, 0.88), Vector2(0.48, 1), Vector2(0.12, 1), Vector2(0, 0.88)]]],
 	"W": [0.8, [[Vector2(0, 0), Vector2(0.2, 1), Vector2(0.4, 0.4), Vector2(0.6, 1), Vector2(0.8, 0)]]],
 	"D": [0.6, [[Vector2(0, 0), Vector2(0, 1), Vector2(0.35, 1), Vector2(0.6, 0.75), Vector2(0.6, 0.25), Vector2(0.35, 0), Vector2(0, 0)]]],
+	"P": [0.6, [[Vector2(0, 1), Vector2(0, 0), Vector2(0.45, 0), Vector2(0.6, 0.14), Vector2(0.6, 0.36), Vector2(0.45, 0.5), Vector2(0, 0.5)]]],
 	"R": [0.6, [[Vector2(0, 1), Vector2(0, 0), Vector2(0.45, 0), Vector2(0.6, 0.14), Vector2(0.6, 0.36), Vector2(0.45, 0.5), Vector2(0, 0.5)],
 		[Vector2(0.3, 0.5), Vector2(0.6, 1)]]],
 	"k": [0.5, [[Vector2(0, 0), Vector2(0, 1)], [Vector2(0.5, 0.35), Vector2(0, 0.75)], [Vector2(0.17, 0.62), Vector2(0.5, 1)]]],

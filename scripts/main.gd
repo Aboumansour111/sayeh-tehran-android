@@ -1067,7 +1067,8 @@ func _feed_map() -> void:
 	m.speed = player.car.speed if player.car else 0.0
 	m.bar = clampf(player.car.health / 100.0, 0.0, 1.0) if player.car else -1.0   # phase 10al
 	m.energy = clampf(absf(player.car.speed) / (Car.MAX_SPEED * 1.25), 0.0, 1.0) if player.car else 0.0   # 10al: blue arc
-	ui.gauges.feed(m.heading, player.car.speed if player.car else 0.0, player.car != null)   # 10an: compass, speedometer
+	ui.gauges.feed(m.heading, player.car.speed if player.car else 0.0, player.car != null,
+		1.0 - float(player.car.damage_level) / 4.0 if player.car else 1.0, player.car.handbrake if player.car else false)   # 10an; 10bk energy bar and P
 	if _enter_msg != "" and player.busy <= 0.0:
 		if player.car:
 			say(_enter_msg, 2.0)
@@ -3292,8 +3293,8 @@ func _smoke() -> void:
 	# Phase 10an: compass and speedometer. West (heading +90 degrees) at 20 m/s must read W / 72 km/h,
 	# and the whole of it is one mesh (one HUD draw call).
 	var gg = ui.gauges
-	gg.feed(PI * 0.5, 20.0, true)
-	var g_ok: bool = roundi(gg.bearing) == 270 and roundi(gg.kmh) == 72 and gg.in_car
+	gg.feed(PI * 0.5, 20.0, true, 0.5, true)   # 10bk: half energy, handbrake held (P)
+	var g_ok: bool = roundi(gg.bearing) == 270 and roundi(gg.kmh) == 72 and gg.in_car and gg.parked and absf(gg.hp - 0.5) < 0.01
 	var g_t0 := Time.get_ticks_usec()
 	gg.build()
 	var g_us := Time.get_ticks_usec() - g_t0

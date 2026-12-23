@@ -1064,6 +1064,7 @@ func _feed_map() -> void:
 	m.speed = player.car.speed if player.car else 0.0
 	m.bar = clampf(player.car.health / 100.0, 0.0, 1.0) if player.car else -1.0   # phase 10al
 	m.energy = clampf(absf(player.car.speed) / (Car.MAX_SPEED * 1.25), 0.0, 1.0) if player.car else 0.0   # 10al: blue arc
+	ui.gauges.feed(m.heading, player.car.speed if player.car else 0.0, player.car != null)   # 10an: compass, speedometer
 	if player.car:
 		_last_car = player.car
 	m.car_pos = _last_car.global_position if _last_car and player.car == null and is_instance_valid(_last_car) else Vector3.INF
@@ -3167,6 +3168,20 @@ func _smoke() -> void:
 	day_night.paused = dn_paused
 	if not (low_ok and mid_ok and high_ok):
 		print("SMOKE FAIL: graphics levels")
+		get_tree().quit(1)
+		return
+	# Phase 10an: compass and speedometer. West (heading +90 degrees) at 20 m/s must read W / 72 km/h,
+	# and the whole of it is one mesh (one HUD draw call).
+	var gg = ui.gauges
+	gg.feed(PI * 0.5, 20.0, true)
+	var g_ok: bool = roundi(gg.bearing) == 270 and roundi(gg.kmh) == 72 and gg.in_car
+	var g_t0 := Time.get_ticks_usec()
+	gg.build()
+	var g_us := Time.get_ticks_usec() - g_t0
+	var g_verts: int = gg._v.size()
+	print("SMOKE HUDGAUGES bearing=%d kmh=%d verts=%d build=%.2f ms ok=%s" % [roundi(gg.bearing), roundi(gg.kmh), g_verts, g_us / 1000.0, g_ok and g_verts > 0])
+	if not (g_ok and g_verts > 0):
+		print("SMOKE FAIL: hud gauges")
 		get_tree().quit(1)
 		return
 	print("SMOKE OK: cars=%d traffic=%d npcs=%d speed=%.1f" % [cars.size(), traffic.size(), npcs.size(), sp])

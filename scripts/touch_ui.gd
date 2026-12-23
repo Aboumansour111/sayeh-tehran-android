@@ -44,6 +44,8 @@ var specs := {}            # id -> [offset, size, left, height] as first laid ou
 ## v9.5 A2: every button background except the fire button's is drawn by this one Control, before any
 ## label, so the renderer batches the backgrounds together and the labels together (HUD draw calls).
 var btn_bg: Control
+const HudGauges := preload("res://scripts/hud_gauges.gd")
+var gauges: Control        # Phase 10an: compass strip and speedometer, one mesh (scripts/hud_gauges.gd)
 var btn_styles := {}       # id -> StyleBoxFlat drawn by btn_bg
 var _bg_sig := -1
 var _bg_mesh: ArrayMesh
@@ -74,6 +76,9 @@ func _ready() -> void:
 	btn_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn_bg.draw.connect(_draw_btn_bg)
 	root.add_child(btn_bg)
+	gauges = HudGauges.new()
+	gauges.visible = false
+	root.add_child(gauges)
 	joy_draw = Control.new()
 	joy_draw.set_anchors_preset(Control.PRESET_FULL_RECT)
 	joy_draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -88,7 +93,7 @@ func _ready() -> void:
 	root.add_child(crosshair)
 	objective = _label(font_b, 26, HORIZONTAL_ALIGNMENT_RIGHT)
 	objective.anchor_left = 0.35; objective.anchor_right = 1.0
-	objective.offset_left = 0; objective.offset_right = -112; objective.offset_top = 22; objective.offset_bottom = 120
+	objective.offset_left = 0; objective.offset_right = -112; objective.offset_top = 58; objective.offset_bottom = 156   # 10an: under the compass
 	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(objective)
 	message = _label(font_b, 30, HORIZONTAL_ALIGNMENT_CENTER)
@@ -374,6 +379,7 @@ func show_title(v: bool) -> void:
 	wallet_lbl.visible = not v
 	clock_lbl.visible = not v
 	crosshair.visible = not v
+	gauges.visible = not v
 
 ## Neighbourhood banner (GTA style): fades in, holds, fades out over 4 s.
 func show_area(name: String) -> void:
@@ -394,12 +400,20 @@ func _draw_btn_bg() -> void:
 			var down := is_held(id)
 			var fill := sb.bg_color
 			var edge := sb.border_color
+			var tint := Color(0, 0, 0, 0)
 			if ICONS.has(id):
-				fill = Color(0.05, 0.07, 0.09, 0.50)
-				edge = ICON_TINT.get(id, Color(1, 1, 1, 0.45))
+				# 10an: round buttons after the owner's reference: dark fill, matte gold rim, and the
+				# button's colour (gas green, brake red...) as a thin ring just inside the rim
+				fill = Color(0.04, 0.05, 0.07, 0.58)
+				edge = Color(GOLD.r, GOLD.g, GOLD.b, 0.9)
+				tint = ICON_TINT.get(id, Color(0, 0, 0, 0))
 			if down:
-				fill = Color(edge.r, edge.g, edge.b, 0.42)
-			_round_rect(verts, cols, r, float(sb.corner_radius_top_left), float(sb.border_width_left) + (1.0 if down else 0.0), fill, edge)
+				var dc: Color = tint if tint.a > 0.0 else Color(1, 1, 1, 1)
+				fill = Color(dc.r, dc.g, dc.b, 0.42)
+			var rad := float(sb.corner_radius_top_left)
+			_round_rect(verts, cols, r, rad, float(sb.border_width_left) + (1.0 if down else 0.5), fill, edge)
+			if tint.a > 0.0:
+				_round_rect(verts, cols, r.grow(-4.0), maxf(rad - 4.0, 0.0), 3.0, Color(0, 0, 0, 0), Color(tint.r, tint.g, tint.b, 0.9))
 			if ICONS.has(id):
 				_icon(verts, cols, _icon_key(id), r, Color(1, 1, 1, 0.95 if down else 0.82))
 	if verts.is_empty():
@@ -431,9 +445,10 @@ static func _round_rect(verts: PackedVector2Array, cols: PackedColorArray, r: Re
 	var m := outer.size()
 	for i in m:
 		var j := (i + 1) % m
-		for v in [c, inner[i], inner[j]]:
-			verts.append(v)
-			cols.append(fill)
+		if fill.a > 0.0:   # 10an: a ring alone (the coloured inner ring) has no fill
+			for v in [c, inner[i], inner[j]]:
+				verts.append(v)
+				cols.append(fill)
 		for v in [inner[i], outer[i], outer[j], inner[i], outer[j], inner[j]]:
 			verts.append(v)
 			cols.append(edge)
@@ -441,6 +456,7 @@ static func _round_rect(verts: PackedVector2Array, cols: PackedColorArray, r: Re
 ## Phase 10g (task 4, part 1): every round button but the mission ones (fire, action) is an icon drawn
 ## in this one mesh, our own simple shapes (nothing copied): no label, so fewer HUD draw calls.
 const ICONS := ["steer_l", "steer_r", "gas", "brake", "horn", "jump", "sprint", "cam", "reset", "settings", "radio", "car", "fire", "action"]
+const GOLD := Color(0.74, 0.62, 0.40)   # the minimap's matte gold rim (Minimap.C_GOLD)
 const ICON_TINT := {"steer_l": Color(1, 1, 1, 0.55), "steer_r": Color(1, 1, 1, 0.55),
 	"gas": Color(0.35, 0.95, 0.55, 0.75), "brake": Color(1.0, 0.38, 0.32, 0.75), "horn": Color(1.0, 0.85, 0.35, 0.7),
 	"car": Color(0.45, 0.80, 1.0, 0.75), "fire": Color(1.0, 0.62, 0.25, 0.75), "action": Color(0.55, 0.95, 0.90, 0.75)}
@@ -812,6 +828,9 @@ func _apply_layout() -> void:
 		p.offset_right = off.x + size * 0.5
 		p.offset_top = off.y - hh * 0.5
 		p.offset_bottom = off.y + hh * 0.5
+	gauges.left_handed = left_handed
+	gauges.btn_scale = btn_scale
+	gauges.queue_redraw()
 	set_drive_mode_refresh()
 
 func set_drive_mode_refresh() -> void:

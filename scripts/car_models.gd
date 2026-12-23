@@ -12,19 +12,19 @@ const MODELS := {
 	"405": {"top_kmh": 200, "fa": "پژو ۴۰۵", "speed": 1.08, "accel": 1.05, "len": 4.41, "wid": 1.70, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
 	"pars": {"top_kmh": 200, "fa": "پژو ۴۰۵", "speed": 1.08, "accel": 1.05, "len": 4.48, "wid": 1.72, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
 	"samand": {"top_kmh": 200, "fa": "سمند", "speed": 1.06, "accel": 1.05, "len": 4.50, "wid": 1.74, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"], "pitch": 1.0},
-	"tara": {"fa": "تارا", "len": 4.45, "wid": 1.78, "wheel_r": 0.31, "file": "tara", "front_pos_z": true, "paint": ["paint1"], "pitch": 1.02, "door_side": 0.13,
+	"tara": {"top_kmh": 200, "fa": "تارا", "len": 4.45, "wid": 1.78, "wheel_r": 0.31, "file": "tara", "front_pos_z": true, "paint": ["paint1"], "pitch": 1.02, "door_side": 0.13,
 		# No wheels in the model: body lifted by its ground clearance, borrowed wheels set in the
 		# wheel arches measured from the mesh (axle z in metres from the body centre, front first).
 		"clearance": 0.20, "axles": [-1.342, 1.231], "track": 0.71, "tyre_w": 0.20},
-	"dena": {"fa": "دنا", "speed": 1.10, "accel": 1.1, "len": 4.50, "wid": 1.76, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"], "pitch": 1.0},
+	"dena": {"top_kmh": 200, "fa": "دنا", "speed": 1.10, "accel": 1.1, "len": 4.50, "wid": 1.76, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"], "pitch": 1.0},
 	# Phase 10f: five new cars (Sketchfab, CC BY 4.0, see CREDITS.md), built by sayeh-asset-tools
 	# (tools/car2_glb.py: logos off, wheels split and named wheel_*, real length) into assets/cars_v2.
 	# Street traffic, parked rows and rideable; speeds in the Iranian cars' range.
-	"tondar": {"fa": "تندر ۹۰", "speed": 1.05, "accel": 1.0, "len": 4.40, "wid": 1.74, "wheel_r": 0.32, "file": "logan", "front_pos_z": true, "paint": [], "pitch": 1.0},
+	"tondar": {"top_kmh": 190, "fa": "تندر ۹۰", "speed": 1.05, "accel": 1.0, "len": 4.40, "wid": 1.74, "wheel_r": 0.32, "file": "logan", "front_pos_z": true, "paint": [], "pitch": 1.0},
 	"xantia": {"top_kmh": 200, "fa": "زانتیا", "speed": 1.06, "accel": 1.05, "len": 4.44, "wid": 1.76, "wheel_r": 0.23, "file": "xantia", "front_pos_z": true, "paint": ["mflanc_paint"], "pitch": 1.02},
 	"zamyad": {"top_kmh": 90, "fa": "زامیاد", "speed": 0.90, "accel": 0.80, "len": 4.70, "wid": 1.70, "wheel_r": 0.35, "file": "zamyad", "front_pos_z": false, "paint": ["Mat_Zamyad_Blue"], "pitch": 0.9},
-	"206": {"fa": "پژو ۲۰۶", "speed": 1.0, "accel": 1.0, "len": 3.83, "wid": 1.65, "wheel_r": 0.30, "file": "p206", "front_pos_z": true, "paint": [], "pitch": 1.0},
-	"206sd": {"fa": "پژو ۲۰۶ صندوق‌دار", "speed": 1.02, "accel": 1.0, "len": 4.19, "wid": 1.65, "wheel_r": 0.30, "file": "p206sd", "front_pos_z": true, "paint": [], "pitch": 1.0},
+	"206": {"top_kmh": 180, "fa": "پژو ۲۰۶", "speed": 1.0, "accel": 1.0, "len": 3.83, "wid": 1.65, "wheel_r": 0.30, "file": "p206", "front_pos_z": true, "paint": [], "pitch": 1.0},
+	"206sd": {"top_kmh": 180, "fa": "پژو ۲۰۶ صندوق‌دار", "speed": 1.02, "accel": 1.0, "len": 4.19, "wid": 1.65, "wheel_r": 0.30, "file": "p206sd", "front_pos_z": true, "paint": [], "pitch": 1.0},
 }
 ## Phase 10f: files that live in assets/cars_v2 (assets/cars is kept as it is)
 ## Phase 10i: "samand" is the decimated copy in cars_v2 (65k -> 23k triangles, asset-tools decimate_glb.py);
@@ -38,11 +38,11 @@ const VAN_PAINT := Color(0.16, 0.32, 0.62)
 ## v9.5 gate B: two-wheelers from assets/models_v2 (ModelsV2 materials); kept out of MODELS so traffic
 ## and the parked rows never pick one. spec() reads either table.
 const BIKES := {
-	"motorbike_125": {"fa": "موتور ۱۲۵", "len": 1.95, "wid": 0.70, "wheel_r": 0.30, "pitch": 1.15, "bike": true,
+	"motorbike_125": {"top_kmh": 100, "fa": "موتور ۱۲۵", "len": 1.95, "wid": 0.70, "wheel_r": 0.30, "pitch": 1.15, "bike": true,
 		"seat_y": 0.80, "seat_z": 0.12},
 	# Phase 10 (task 4): the parked bicycles can be ridden. Pedal power: about 28 km/h top, slow to pick
 	# up speed, no engine sound, no lamps. Same model pipeline as the 125 (models_v2 bicycle_LOD0/1).
-	"bicycle": {"fa": "دوچرخه", "len": 1.75, "wid": 0.60, "wheel_r": 0.35, "pitch": 1.0, "bike": true, "pedal": true,
+	"bicycle": {"top_kmh": 30, "fa": "دوچرخه", "len": 1.75, "wid": 0.60, "wheel_r": 0.35, "pitch": 1.0, "bike": true, "pedal": true,
 		"seat_y": 0.92, "seat_z": 0.18, "speed": 0.32, "accel": 0.45},
 }
 ## Phase 5: the owner's pickup van (assets/models_v4, CC0): street traffic and parked by the courier

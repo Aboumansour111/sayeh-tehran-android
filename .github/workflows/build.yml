@@ -51,6 +51,8 @@ jobs:
           if grep -E "SCRIPT ERROR" smoke.log; then exit 1; fi
 
       - name: CPU bench (headless; script and physics ms per frame, relative to the CI machine)
+        # owner: faster builds; the bench runs only when the commit message says [bench]
+        if: contains(github.event.head_commit.message, '[bench]')
         run: |
           mkdir -p shots
           timeout 240 $GODOT --headless --path . -- --bench 2>&1 | tee bench.log || true

@@ -524,6 +524,20 @@ static func _fruit_stand(st: SurfaceTool, x: float) -> void:
 			MeshKit.box(st, Vector3(cx + 0.04, y0 + 0.18, z0 + 0.04), Vector3(cx + 0.46, y0 + 0.27, z0 + 0.46), fruit[(k + row * 2) % fruit.size()])
 	MeshKit.box(st, Vector3(x - 1.2, 0.7, -0.6), Vector3(x + 1.2, 0.95, -0.05), wood)   # the raised back step
 
+## Phase 10bq-c: a striped canvas awning (shop awnings from the plan): 3 m wide, from y0 at the shop
+## front (z -0.85) sloping down and out to 1.95 m over the sidewalk, with a short scalloped valance.
+static func _awning(st: SurfaceTool, y0: float, a: Color, b: Color) -> void:
+	var n := Vector3(0, 0.85 / 1.45, 1.0).normalized()
+	for k in 10:
+		var x0 := -1.5 + 0.3 * k
+		var c: Color = a if k % 2 == 0 else b
+		var p := [Vector3(x0, y0, -0.85), Vector3(x0 + 0.3, y0, -0.85), Vector3(x0 + 0.3, 1.95, 0.6), Vector3(x0, 1.95, 0.6)]
+		MeshKit.quad(st, p[0], p[1], p[2], p[3], n, c)
+		MeshKit.quad(st, p[1], p[0], p[3], p[2], -n, c.darkened(0.35))
+		MeshKit.box(st, Vector3(x0, 1.72, 0.58), Vector3(x0 + 0.3, 1.95, 0.62), c)   # valance
+	for px in [-1.48, 1.48]:   # thin side arms
+		FerrisWheel._beam(st, Vector3(px, y0, -0.85), Vector3(px, 1.95, 0.6), 0.02, Color(0.25, 0.25, 0.27))
+
 static func _ekbatan_shops() -> Node3D:
 	var n := Node3D.new()
 	var all_st := SurfaceTool.new()
@@ -542,6 +556,9 @@ static func _ekbatan_shops() -> Node3D:
 		# local frame: +z looks at the street, the building side is -z (0.85 m back is the board line)
 		if kind == 0 or kind == 1:
 			_fruit_stand(st, 0.0)
+		# 10bq-c: an awning over each shop front; a stand with no board gets it a little higher
+		var aw: Array = [[Color(0.85, 0.20, 0.15), Color(0.95, 0.93, 0.88)], [Color(0.10, 0.45, 0.25), Color(0.95, 0.93, 0.88)], [Color(0.90, 0.60, 0.10), Color(0.95, 0.93, 0.88)], [Color(0.12, 0.35, 0.65), Color(0.95, 0.93, 0.88)]][kind]
+		_awning(st, 2.6 if kind == 0 else 2.3, aw[0], aw[1])
 		if kind == 2:   # bread rack: a slanted wire rack with flat barbari loaves
 			MeshKit.box(st, Vector3(-0.9, 0.0, -0.4), Vector3(0.9, 0.8, 0.3), Color(0.60, 0.62, 0.64))
 			for k in 3:

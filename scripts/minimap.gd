@@ -7,7 +7,7 @@ extends Control
 
 ## v9.3 gate 3: the map covers the playable box of the real-Tehran map (assets/map/index.json).
 const BOX := Rect2(-2400.0, -3400.0, 4140.0, 5680.0)   # Phase 10j: map at 1:3   # x, z, width, depth in game metres
-const MINI := 230.0                # minimap size in px (canvas units, 1280x720 base)
+const MINI := 236.0                # minimap size in px (canvas units, 1280x720 base); 10al: about 18% of the width
 const MINI_POS := Vector2(28, 112)
 const MINI_M := 260.0              # metres across the minimap at walking speed
 
@@ -16,7 +16,7 @@ const C_GRASS := Color(0.33, 0.47, 0.30)
 const C_WALK := Color(0.62, 0.60, 0.56)
 const C_ROAD := Color(0.10, 0.10, 0.11)
 const C_ROUTE := Color(1.0, 0.82, 0.12)
-const C_GOAL := Color(1.0, 0.82, 0.12)
+const C_GOAL := Color(0.93, 0.20, 0.18)   # 10al: red target star
 const C_SUSPECT := Color(0.95, 0.20, 0.18)
 const C_WAY := Color(0.35, 0.80, 1.0)
 
@@ -57,8 +57,8 @@ var _idx := -1                     # place among the HUD nodes before the full m
 ## v9.5 A2: the minimap (disc, tiles, route, icons, distance box) is drawn into a SubViewport only when
 ## something in it changes (position by a pixel, heading, zoom, route, icons, tiles, text); every other
 ## frame the HUD draws that one texture and the target's pulsing ring on top.
-const CACHE_PAD := 22.0
-const CACHE_W := MINI + CACHE_PAD * 2.0 + 12.0 + 132.0
+const CACHE_PAD := 26.0
+const CACHE_W := MINI + CACHE_PAD * 2.0
 var _cv: CanvasItem                # where the draw calls go: self, or the cache canvas
 var _cache_vp: SubViewport
 var _cache_cv: Control
@@ -76,13 +76,23 @@ func _ready() -> void:
 	tex = load("res://assets/map/overview.png")
 	_build_graph()
 
+## Phase 10al: the map layer is drawn through the recolouring shader; the rim, arcs, route and icons
+## are drawn by a child canvas on top, without it.
 class CacheCanvas extends Control:
+	var mm: Minimap
+	var over: Control
+	func _draw() -> void:
+		mm._cv = self
+		mm._draw_map()
+		mm._cv = mm
+
+class OverCanvas extends Control:
 	var mm: Minimap
 	func _draw() -> void:
 		mm._cv = self
 		mm._no_pulse = true
 		mm._pulses = []
-		mm._draw_mini()
+		mm._draw_overlay()
 		mm._no_pulse = false
 		mm._cv = mm
 
@@ -94,7 +104,7 @@ func _make_cache() -> void:
 	_cache_vp = SubViewport.new()
 	_cache_vp.transparent_bg = true
 	_cache_vp.disable_3d = true
-	_cache_vp.size = Vector2i(ceili(CACHE_W * _cache_scale), ceili((MINI + CACHE_PAD * 2.0) * _cache_scale))
+	_cache_vp.size = Vector2i(ceili(CACHE_W * _cache_scale), ceili((MINI + CACHE_PAD * 2.0 + 40.0) * _cache_scale))
 	_cache_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_cache_cv = CacheCanvas.new()
 	_cache_cv.mm = self
@@ -102,6 +112,15 @@ func _make_cache() -> void:
 	_cache_cv.position = -_cache_origin() * _cache_scale
 	_cache_cv.size = Vector2(1280, 720)
 	_cache_cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/minimap_remap.gdshader")
+	_cache_cv.material = sm
+	var ov := OverCanvas.new()
+	ov.mm = self
+	ov.size = Vector2(1280, 720)
+	ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cache_cv.add_child(ov)
+	_cache_cv.over = ov
 	_cache_vp.add_child(_cache_cv)
 	add_child(_cache_vp)
 
@@ -109,7 +128,7 @@ func _signature() -> Array:
 	var ppm := MINI / _metres
 	var q := ppm * _cache_scale
 	var sig := [roundi(player_pos.x * q), roundi(player_pos.z * q), roundi(rad_to_deg(heading) * 2.0), roundi(_metres),
-		recomputes, route.size(), car_pos, garage, goal, waypoint, goal_is_suspect, missions.size()]
+		recomputes, route.size(), car_pos, garage, goal, waypoint, goal_is_suspect, missions.size(), roundi(bar * 50.0), roundi(energy * 40.0)]
 	if not missions.is_empty():
 		sig.append(missions[0])
 	if goal != Vector3.INF or waypoint != Vector3.INF:
@@ -179,6 +198,15 @@ func _build_graph() -> void:
 		var ln: Dictionary = JSON.parse_string(FileAccess.open("res://assets/map/lanes.json", FileAccess.READ).get_as_text())
 		for e in ln["sides"]:
 			_lanes[int(e[0]) * 65536 + int(e[1])] = float(e[2])
+			# Phase 10al: the divided avenues are drawn orange on the minimap (the reference's highways)
+			var pa: Array = pts[int(e[0])]
+			var pb: Array = pts[int(e[1])]
+			var key := Vector2i(floori((float(pa[0]) + float(pb[0])) * 0.5 / HW_CELL), floori((float(pa[1]) + float(pb[1])) * 0.5 / HW_CELL))
+			if not _hw.has(key):
+				_hw[key] = PackedVector2Array()
+			var l: PackedVector2Array = _hw[key]
+			l.append(Vector2(pa[0], pa[1])); l.append(Vector2(pb[0], pb[1]))
+			_hw[key] = l
 	var idx: Dictionary = JSON.parse_string(FileAccess.open("res://assets/map/index.json", FileAccess.READ).get_as_text())
 	for l in idx["labels"]:
 		map_labels.append([l["name"], l["x"], l["z"], 18])
@@ -188,6 +216,8 @@ func _build_graph() -> void:
 ## Phase 10z: driving graph point a -> b, how many metres further right than LANE_OFF the car keeps
 ## (the other carriageway of a divided avenue); 0 on every other road.
 var _lanes := {}
+const HW_CELL := 200.0
+var _hw := {}                      # cell -> segment pairs of the divided avenues
 func lane_shift(a: int, b: int) -> float:
 	return _lanes.get(a * 65536 + b, 0.0)
 
@@ -242,6 +272,7 @@ func _process_timed(delta: float) -> void:
 	if sig != _cache_sig:
 		_cache_sig = sig
 		_cache_cv.queue_redraw()
+		_cache_cv.over.queue_redraw()
 		_cache_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 		cache_redraws += 1
 		queue_redraw()
@@ -267,25 +298,43 @@ func _draw() -> void:
 		for pk in _pulses:
 			_pulse(pk[0], pk[1])
 
+## Phase 10al: the minimap after the owner's reference (docs/design/hud_reference_2_minimap.webp):
+## a round map with a matte gold rim, dark navy ground, white streets, orange avenues, green parks
+## (recolouring shader), a blue GPS line, a red star target, the white player arrow in the middle, the
+## N mark on the rim, a green health arc and a blue arc round the left side, and the distance in a pill
+## under it.
+const C_GOLD := Color(0.74, 0.62, 0.40)
+const C_HW := Color(0.95, 0.56, 0.16)
+const C_GPS := Color(0.24, 0.62, 1.0)
+const C_STAR := Color(0.93, 0.20, 0.18)
+const C_HEALTH := Color(0.30, 0.82, 0.38)
+const C_ENERGY := Color(0.20, 0.62, 1.0)
+var bar := -1.0                    # the car's health 0..1 (green arc), -1 = on foot (set by Main)
+var energy := 0.0                  # blue arc 0..1: the speed share of the car's top speed (set by Main)
+
+func _disc(c: Vector2, R: float, n := 48) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in n:
+		pts.append(c + Vector2.from_angle(TAU * i / n) * R)
+	return pts
+
 func _draw_mini() -> void:
-	var r := mini_rect()
-	var c := r.get_center()
+	_draw_map()
+	_draw_overlay()
+
+## The map itself (whole-map image, then the baked tiles in view, then the avenues), rotated so the way
+## Arash faces is up. Drawn through the recolouring shader when cached.
+func _draw_map() -> void:
+	var c := mini_rect().get_center()
 	var R := MINI * 0.5
 	var ppm := MINI / _metres
 	var rot := heading
-	_cv.draw_circle(c, R + 5.0, Color(0, 0, 0, 0.65))
-	# Base: the whole-map image as one textured disc; each rim vertex maps back to the world, rotated
-	# so that the way Arash faces is up. Then the baked top-down renders of the tiles in view, each
-	# clipped to the disc (Geometry2D), on top.
-	var pts := PackedVector2Array()
+	var pts := _disc(c, R)
 	var uvs := PackedVector2Array()
-	var n := 40
-	for i in n:
-		var v := Vector2.from_angle(TAU * i / n) * R
-		pts.append(c + v)
-		var w := v.rotated(-rot) / ppm
+	for q in pts:
+		var w := (q - c).rotated(-rot) / ppm
 		uvs.append(_uv(player_pos.x + w.x, player_pos.z + w.y))
-	_cv.draw_polygon(pts, PackedColorArray([Color(1, 1, 1, 0.95)]), uvs, tex)
+	_cv.draw_polygon(pts, PackedColorArray([Color(1, 1, 1, 1)]), uvs, tex)
 	if streamer:
 		var view := Rect2(player_pos.x - R / ppm * 1.42, player_pos.z - R / ppm * 1.42, R / ppm * 2.84, R / ppm * 2.84)
 		for k in streamer.baked:
@@ -301,20 +350,56 @@ func _draw_mini() -> void:
 				for q in poly:
 					var w := (q - c).rotated(-rot) / ppm
 					puv.append(Vector2((player_pos.x + w.x - tr.position.x) / tr.size.x, (player_pos.z + w.y - tr.position.y) / tr.size.y))
-				_cv.draw_polygon(poly, PackedColorArray([Color(1, 1, 1, 0.95)]), puv, b["tex"])
-	# GPS route: yellow dashes along the streets
+				_cv.draw_polygon(poly, PackedColorArray([Color(1, 1, 1, 1)]), puv, b["tex"])
+
+func _draw_overlay() -> void:
+	var r := mini_rect()
+	var c := r.get_center()
+	var R := MINI * 0.5
+	var ppm := MINI / _metres
+	var rot := heading
+	# avenues in orange, only the cells in view
+	var span := R / ppm * 1.42
+	var lines := PackedVector2Array()
+	for cx in range(floori((player_pos.x - span) / HW_CELL), floori((player_pos.x + span) / HW_CELL) + 1):
+		for cz in range(floori((player_pos.z - span) / HW_CELL), floori((player_pos.z + span) / HW_CELL) + 1):
+			var segs: PackedVector2Array = _hw.get(Vector2i(cx, cz), PackedVector2Array())
+			for i in range(0, segs.size(), 2):
+				var a := (segs[i] - Vector2(player_pos.x, player_pos.z)) * ppm
+				var b := (segs[i + 1] - Vector2(player_pos.x, player_pos.z)) * ppm
+				var cl := _clip(a.rotated(rot), b.rotated(rot), R - 1.0)
+				if cl.size() == 2:
+					lines.append(c + cl[0]); lines.append(c + cl[1])
+	if lines.size() > 0:
+		_cv.draw_multiline(lines, C_HW, clampf(9.0 * ppm, 3.0, 7.0))
+	# GPS route: one blue line with a dark edge, clipped to the disc
 	if route.size() >= 2:
-		var sp := PackedVector2Array()
-		for q in route:
-			sp.append(c + _mini_pt(q, ppm, rot))
-		_dashes(sp, c, R - 3.0, 5.0, 11.0, 7.0)
-	_cv.draw_arc(c, R, 0, TAU, 56, Color(1, 1, 1, 0.75), 3.0)
-	# north on the rim
-	var nv := Vector2(0, -1).rotated(rot) * R
-	_cv.draw_circle(c + nv, 13.0, Color(0.06, 0.07, 0.08, 0.95))
-	_cv.draw_arc(c + nv, 13.0, 0, TAU, 20, Color(1, 1, 1, 0.8), 1.5)
-	_cv.draw_string(font, c + nv + Vector2(-13, 8), "N", HORIZONTAL_ALIGNMENT_CENTER, 26, 20, Color(1, 1, 1))
-	# icons, clamped to the rim when off the map
+		var rl := PackedVector2Array()
+		for i in range(1, route.size()):
+			var cl := _clip(_mini_pt(route[i - 1], ppm, rot), _mini_pt(route[i], ppm, rot), R - 2.0)
+			if cl.size() == 2:
+				rl.append(c + cl[0]); rl.append(c + cl[1])
+		if rl.size() > 0:
+			_cv.draw_multiline(rl, Color(0.02, 0.10, 0.22, 0.8), 8.0)
+			_cv.draw_multiline(rl, C_GPS, 5.0)
+	# rim: soft shadow, the two arcs on their dark track, then the matte gold ring
+	_cv.draw_arc(c + Vector2(0, 2), R + 13.0, 0, TAU, 64, Color(0, 0, 0, 0.28), 6.0, true)
+	_cv.draw_arc(c, R + 5.0, 0, TAU, 64, Color(0.05, 0.06, 0.08, 0.85), 10.0, true)
+	var hp := bar if bar >= 0.0 else 1.0
+	var g0 := PI * 1.03
+	var g1 := PI * 1.47
+	_cv.draw_arc(c, R + 5.0, g0, g0 + (g1 - g0) * clampf(hp, 0.0, 1.0), 24, Color(C_HEALTH.r, C_HEALTH.g, C_HEALTH.b, 1.0 if bar >= 0.0 else 0.45), 6.0, true)
+	var b0 := PI * 0.97
+	var b1 := PI * 0.55
+	_cv.draw_arc(c, R + 5.0, b0, b0 + (b1 - b0) * clampf(energy, 0.0, 1.0), 24, C_ENERGY, 6.0, true)
+	_cv.draw_arc(c, R + 11.0, 0, TAU, 64, C_GOLD, 2.5, true)
+	_cv.draw_arc(c, R + 0.5, 0, TAU, 64, Color(0, 0, 0, 0.55), 1.5, true)
+	# N on the rim (turns with the map)
+	var nv := Vector2(0, -1).rotated(rot) * (R + 6.0)
+	_cv.draw_circle(c + nv, 11.0, Color(0.06, 0.07, 0.09, 0.95))
+	_cv.draw_arc(c + nv, 11.0, 0, TAU, 20, C_GOLD, 1.5, true)
+	_cv.draw_string(font, c + nv + Vector2(-11, 6), "N", HORIZONTAL_ALIGNMENT_CENTER, 22, 16, Color(1, 1, 1))
+	# icons, kept inside the disc when off the map
 	for mp in missions:
 		_mission_icon(c + _rim(_mini_pt(mp, ppm, rot), R - 13.0), 1.0)
 	if garage != Vector3.INF:
@@ -323,21 +408,32 @@ func _draw_mini() -> void:
 		_car_icon(c + _rim(_mini_pt(car_pos, ppm, rot), R - 12.0), 1.0)
 	var t := target()
 	if t != Vector3.INF:
-		var v := _mini_pt(t, ppm, rot)
-		_goal_icon(c + _rim(v, R - 12.0), 1.0)
-	# player arrow, always pointing up
-	_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -13), c + Vector2(9, 10), c + Vector2(0, 5), c + Vector2(-9, 10)]),
-		Color(0, 0, 0, 0.6))
-	_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -11), c + Vector2(7, 8), c + Vector2(0, 4), c + Vector2(-7, 8)]),
+		_goal_icon(c + _rim(_mini_pt(t, ppm, rot), R - 13.0), 1.0)
+	# player: white arrow with a dark edge, always pointing up
+	_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -15), c + Vector2(11, 11), c + Vector2(0, 5), c + Vector2(-11, 11)]),
+		Color(0, 0, 0, 0.7))
+	_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -12), c + Vector2(8, 8), c + Vector2(0, 3), c + Vector2(-8, 8)]),
 		Color(1, 1, 1))
-	# distance to the target, beside the minimap
+	# distance in a pill under the map; the font shrinks so the whole text fits
 	if t != Vector3.INF:
 		var d := distance_left()
 		var txt := ("%d متر" % int(d)) if d < 1000.0 else ("%.1f کیلومتر" % (d / 1000.0))
-		var box := Rect2(Vector2(r.end.x + 12.0, c.y - 24.0), Vector2(132, 48))
-		_cv.draw_rect(box, Color(0.05, 0.06, 0.07, 0.75))
-		_goal_icon(box.position + Vector2(20, 24), 0.8)
-		_cv.draw_string(font, box.position + Vector2(34, 33), txt, HORIZONTAL_ALIGNMENT_CENTER, 96, 22, Color(1, 1, 1))
+		var pill := Rect2(Vector2(c.x - 66.0, r.end.y + 12.0), Vector2(132, 30))
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.05, 0.06, 0.08, 0.82)
+		sb.set_corner_radius_all(15)
+		sb.border_color = Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.6)
+		sb.set_border_width_all(1)
+		_cv.draw_style_box(sb, pill)
+		# a small navigation arrow at the left of the pill
+		var ap := pill.position + Vector2(20, 15)
+		_cv.draw_colored_polygon(PackedVector2Array([ap + Vector2(6, -7), ap + Vector2(-1, 7), ap + Vector2(0, 1), ap + Vector2(-7, 0)]), Color(1, 1, 1))
+		var room := pill.size.x - 40.0
+		var fs := 18
+		while fs > 12 and font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+			fs -= 1
+		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		_cv.draw_string(font, Vector2(pill.position.x + 32.0 + (room - tw) * 0.5, pill.position.y + 15.0 + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1))
 
 static func _rim(v: Vector2, lim: float) -> Vector2:
 	return v.normalized() * lim if v.length() > lim else v
@@ -380,6 +476,19 @@ func _goal_icon(p: Vector2, k: float) -> void:
 		_pulses.append([p, k])
 	else:
 		_pulse(p, k)
+	if waypoint == Vector3.INF:
+		# Phase 10al: the target is a red star with a soft glow (owner's reference)
+		_cv.draw_circle(p, 15.0 * k, Color(C_STAR.r, C_STAR.g, C_STAR.b, 0.22))
+		_cv.draw_circle(p, 10.5 * k, Color(C_STAR.r, C_STAR.g, C_STAR.b, 0.30))
+		var star := PackedVector2Array()
+		for i in 10:
+			star.append(p + Vector2.from_angle(-PI * 0.5 + PI * i / 5.0) * (8.5 if i % 2 == 0 else 3.6) * k)
+		var edge := PackedVector2Array()
+		for i in 10:
+			edge.append(p + Vector2.from_angle(-PI * 0.5 + PI * i / 5.0) * (10.5 if i % 2 == 0 else 4.8) * k)
+		_cv.draw_colored_polygon(edge, Color(1, 1, 1, 0.9))
+		_cv.draw_colored_polygon(star, C_STAR)
+		return
 	_cv.draw_circle(p, 9.0 * k, Color(0, 0, 0, 0.85))
 	_cv.draw_circle(p, 7.0 * k, col)
 	_cv.draw_circle(p, 2.5 * k, Color(0, 0, 0, 0.7))

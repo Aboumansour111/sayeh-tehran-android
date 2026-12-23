@@ -109,7 +109,7 @@ func _ready() -> void:
 	fps_lbl.visible = show_stats   # Phase 9c: off by default, on from settings
 	root.add_child(fps_lbl)
 	wallet_lbl = _label(font_r, 20, HORIZONTAL_ALIGNMENT_LEFT)
-	wallet_lbl.position = Vector2(28, 352)
+	wallet_lbl.position = Vector2(300, 300)   # 10al: beside the round minimap (its distance pill sits under it)
 	wallet_lbl.add_theme_constant_override("outline_size", 6)
 	wallet_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	wallet_lbl.visible = false

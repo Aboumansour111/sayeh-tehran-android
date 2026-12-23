@@ -1062,6 +1062,8 @@ func _feed_map() -> void:
 	m.player_pos = player.global_position
 	m.heading = player.car.global_rotation.y if player.car else player.yaw
 	m.speed = player.car.speed if player.car else 0.0
+	m.bar = clampf(player.car.health / 100.0, 0.0, 1.0) if player.car else -1.0   # phase 10al
+	m.energy = clampf(absf(player.car.speed) / (Car.MAX_SPEED * 1.25), 0.0, 1.0) if player.car else 0.0   # 10al: blue arc
 	if player.car:
 		_last_car = player.car
 	m.car_pos = _last_car.global_position if _last_car and player.car == null and is_instance_valid(_last_car) else Vector3.INF

@@ -214,22 +214,79 @@ static func _square() -> Node3D:
 				var lp := Vector3(x0 + sx * 1.2, 0, z0 + sz * P * t)
 				MeshKit.box(st, lp - Vector3(0.12, 0, 0.12), lp + Vector3(0.12, 6.0, 0.12), Color(0.25, 0.27, 0.30))
 				MeshKit.box(st, lp + Vector3(-0.35, 6.0, -0.35), lp + Vector3(0.35, 6.3, 0.35), Color(0.95, 0.92, 0.80))
-	# the sculpture: three slim white fins of rising height on a round-cornered base, NE corner
-	var sc := Vector3(ENG_ROAD.x + P * 0.35, 0.16, -ENG_ROAD.y - P * 0.30)
-	MeshKit.box(st, sc - Vector3(3.5, 0, 3.5), sc + Vector3(3.5, 0.9, 3.5), Color(0.70, 0.68, 0.64))
-	for k in 3:
-		var fx := sc + Vector3(-1.8 + 1.8 * k, 0.9, 0)
-		var h := 9.0 + 4.0 * k
-		MeshKit.box(st, fx - Vector3(0.35, 0, 1.4), fx + Vector3(0.35, h, 1.4), Color(0.96, 0.95, 0.92))
-	_wall(body, Vector3(7.0, 14.0, 7.0), sc + Vector3(0, 7.0, 0))
+	# Phase 10ae (owner: "like the real one"): the real square is a big signalled junction, so the
+	# invented sculpture gives way to what stands there: traffic lights on the four corners, two metro
+	# entrances (NE, SW), the shared-taxi stand for Azadi (NW) and a newspaper kiosk (SE). All in the
+	# one mesh above (one draw call); three short-range labels.
+	var dark := Color(0.18, 0.19, 0.21)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			# traffic light on the corner, its head facing the traffic that comes along Kargar
+			var tp := Vector3(sx * (ENG_ROAD.x + 1.0), 0.16, sz * (ENG_ROAD.y + 1.0))
+			MeshKit.box(st, tp - Vector3(0.1, 0, 0.1), tp + Vector3(0.1, 4.2, 0.1), dark)
+			var hp := tp + Vector3(0, 3.0, 0)
+			MeshKit.box(st, hp - Vector3(0.22, 0, 0.22), hp + Vector3(0.22, 1.2, 0.22), dark)
+			var face: float = -sz * 0.23
+			for i in 3:
+				var lc: Color = [Color(0.85, 0.15, 0.12), Color(0.90, 0.65, 0.10), Color(0.15, 0.75, 0.30)][i]
+				var c := hp + Vector3(0, 1.0 - 0.38 * i, face)
+				MeshKit.box(st, c - Vector3(0.13, 0.13, 0.02), c + Vector3(0.13, 0.13, 0.02), lc)
+			_wall(body, Vector3(0.3, 4.2, 0.3), tp + Vector3(0, 2.1, 0))
+	var labels: Array = []
+	for corner in [Vector2(1.0, -1.0), Vector2(-1.0, 1.0)]:
+		# metro entrance: a stair well with low walls, steps going down (drawn as dark bands) and a canopy
+		var m := Vector3(corner.x * (ENG_ROAD.x + P * 0.40), 0.16, corner.y * (ENG_ROAD.y + P * 0.30))
+		MeshKit.box(st, m - Vector3(2.0, 0, 4.2), m + Vector3(2.0, 0.02, 4.2), Color(0.30, 0.30, 0.32))
+		for k in 7:
+			var zz := -3.6 + 1.1 * k
+			MeshKit.box(st, m + Vector3(-1.7, 0.02, zz), m + Vector3(1.7, 0.04, zz + 0.5), Color(0.12, 0.12, 0.13))
+		for side in [-1.0, 1.0]:
+			MeshKit.box(st, m + Vector3(side * 2.0 - 0.15, 0, -4.2), m + Vector3(side * 2.0 + 0.15, 1.0, 4.2), Color(0.78, 0.75, 0.70))
+			_wall(body, Vector3(0.3, 1.0, 8.4), m + Vector3(side * 2.0, 0.5, 0))
+			for zz in [-4.0, 4.0]:
+				var pp := m + Vector3(side * 2.0, 1.0, zz)
+				MeshKit.box(st, pp - Vector3(0.08, 0, 0.08), pp + Vector3(0.08, 2.0, 0.08), dark)
+		MeshKit.box(st, m - Vector3(2.4, -3.0, 4.6), m + Vector3(2.4, 3.15, 4.6), Color(0.55, 0.62, 0.66))
+		MeshKit.box(st, m + Vector3(-2.45, 3.15, -4.65), m + Vector3(2.45, 3.45, 4.65), Color(0.10, 0.35, 0.65))
+		MeshKit.box(st, m + Vector3(-2.0, 0, -4.2), m + Vector3(2.0, 1.0, -3.9), Color(0.78, 0.75, 0.70))   # closed back end
+		_wall(body, Vector3(4.0, 1.0, 0.3), m + Vector3(0, 0.5, -4.05))
+		labels.append(["مترو انقلاب", m + Vector3(0, 4.2, 0)])
+	# shared-taxi stand for Azadi on the NW corner: a shelter, a bench and the line's sign
+	var tx := Vector3(-(ENG_ROAD.x + 3.0), 0.16, -(ENG_ROAD.y + P * 0.55))
+	MeshKit.box(st, tx - Vector3(1.0, 0, 3.0), tx + Vector3(-0.8, 2.6, 3.0), Color(0.80, 0.82, 0.84))
+	MeshKit.box(st, tx + Vector3(-1.2, 2.6, -3.2), tx + Vector3(1.4, 2.8, 3.2), Color(0.95, 0.78, 0.15))
+	MeshKit.box(st, tx + Vector3(-0.8, 0, -2.2), tx + Vector3(-0.3, 0.45, 2.2), Color(0.45, 0.32, 0.20))
+	for zz in [-3.0, 3.0]:
+		MeshKit.box(st, tx + Vector3(1.2, 0, zz - 0.06), tx + Vector3(1.32, 2.6, zz + 0.06), dark)
+	_wall(body, Vector3(0.3, 2.6, 6.0), tx + Vector3(-0.9, 1.3, 0))
+	labels.append(["تاکسی آزادی", tx + Vector3(0, 3.5, 0)])
+	# newspaper kiosk on the SE corner
+	var ks := Vector3(ENG_ROAD.x + P * 0.35, 0.16, ENG_ROAD.y + 5.0)
+	MeshKit.box(st, ks - Vector3(1.6, 0, 1.2), ks + Vector3(1.6, 2.5, 1.2), Color(0.20, 0.45, 0.35))
+	MeshKit.box(st, ks + Vector3(-1.8, 2.5, -1.6), ks + Vector3(1.8, 2.7, 1.6), Color(0.85, 0.83, 0.78))
+	MeshKit.box(st, ks + Vector3(-1.4, 0.9, -1.25), ks + Vector3(1.4, 1.9, -1.2), Color(0.92, 0.90, 0.85))
+	_wall(body, Vector3(3.2, 2.5, 2.4), ks + Vector3(0, 1.25, 0))
 	n.add_child(MeshKit.mesh_instance(st, MeshKit.tex_mat("muse_travertine", 3.0, 0.7)))
+	var fb := load("res://fonts/Vazirmatn-Bold.ttf")
+	for lb in labels:
+		var t := Label3D.new()
+		t.text = lb[0]
+		t.font = fb
+		t.font_size = 64
+		t.pixel_size = 0.02
+		t.outline_size = 12
+		t.position = lb[1]
+		t.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		t.visibility_range_end = 120.0
+		n.add_child(t)
+	var sc := Vector3(ENG_ROAD.x + P * 0.40, 0.16, -ENG_ROAD.y - P * 0.30)
 	var l := Label3D.new()
 	l.text = "میدان انقلاب"
 	l.font = load("res://fonts/Vazirmatn-Bold.ttf")
 	l.font_size = 96
 	l.pixel_size = 0.03
 	l.outline_size = 16
-	l.position = sc + Vector3(0, 17.5, 0)
+	l.position = sc + Vector3(0, 7.0, 0)
 	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	l.visibility_range_end = 400.0
 	n.add_child(l)

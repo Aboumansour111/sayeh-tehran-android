@@ -206,6 +206,9 @@ func _ready() -> void:
 	ui.quality_changed.connect(apply_quality)
 	if ui.gfx_quality != 0:
 		apply_quality(ui.gfx_quality)
+	elif OS.has_feature("mobile"):
+		_auto_tier = detect_tier(RenderingServer.get_video_adapter_name())   # Phase 10ae (roadmap 2-4)
+		apply_quality(0)
 	player = Player.new()
 	add_child(player)
 	player.setup(ui)
@@ -402,6 +405,29 @@ var _quality := 0
 var _auto_tier := 3
 var _slow_s := 0
 var _sun_ref: DirectionalLight3D
+
+## Phase 10ae (roadmap 2-4): the automatic level's first guess from the phone's GPU name; the
+## automatic drop (Phase 10o) still lowers it when frames stay slow. Adreno 7xx and 650+ start at high,
+## other Adreno 6xx and Mali-G7x / G6xx / Immortalis at medium, older or unknown GPUs at medium too
+## except clearly old ones (Adreno 5xx and below, Mali-T, Mali-G5x and below, PowerVR) at low.
+static func detect_tier(gpu: String) -> int:
+	var g := gpu.to_lower()
+	var rx := RegEx.new()
+	rx.compile("adreno[^0-9]*([0-9]{3})")
+	var m := rx.search(g)
+	if m:
+		var n := int(m.get_string(1))
+		return 3 if n >= 650 else (2 if n >= 600 else 1)
+	if g.contains("immortalis"):
+		return 2
+	rx.compile("mali-g([0-9]+)")
+	m = rx.search(g)
+	if m:
+		var k := int(m.get_string(1))
+		return 2 if k >= 60 or (k >= 6 and k < 10) else 1   # G6x/G7x/G610/G710/G720... vs G51/G52/G57
+	if g.contains("mali-t") or g.contains("powervr"):
+		return 1
+	return 2
 
 func apply_quality(q: int) -> void:
 	_quality = clampi(q, 0, 3)
@@ -3015,6 +3041,13 @@ func _smoke() -> void:
 			print("SMOKE FAIL: place density")
 			get_tree().quit(1)
 			return
+	var det := [detect_tier("Adreno (TM) 740"), detect_tier("Adreno (TM) 618"), detect_tier("Adreno (TM) 506"),
+		detect_tier("Mali-G610 MC6"), detect_tier("Mali-G57 MC2"), detect_tier("Maleoon 910"), detect_tier("PowerVR Rogue GE8320")]
+	print("SMOKE GPUTIER %s" % [det])
+	if det != [3, 2, 1, 2, 1, 2, 1]:
+		push_error("SMOKE FAIL: gpu tier %s" % [det])
+		get_tree().quit(1)
+		return
 	print("SMOKE QUALITY low=%s medium=%s auto_high=%s" % [low_ok, mid_ok, high_ok])
 	day_night.paused = dn_paused
 	if not (low_ok and mid_ok and high_ok):

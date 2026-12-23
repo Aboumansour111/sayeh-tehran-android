@@ -107,6 +107,10 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 	ap.name = "Apadana"
 	all.add_child(ap)
 	_range(ap, 300.0)
+	var ep := _ekbatan_playground()   # Phase 10bq: owner's pack image 04
+	ep.name = "EkbatanPlayground"
+	all.add_child(ep)
+	_range(ep, 300.0)
 	all.add_child(MetroViaduct.new())   # Phase 10av: owner's pack image 16 (ranges set inside)
 	Streamer.clear_zones.append(MetroViaduct.clear_zone())
 	return all

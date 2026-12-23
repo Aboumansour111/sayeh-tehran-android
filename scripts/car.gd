@@ -9,6 +9,7 @@ var model_fa := ""
 var mode := Mode.PARKED:
 	set(v):
 		mode = v
+		set_physics_process(true)   # Phase 10ab: a parked car sleeps until its mode changes or it is hit
 		_update_collision()
 		if visual:
 			sync_lamps()   # Phase 10h: lamps on while driven or in traffic, off when parked
@@ -161,6 +162,7 @@ var dead: bool:
 ## 6 m/s costs ~3, 8 m/s ~9 (stage 1 at once), 10 m/s ~17, 13 m/s 35, capped at 60 per hit. A light hit
 ## (under 7 m/s) never takes the car past stage 2, so scrapes and bumps never kill the engine.
 func take_hit(closing: float, at := Vector3.INF) -> void:
+	set_physics_process(true)   # Phase 10ab: wake a sleeping parked car (jolt)
 	if closing < 4.0:
 		return
 	var loss := minf(0.35 * pow(closing - 3.0, 2.0), 60.0)
@@ -728,6 +730,7 @@ const SPIN_FRICTION := 3.0
 
 ## Pushes this car (impulse already divided by mass: m/s) at world point `at`.
 func shove(dv: Vector3, at: Vector3) -> void:
+	set_physics_process(true)   # Phase 10ab: wake a sleeping parked car
 	dv.y = 0.0
 	knock += dv
 	var r := at - global_position
@@ -1100,6 +1103,14 @@ func _physics_process_timed(delta: float) -> void:
 	if not _eng.is_empty() and _eng[0].playing:
 		_engine_stop()
 	if _knocked(delta):
+		return
+	# Phase 10ab: a parked car at rest (no jolt, knock, crash cool-down, brake lamp or engine sound) stops
+	# its physics tick; the hundreds of parked cars near Azadi each cost a few calls per frame on the phone.
+	# mode changes, shove() and take_hit() wake it.
+	if mode == Mode.PARKED:
+		if _jolt == Vector2.ZERO and _jolt_v == Vector2.ZERO and crash_cool == 0.0 and _brake_hold == 0.0 \
+				and (_eng.is_empty() or not _eng[0].playing):
+			set_physics_process(false)
 		return
 	if mode != Mode.TRAFFIC:
 		return

@@ -2589,7 +2589,7 @@ func _gate_b_test() -> String:
 			return "model %s has no LOD0/LOD1" % id
 		if not is_equal_approx(m.scale.x, 1.0):
 			return "model %s scale %.2f" % [id, m.scale.x]
-	if Streamer.clear_zones.size() != 6 + StoryProps.zones:   # the owner's three models, Enghelab Square (10h), the Science and Research campus (10ar), the Saeidi metro viaduct (10av) + the story props
+	if Streamer.clear_zones.size() != 7 + StoryProps.zones:   # the owner's three models, Enghelab Square (10h), the Science and Research campus (10ar), the Saeidi metro viaduct (10av), the Punak mall (10ba) + the story props
 		return "clear zones %d" % Streamer.clear_zones.size()
 	if bicycles.size() < 8:
 		return "bicycles %d" % bicycles.size()
@@ -3286,6 +3286,14 @@ func _smoke() -> void:
 	print("SMOKE EKBATAN spots=%d signs=%s off_road=%s first_at=%s" % [Places.EKB_SPOTS.size(), ek != null and ek.get_node_or_null("EkbatanSign3") != null, ek_clear, Places.ekb_spot(0).origin])
 	if ek == null or not ek_clear or ek.get_node_or_null("EkbatanSign3") == null:
 		print("SMOKE FAIL: ekbatan shops")
+		get_tree().quit(1)
+		return
+	# Phase 10ba: Punak Shopping Center (pack image 10)
+	var pk := get_node_or_null("Places/PunakMall") as Node3D
+	var pk_ok: bool = pk != null and pk.get_child_count() == 2 and pk.get_child(0).get_node_or_null("MallName") != null and pk.get_child(1).get_node_or_null("TotemName") != null
+	print("SMOKE PUNAK mall=%s at=%s" % [pk_ok, (pk.get_child(0) as Node3D).global_position if pk_ok else Vector3.ZERO])
+	if not pk_ok:
+		print("SMOKE FAIL: punak mall")
 		get_tree().quit(1)
 		return
 	# Phase 10at: Enghelab Street book stalls (owner's pack images 02, 17): on the sidewalk, off the asphalt

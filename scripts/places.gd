@@ -82,6 +82,13 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 	ek.name = "EkbatanShops"
 	all.add_child(ek)
 	_range(ek, 300.0)
+	var pk := Node3D.new()   # Phase 10ba: owner's pack image 10
+	pk.name = "PunakMall"
+	all.add_child(pk)
+	pk.add_child(_punak_mall())
+	pk.add_child(_punak_totem())
+	_range(pk, 700.0)
+	Streamer.clear_zones.append(punak_clear_zone())
 	all.add_child(MetroViaduct.new())   # Phase 10av: owner's pack image 16 (ranges set inside)
 	Streamer.clear_zones.append(MetroViaduct.clear_zone())
 	return all
@@ -407,6 +414,100 @@ static func _ekbatan_shops() -> Node3D:
 	var lm := MeshKit.mesh_instance(lit, MeshKit.plain(Color(1.0, 0.86, 0.55), 0.6, 0.0, Color(1.0, 0.80, 0.45)))
 	lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(lm)
+	return n
+
+## Phase 10ba: Punak Shopping Center after the owner's pack image 10: a three-storey mall on the west
+## side of «بلوار عدل شمالی» near Punak's centre (40 m along the street, 24 m deep, front 10 m from the
+## centreline), glass shop fronts glowing warm on every floor, an entrance canopy, a dark name band
+## «مجتمع تجاری پونک / PUNAK SHOPPING CENTER» with a mountain mark, and a tall blue «پونک» totem on the
+## sidewalk. A rotated clear zone takes the two map blocks off the lot; no road crosses it (offline
+## check: the nearest asphalt is 4 m away). ~300 tris, four draws in view, to 700 m.
+const PUNAK_A := Vector2(-174.7, -2543.3)
+const PUNAK_B := Vector2(-178.7, -2395.3)
+const PUNAK_D := 122.0   # metres from A to the middle of the front
+const PUNAK_TOTEM_D := 96.0
+
+static func punak_clear_zone() -> Array:
+	var u := (PUNAK_B - PUNAK_A).normalized()
+	var c := street_xf(PUNAK_A, PUNAK_B, PUNAK_D, -1.0, 22.0).origin
+	return [Vector2(c.x, c.z), Vector2(21.0, 13.0), -atan2(u.y, u.x)]
+
+static func _punak_mall() -> Node3D:
+	var n := Node3D.new()
+	n.transform = street_xf(PUNAK_A, PUNAK_B, PUNAK_D, -1.0, 10.0)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lit := SurfaceTool.new()
+	lit.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stone := Color(0.86, 0.82, 0.74)
+	var dark := Color(0.16, 0.17, 0.19)
+	# local frame: +z looks at the street, the front is at z 0, the back at z -24
+	MeshKit.box(st, Vector3(-20, 0, -24), Vector3(20, 15, -0.6), stone)
+	for f in 3:
+		var y0 := 0.4 + 5.0 * f
+		MeshKit.box(lit, Vector3(-18.5, y0, -0.62), Vector3(18.5, y0 + 3.8, -0.5), Color(1.0, 1.0, 1.0))   # shop glass
+		MeshKit.box(st, Vector3(-20, y0 + 3.8, -0.6), Vector3(20, y0 + 4.4, 0.2), stone.darkened(0.1))       # floor slab
+		for k in 7:   # mullions
+			var mx := -18.5 + 37.0 * k / 6.0
+			MeshKit.box(st, Vector3(mx - 0.12, y0, -0.6), Vector3(mx + 0.12, y0 + 3.8, -0.35), dark)
+	var shop_cols := [Color(0.75, 0.15, 0.15), Color(0.10, 0.30, 0.60), Color(0.85, 0.60, 0.10), Color(0.15, 0.50, 0.30), Color(0.55, 0.20, 0.50), Color(0.10, 0.45, 0.55)]
+	for k in 6:   # ground-floor shop boards above the glass
+		var sx := -18.0 + 6.1 * k
+		MeshKit.box(st, Vector3(sx, 3.35, -0.5), Vector3(sx + 5.4, 4.1, -0.3), shop_cols[k])
+	MeshKit.box(st, Vector3(-4.5, 4.2, -0.6), Vector3(4.5, 4.6, 3.0), dark)                               # entrance canopy
+	for cx in [-4.2, 4.2]:
+		MeshKit.box(st, Vector3(cx - 0.1, 0, 2.7), Vector3(cx + 0.1, 4.2, 2.9), dark)
+	MeshKit.box(st, Vector3(-16, 15, -1.2), Vector3(16, 18.5, -0.4), dark)                                 # name band on the roof edge
+	var gold := Color(0.95, 0.72, 0.30)
+	MeshKit.tri(lit, Vector3(10.8, 15.5, -0.38), Vector3(14.8, 15.5, -0.38), Vector3(12.8, 18.0, -0.38), Vector3(0, 0, 1), gold)   # mountain mark
+	MeshKit.tri(lit, Vector3(13.2, 15.5, -0.37), Vector3(15.6, 15.5, -0.37), Vector3(14.4, 17.0, -0.37), Vector3(0, 0, 1), gold)
+	MeshKit.box(lit, Vector3(-16, 14.9, -0.42), Vector3(16, 15.05, -0.3), gold)                           # light line under the band
+	n.add_child(MeshKit.mesh_instance(st, MeshKit.material(0.8)))
+	var glow := MeshKit.mesh_instance(lit, MeshKit.plain(Color(1.0, 0.85, 0.60), 0.3, 0.0, Color(0.95, 0.70, 0.40)))
+	glow.name = "MallGlass"
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(glow)
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	_wall(body, Vector3(40, 15, 23.4), Vector3(0, 7.5, -12.3))
+	var font: Font = load("res://fonts/Vazirmatn-Bold.ttf")
+	var l := Label3D.new()
+	l.name = "MallName"
+	l.text = "مجتمع تجاری پونک\nPUNAK SHOPPING CENTER"
+	l.font = font
+	l.font_size = 96
+	l.pixel_size = 0.018
+	l.line_spacing = -10.0
+	l.modulate = Color(1.0, 0.95, 0.85)
+	l.outline_size = 0
+	l.double_sided = false
+	l.position = Vector3(-2.0, 16.75, -0.36)
+	n.add_child(l)
+	return n
+
+static func _punak_totem() -> Node3D:
+	var n := Node3D.new()
+	n.transform = street_xf(PUNAK_A, PUNAK_B, PUNAK_TOTEM_D, -1.0, 7.5)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	MeshKit.box(st, Vector3(-0.15, 0, -0.15), Vector3(0.15, 1.2, 0.15), Color(0.2, 0.2, 0.22))
+	MeshKit.box(st, Vector3(-0.8, 1.2, -0.2), Vector3(0.8, 6.4, 0.2), Color(0.10, 0.18, 0.40))
+	MeshKit.tri(st, Vector3(-0.6, 2.0, 0.21), Vector3(0.6, 2.0, 0.21), Vector3(0.0, 3.0, 0.21), Vector3(0, 0, 1), Color(0.92, 0.94, 0.98))   # mountain
+	n.add_child(MeshKit.mesh_instance(st, MeshKit.material(0.6)))
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	_wall(body, Vector3(1.6, 6.4, 0.4), Vector3(0, 3.2, 0))
+	var l := Label3D.new()
+	l.name = "TotemName"
+	l.text = "پونک"
+	l.font = load("res://fonts/Vazirmatn-Bold.ttf")
+	l.font_size = 96
+	l.pixel_size = 0.010
+	l.modulate = Color(1, 1, 1)
+	l.outline_size = 0
+	l.double_sided = false
+	l.position = Vector3(0, 5.3, 0.22)
+	n.add_child(l)
 	return n
 
 ## Phase 10au: Eram Park's front after the owner's pack images 05 and 14: a lit name sign «پارک ارم»

@@ -16,10 +16,10 @@ var mode := Mode.PARKED:
 var speed := 0.0
 var steer := 0.0
 var yaw_rate := 0.0   # 10bg: eased turn rate (rad/s) actually applied to the body
-const STEER_RATE_LOW := 6.0    # 10bg: steering speed (units of full lock per second) when slow
-const STEER_RATE_HIGH := 2.6   # ... and at top speed
+const STEER_RATE_LOW := 7.0    # 10bg: steering speed (units of full lock per second) when slow
+const STEER_RATE_HIGH := 4.0   # ... and at top speed
 const STEER_RETURN := 8.0      # back toward centre
-const STEER_LOCK_TOP := 0.55   # share of full lock left at top speed (full up to 8 m/s)
+const STEER_LOCK_TOP := 0.8   # share of full lock left at top speed (full up to 8 m/s)
 const YAW_EASE := 10.0
 var handbrake := false        # 10bh: held handbrake (the HUD's P button)
 const HANDBRAKE_DECEL := 9.0  # m/s^2
@@ -906,7 +906,8 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 	# Phase 7: no tyre squeal from steering or braking at all (owner: it still whistled on turns).
 	# Only a crash knock (_knock) still plays a skid.
 	# Phase 10al (owner: cars turn too little): full turn rate from 4 m/s (was 6), 2.0 -> 0.95 rad/s (was 1.6 -> 0.7)
-	var turn := steer * clampf(absf(speed) / 4.0, 0.0, 1.0) * lerpf(2.0, 0.95, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0))
+	# 10bl (owner: the 10bg cars turned less; he wants them to turn more): 2.4 -> 1.35 rad/s (was 2.0 -> 0.95)
+	var turn := steer * clampf(absf(speed) / 4.0, 0.0, 1.0) * lerpf(2.4, 1.35, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0))
 	if handbrake and absf(speed) > 5.0:
 		turn *= HANDBRAKE_TURN
 	# 10bg: the yaw rate itself is eased too, so the body follows the wheels without a jerk

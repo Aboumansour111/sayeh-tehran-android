@@ -20,6 +20,7 @@ var desc := ""           # what the player sees: e.g. red jacket, black cap
 static var focus := Vector3.ZERO
 ## The player's car (the only car that leaves the lanes): walkers never stand inside it.
 static var player_car: Car = null
+static var player_foot := Vector3(1e6, 0, 1e6)   # 10bl: Arash on foot
 static var world: Node = null   # main: told when a walker is run over
 var _tick := 0
 const FAR_EVERY := 30   # v9.5 A2: beyond 85 m (out of sight) a walker moves every 30th frame
@@ -51,6 +52,12 @@ func _place(delta: float) -> void:
 		off = off.move_toward(Vector3.ZERO, delta * 0.6)
 	p += off
 	p = _out_of_car(p)
+	var dpf := p - player_foot   # 10bl: never walk through Arash
+	dpf.y = 0.0
+	if dpf.length() < 0.8:
+		var push := (dpf.normalized() if dpf.length() > 0.05 else Vector3(1, 0, 0)) * (0.8 - dpf.length())
+		p += push
+		off += push
 	_pos = p
 	global_transform = Transform3D(Basis.looking_at(t, Vector3.UP) if t.length_squared() > 0.0 else Basis.IDENTITY, p)
 

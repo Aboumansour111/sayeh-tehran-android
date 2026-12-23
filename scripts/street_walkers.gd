@@ -32,6 +32,8 @@ var _talk_t := 0.0
 ## heads at (within 12 m ahead, its path within 2.5 m, faster than 6 m/s) steps out of the way,
 ## up to 3.5 m off the sidewalk line, and drifts back once it has passed.
 static var player_car: Car
+static var player_foot := Vector3(1e6, 0, 1e6)   # 10bl: Arash on foot (far away while he drives)
+const PERSONAL := 0.8   # 10bl: how close a walker comes to Arash's centre
 var dodges := 0             # smoke test
 var _rng := RandomNumberGenerator.new()
 var _respawn_t := 0.0
@@ -212,6 +214,7 @@ func _walk(w: Dictionary, dt: float, animate: bool) -> void:
 		p = a.lerp(b, s / L)
 	elif off != Vector3.ZERO:
 		off = off.move_toward(Vector3.ZERO, 1.2 * dt)
+	off = _clear_of_player(p, off)
 	w["off"] = off
 	w["s"] = s
 	var fwd := (b - a).normalized()
@@ -219,6 +222,16 @@ func _walk(w: Dictionary, dt: float, animate: bool) -> void:
 	body.global_transform = Transform3D(Basis.looking_at(face, Vector3.UP), p + off)
 	if animate:
 		body.animate(dt, 1.0 if away == Vector3.ZERO else 1.6)
+
+## 10bl: pushes a walker's sideways offset out of Arash's body (they walked through him).
+static func _clear_of_player(p: Vector3, off: Vector3) -> Vector3:
+	var d := p + off - player_foot
+	d.y = 0.0
+	var l := d.length()
+	if l >= PERSONAL:
+		return off
+	var n := d / l if l > 0.05 else Vector3(1, 0, 0)
+	return off + n * (PERSONAL - l)
 
 ## Phase 10v: the side to step to when the player's car is coming at q, else zero.
 func _dodge_dir(q: Vector3) -> Vector3:

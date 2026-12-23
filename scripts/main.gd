@@ -1008,6 +1008,9 @@ func _process_timed(delta: float) -> void:
 		Npc.focus = Car.focus
 	Npc.player_car = player.car if player.car else test_car
 	StreetWalkers.player_car = Npc.player_car   # Phase 10v
+	# 10bl (owner: bodies walked through Arash): walkers step around Arash on foot
+	StreetWalkers.player_foot = player.global_position if player.car == null else Vector3(1e6, 0, 1e6)
+	Npc.player_foot = StreetWalkers.player_foot
 	Npc.world = self
 	streamer.focus = player.global_position if phase != Phase.TITLE else Vector3.ZERO
 	street_walkers.focus = streamer.focus
@@ -2394,7 +2397,7 @@ func _steer_test() -> String:
 		c.global_transform = keep   # stay put: no kerb or car hit (they bend the wheel) during the test
 		c.damage_level = 0
 	var slow := c.steer
-	# fast: one frame moves the wheel at most 2.6/60 plus a little, and the lock stops near 55%
+	# fast: one frame moves the wheel at most 4/60 plus a little, and the lock stops near 80%
 	c.speed = c.MAX_SPEED
 	c.steer = 0.0
 	c.yaw_rate = 0.0
@@ -2428,7 +2431,7 @@ func _steer_test() -> String:
 	print("SMOKE STEER slow=%.2f first_fast=%.3f fast_lock=%.2f released=%.2f handbrake_drop=%.1f" % [slow, first, fast, back, hb])
 	if hb < 8.5:
 		out = "handbrake took off %.1f m/s in 1 s" % hb
-	if slow < 0.95 or first > 0.06 or fast > 0.62 or fast < 0.5 or absf(back) > 0.02:
+	if slow < 0.95 or first > 0.08 or fast > 0.85 or fast < 0.75 or absf(back) > 0.02:   # 10bl: lock 80% at top speed, 4/s
 		out = "steering (slow %.2f, first %.3f, lock %.2f, back %.2f)" % [slow, first, fast, back]
 	c.speed = 0.0
 	c.steer = 0.0

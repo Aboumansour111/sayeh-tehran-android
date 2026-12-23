@@ -72,9 +72,8 @@ func compass_rect() -> Rect2:
 func dial_center() -> Vector2:
 	var off := DIAL_OFF * lerpf(1.0, btn_scale, 0.6)
 	var sz := screen()
-	if left_handed:
-		return Vector2(-off.x, sz.y + off.y)
-	return Vector2(sz.x + off.x, sz.y + off.y)
+	# 10bl (owner): bottom centre, between the arrows and the pedals (it covered the handbrake)
+	return Vector2(sz.x * 0.5, sz.y + off.y)
 
 ## Fills _v/_c with the triangles of the compass (and the dial in a car).
 func build() -> void:

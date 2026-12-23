@@ -934,6 +934,8 @@ var _yaw_last := 0.0
 func _spin(delta: float) -> void:
 	var r: float = CarModels.spec(model)["wheel_r"]
 	roll -= speed / r * delta
+	if not is_bike and delta > 0.0:
+		_body_motion(delta)
 	if is_bike and delta > 0.0:
 		var yr := wrapf(global_rotation.y - _yaw_last, -PI, PI) / delta
 		_yaw_last = global_rotation.y
@@ -1058,6 +1060,31 @@ func _engine_stop() -> void:
 		if p.playing:
 			p.stop()
 
+## Phase 10ai (owner: better driving and crash animation): the body sits on its springs while driving.
+## The nose dips under braking and lifts under throttle (about 2 degrees at most), and the body rolls
+## out of a turn (about 2.5 degrees at most). The rest point of the hit spring below moves there. Traffic
+## also turns its front wheels into its curves (steer from the turn rate; it used to keep them straight).
+var _body_target := Vector2.ZERO
+var _acc_f := 0.0          # smoothed forward acceleration (m/s2)
+var _speed_last := 0.0
+var _yaw_body := 0.0
+const PITCH_PER_ACC := 0.0032
+const ROLL_PER_LAT := 0.0045
+
+func _body_motion(delta: float) -> void:
+	var yr := wrapf(global_rotation.y - _yaw_body, -PI, PI) / delta
+	_yaw_body = global_rotation.y
+	if absf(yr) > 3.0:   # a teleport or a placement, not a turn
+		yr = 0.0
+	var a := clampf((speed - _speed_last) / delta, -14.0, 10.0)
+	_speed_last = speed
+	_acc_f = lerpf(_acc_f, a, clampf(delta * 5.0, 0.0, 1.0))
+	var lat := clampf(absf(speed) * yr, -9.0, 9.0)
+	_body_target = Vector2(clampf(_acc_f * PITCH_PER_ACC, -0.035, 0.03), clampf(-lat * ROLL_PER_LAT, -0.045, 0.045))
+	if mode != Mode.PLAYER and absf(speed) > 0.5:
+		var wb := half_l * 1.2
+		steer = lerpf(steer, clampf(atan(wb * yr / absf(speed)) / 0.45, -1.0, 1.0), clampf(delta * 6.0, 0.0, 1.0))
+
 ## Phase 9f: the body rocks on its springs after a hit (pitch for front/rear, roll for side hits).
 var _jolt := Vector2.ZERO     # x pitch, y roll (rad)
 var _jolt_v := Vector2.ZERO
@@ -1065,12 +1092,19 @@ const JOLT_K := 90.0
 const JOLT_C := 7.0
 
 func _jolt_step(delta: float) -> void:
-	if _jolt == Vector2.ZERO and _jolt_v == Vector2.ZERO:
+	if mode == Mode.PARKED:
+		_body_target = Vector2.ZERO
+	elif _body_target != Vector2.ZERO:
+		# eases back to level unless _spin sets it again this frame (far traffic does not)
+		_body_target *= maxf(0.0, 1.0 - delta * 4.0)
+		if _body_target.length() < 0.002:
+			_body_target = Vector2.ZERO
+	if _jolt == Vector2.ZERO and _jolt_v == Vector2.ZERO and _body_target == Vector2.ZERO:
 		return
-	_jolt_v += (-JOLT_K * _jolt - JOLT_C * _jolt_v) * delta
+	_jolt_v += (-JOLT_K * (_jolt - _body_target) - JOLT_C * _jolt_v) * delta
 	_jolt += _jolt_v * delta
 	_jolt = _jolt.clamp(Vector2(-0.12, -0.12), Vector2(0.12, 0.12))
-	if _jolt.length() < 0.0005 and _jolt_v.length() < 0.005:
+	if _body_target == Vector2.ZERO and _jolt.length() < 0.0005 and _jolt_v.length() < 0.005:
 		_jolt = Vector2.ZERO
 		_jolt_v = Vector2.ZERO
 	if visual:

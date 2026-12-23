@@ -55,6 +55,8 @@ static func burst(parent: Node, at: Vector3, centre: Vector3, strength: float) -
 	sp.global_position = at
 	sp.emitting = true
 	_free_later(sp, 1.0)
+	if strength >= 8.0:
+		_dust(parent, at, out, strength)
 	if strength >= 9.0:
 		var gl := CPUParticles3D.new()
 		gl.mesh = _glass_mesh
@@ -74,6 +76,61 @@ static func burst(parent: Node, at: Vector3, centre: Vector3, strength: float) -
 		gl.global_position = at + Vector3(0, 0.3, 0)
 		gl.emitting = true
 		_free_later(gl, 1.6)
+
+## Phase 10ai (owner: better crashes): a hard hit also kicks up a grey puff of dust and smoke at the
+## contact point that spreads and fades in about a second (soft billboard quads, no shadow).
+static var _dust_mesh: QuadMesh
+static func _dust(parent: Node, at: Vector3, out: Vector3, strength: float) -> void:
+	if _dust_mesh == null:
+		_dust_mesh = QuadMesh.new()
+		_dust_mesh.size = Vector2(0.6, 0.6)
+		var dm := StandardMaterial3D.new()
+		dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		dm.vertex_color_use_as_albedo = true
+		dm.albedo_texture = _soft_dot()
+		_dust_mesh.material = dm
+	var d := CPUParticles3D.new()
+	d.mesh = _dust_mesh
+	d.amount = int(clampf(strength, 8.0, 16.0))
+	d.one_shot = true
+	d.explosiveness = 0.85
+	d.lifetime = 1.1
+	d.direction = (out + Vector3(0, 0.5, 0)).normalized()
+	d.spread = 80.0
+	d.initial_velocity_min = 0.6
+	d.initial_velocity_max = 1.2 + strength * 0.08
+	d.gravity = Vector3(0, 0.4, 0)
+	d.damping_min = 1.5
+	d.damping_max = 2.5
+	d.scale_amount_min = 0.7
+	d.scale_amount_max = 1.3
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.6))
+	sc.add_point(Vector2(1, 2.2))
+	d.scale_amount_curve = sc
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.62, 0.6, 0.56, 0.55))
+	ramp.set_color(1, Color(0.55, 0.54, 0.52, 0.0))
+	d.color_ramp = ramp
+	d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(d)
+	d.global_position = at + Vector3(0, 0.2, 0)
+	d.emitting = true
+	_free_later(d, 1.6)
+
+static var _dot: ImageTexture
+static func _soft_dot() -> ImageTexture:
+	if _dot:
+		return _dot
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	for y in 32:
+		for x in 32:
+			var r := Vector2(x - 15.5, y - 15.5).length() / 15.5
+			img.set_pixel(x, y, Color(1, 1, 1, clampf(1.0 - r, 0.0, 1.0) ** 1.5))
+	_dot = ImageTexture.create_from_image(img)
+	return _dot
 
 static func _free_later(n: Node, t: float) -> void:
 	n.get_tree().create_timer(t).timeout.connect(func():

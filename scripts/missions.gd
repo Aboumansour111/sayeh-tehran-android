@@ -16,7 +16,8 @@ const FILES := ["courier", "student", "taxi", "chase_legacy", "rush_azadi", "rac
 	"a1_first_order", "a2_airport_parcel", "a3_hurried_fare", "a4_rival", "a5_office", "a6_first_hire",
 	"b1_club_azadi", "b2_club_ekbatan", "c1_niloufar", "c2_cargo_photo",
 	"a7_univ_contract", "a8_enghelab_books", "a9_univ_rival", "b3_club_enghelab", "c3_old_bookseller", "c4_laleh_bench",
-	"a10_team_shirts", "a11_late_fan", "a12_stadium_contract", "b4_club_stadium", "c5_aunt_arrives", "c6_letters_home"]
+	"a10_team_shirts", "a11_late_fan", "a12_stadium_contract", "b4_club_stadium", "c5_aunt_arrives", "c6_letters_home",
+	"a13_antique_glass", "a14_hot_pizza", "b5_courier_race", "c7_mehdi_stuck", "a15_five_parcels"]
 ## Phase 4: chapter 1 ends when these are done.
 const CHAPTER1 := ["a6", "b2", "c2"]
 ## Phase 5: each chapter ends when the last job of its three lines is done: [jobs, save flag, closing line].
@@ -25,6 +26,8 @@ const CHAPTERS := [
 	[["a6", "b2", "c2"], "chapter1_done", "پایان فصل ۱: میدان آزادی و فرودگاه.\nشرکت پیک آرش راه افتاد؛ فصل ۲ در میدان انقلاب و دانشگاه باز شد."],
 	[["a9", "b3", "c4"], "chapter2_done", "پایان فصل ۲: انقلاب و دانشگاه.\nقرارداد دانشگاه مال شرکت توست؛ فصل ۳ در ورزشگاه آزادی و غرب تهران باز شد."],
 	[["a12", "b4", "c6"], "chapter3_done", "پایان فصل ۳: ورزشگاه و غرب تهران.\n«پیک آرش» حالا یک شرکت واقعی است و نامه‌ها به خانه رسید. شهر هنوز پر از کار است."],
+	# Phase 10ak: chapter 4, the courier's craft (fragile, hot food, the couriers' race, Mehdi, five parcels)
+	[["a15", "b5", "c7"], "chapter4_done", "پایان فصل ۴: پیک حرفه‌ای.\nآرش حالا «پیک نمونهٔ» غرب تهران است و مهدی هم به شرکت پیوست."],
 ]
 ## Phase 5g: filled by load_defs() from setup(), on the main thread after the scene has loaded.
 ## It was `static var DEFS: Array = _load_defs()` (since 4c5cc6b, CI #123): load() inside a static
@@ -74,6 +77,9 @@ var props_total := 0
 var chapter_end := false   # set once chapter 1 ends (smoke test)
 var chapter2_end := false  # phase 5
 var chapter3_end := false
+var chapter4_end := false  # phase 10ak
+var stop_i := 0            # phase 10ak: next drop of a "multi" job
+var _health0 := 100.0      # phase 10ak: car health when a fragile job started
 var result := ""          # last outcome, for the smoke test: "ok:<id>" or "fail:<id>"
 
 func setup(p_main: Node, index: Dictionary) -> void:
@@ -177,6 +183,8 @@ func goal() -> Vector3:
 			return cps[0]
 		if def()["kind"] == "rush":
 			return points["rush_goal"]
+		if def()["kind"] == "multi":
+			return points[String(def()["stops"][mini(stop_i, def()["stops"].size() - 1)])]
 		return points[def()["goal"]]
 	return Vector3.INF
 
@@ -216,11 +224,18 @@ func begin(i: int) -> void:
 	if int(d["cost"]) > 0:
 		Progress.add_money(-int(d["cost"]))
 	main.say(d["title"] + ": " + d["intro"], 6.0)
+	var c0: Car = main.player.car
+	_health0 = c0.health if c0 else 100.0
 	match String(d["kind"]):
 		"deliver":
 			state = State.RUN
 			main.ui.objective.text = d["objective"]
 			_show_goal(points[d["goal"]])
+		"multi":
+			state = State.RUN
+			stop_i = 0
+			main.ui.objective.text = _multi_line()
+			_show_goal(points[String(d["stops"][0])])
 		"rush":
 			state = State.RUN
 			points["rush_goal"] = _rush_goal(points[d["start"]])
@@ -283,6 +298,22 @@ func _tick(pp: Vector3, car: Car, delta: float) -> void:
 		return   # the camera button finishes it (take_photo)
 	if car == null:
 		return   # the job is done by car
+	# Phase 10ak: a fragile load breaks once the car has taken too much
+	if float(d.get("max_damage", 0.0)) > 0.0 and _health0 - car.health > float(d["max_damage"]):
+		fail("بار شکست؛ ضربه‌ها زیاد بود.")
+		return
+	if d["kind"] == "multi":
+		var sp: Vector3 = points[String(d["stops"][stop_i])]
+		if absf(car.speed) < 3.0 and _flat(car.global_position, sp) < GOAL_R:
+			stop_i += 1
+			Sfx.play(main, "mission-success", -12.0)
+			if stop_i >= d["stops"].size():
+				succeed("همهٔ بسته‌ها رسید. زمان باقی‌مانده: " + main._clock(t_left) + ".")
+				return
+			main.say("بستهٔ %s تحویل شد." % Progress.fa_num(stop_i), 2.0)
+			main.ui.objective.text = _multi_line()
+			_show_goal(points[String(d["stops"][stop_i])])
+		return
 	var gp: Vector3 = points["rush_goal"] if d["kind"] == "rush" else points[d["goal"]]
 	if absf(car.speed) < 3.0 and _flat(car.global_position, gp) < GOAL_R:
 		var extra := ""
@@ -427,7 +458,7 @@ func succeed(text: String) -> void:
 	done[d["id"]] = true
 	result = "ok:" + d["id"]
 	var pay := int(d["reward"]) + _fare
-	if d["kind"] in ["race", "rush"]:
+	if d["kind"] in ["race", "rush", "multi"] or bool(d.get("time_bonus", false)):
 		pay += int(maxf(t_left, 0.0) * float(d["bonus_per_s"]))
 	_fare = 0
 	Progress.add_money(pay)
@@ -452,8 +483,10 @@ func succeed(text: String) -> void:
 				chapter_end = true
 			elif ch[1] == "chapter2_done":
 				chapter2_end = true
-			else:
+			elif ch[1] == "chapter3_done":
 				chapter3_end = true
+			else:
+				chapter4_end = true
 	Progress.save()
 	Sfx.play(main, "mission-success", -3.0)
 	var paid := (" +%s هزار تومان." % Progress.fa_num(pay)) if pay > 0 and d["id"] != "taxi" else ""
@@ -511,3 +544,8 @@ func _physics_process(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_physics_process_timed(delta)
 	Profiler.add("miss", Time.get_ticks_usec() - t0)
+
+## Phase 10ak: the objective line of a "multi" job: which drop is next.
+func _multi_line() -> String:
+	var d := def()
+	return "%s (%s از %s)" % [d["objective"], Progress.fa_num(stop_i + 1), Progress.fa_num(d["stops"].size())]

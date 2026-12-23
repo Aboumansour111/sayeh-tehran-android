@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "a14"
+line = "a"
+kind = "deliver"
+title = "پیتزای داغ ساعت شش"
+intro = "ساعت شش عصر است و ترافیک سنگین. یک پیتزافروشی نزدیک انقلاب سفارش فوری دارد که باید به صادقیه برسد. مشتری پشت تلفن: «دوازده دقیقه گفتی، الان یازده دقیقه گذشته!»"
+objective = "تا پیتزا سرد نشده به صادقیه برس؛ هر ثانیه زودتر انعام بیشتری دارد."
+start = "enghelab"
+goal = "sadeghieh"
+goal_fa = "صادقیه"
+outro = "پیتزا هنوز داغ بود و مشتری انعام هم داد. خبرش بین مشتری‌ها پیچید."
+time = 200.0
+reward = 300
+rep = 3
+checkpoint_m = 160.0
+bonus_per_s = 1.0
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a13")
+enabled = true
+repeatable = true
+max_damage = 0.0
+stops = PackedStringArray()
+time_bonus = true

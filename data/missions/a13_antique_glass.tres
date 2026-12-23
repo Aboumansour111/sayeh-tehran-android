@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "a13"
+line = "a"
+kind = "deliver"
+title = "شیشه‌های عتیقه"
+intro = "یک عتیقه‌فروش در آپادانا جعبه‌ای پر از بطری‌های شیشه‌ای قدیمی دارد که باید به گالری کنار میدان انقلاب برسد. صاحب گالری گفته: «این شیشه‌ها از جان تو هم عزیزترند؛ مواظب باش!»"
+objective = "جعبهٔ شیشه را سالم به گالری انقلاب برسان؛ بیشتر از دو ضربه نخور."
+start = "apadana"
+goal = "enghelab_west"
+goal_fa = "گالری انقلاب"
+outro = "صاحب گالری جعبه را باز کرد و همهٔ شیشه‌ها سالم بودند. «پیک آرش» را به مشتری‌های خاصش معرفی کرد."
+time = 330.0
+reward = 420
+rep = 4
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a12", "b4", "c6")
+enabled = true
+repeatable = false
+max_damage = 20.0
+stops = PackedStringArray()
+time_bonus = false

@@ -41,8 +41,16 @@ extends Resource
 @export var enabled := true
 ## Can be played again once done.
 @export var repeatable := true
+## Phase 10ak: a fragile load. The job fails once the car has lost more than this much health since
+## the start (0: off). A hit at 10 m/s costs about 17, at 8 m/s about 9.
+@export var max_damage := 0.0
+## Phase 10ak: "multi" jobs: the drop points in order (names like start and goal).
+@export var stops := PackedStringArray()
+## Phase 10ak: a "deliver" job that pays bonus_per_s for every second left (hot food).
+@export var time_bonus := false
 
 func to_dict() -> Dictionary:
 	return {"id": id, "line": line, "kind": kind, "title": title, "intro": intro, "objective": objective,
 		"start": start, "goal": goal, "goal_fa": goal_fa, "time": time, "reward": reward, "rep": rep,
-		"checkpoint_m": checkpoint_m, "bonus_per_s": bonus_per_s, "cost": cost, "sets": sets, "rider_model": rider_model, "outro": outro, "requires": requires, "enabled": enabled, "repeatable": repeatable}
+		"checkpoint_m": checkpoint_m, "bonus_per_s": bonus_per_s, "cost": cost, "sets": sets, "rider_model": rider_model, "outro": outro, "requires": requires, "enabled": enabled, "repeatable": repeatable,
+		"max_damage": max_damage, "stops": stops, "time_bonus": time_bonus}

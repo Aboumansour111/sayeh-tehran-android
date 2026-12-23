@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "c7"
+line = "c"
+kind = "ride"
+title = "مهدی گیر افتاده"
+intro = "مهدی، دوست قدیمی‌ات، زنگ زده: «آرش، موتورم کنار انبار بار فرودگاه خاموش شد و گوشیم هم داره خاموش می‌شه. بیا دنبالم!»"
+objective = "مهدی را به آپادانا برسان."
+start = "airport_cargo"
+goal = "apadana"
+goal_fa = "آپادانا"
+outro = "مهدی از ماشین پیاده شد: «اگه یه روز پیک لازم داشتی، من هستم.» حالا شرکت یک نیروی تازه دارد."
+time = 240.0
+reward = 200
+rep = 4
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = "mehdi_joined"
+rider_model = "npc_worker"
+requires = PackedStringArray("a12", "b4", "c6")
+enabled = true
+repeatable = false
+max_damage = 0.0
+stops = PackedStringArray()
+time_bonus = false

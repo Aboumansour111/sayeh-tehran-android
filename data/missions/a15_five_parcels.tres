@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "a15"
+line = "a"
+kind = "multi"
+title = "چالش پنج بسته"
+intro = "مدیر مرکز پخش: «این چالش فقط مال پیک‌های حرفه‌ایه. پنج بسته، پنج آدرس، به همین ترتیب. نشون بده چی کاره‌ای.»"
+objective = "بسته‌ها را به ترتیب تحویل بده"
+start = "azadi_north"
+goal = "azadi_south"
+goal_fa = "آخرین آدرس"
+outro = "هر پنج بسته سر وقت رسید. لقب «پیک نمونهٔ غرب تهران» مال توست."
+time = 600.0
+reward = 600
+rep = 6
+checkpoint_m = 160.0
+bonus_per_s = 0.8
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a14")
+enabled = true
+repeatable = true
+max_damage = 0.0
+stops = PackedStringArray("sadeghieh", "apadana", "ekbatan", "airport_gate", "azadi_south")
+time_bonus = false

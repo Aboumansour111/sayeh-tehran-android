@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "b5"
+line = "b"
+kind = "race"
+title = "مسابقهٔ پیک‌ها"
+intro = "فرهاد، تندترین پیک «پیک‌رسان»، تو را به مسابقه دعوت کرده؛ از پارک لاله تا میدان آزادی، روی مسیر بستهٔ باشگاه. فرهاد: «اینجا تهرانه؛ هر کی زودتر برسه، زودتر شام می‌خوره.»"
+objective = "از دروازه‌های زرد بگذر"
+start = "laleh"
+goal = "azadi_east"
+goal_fa = "خط پایان"
+outro = "زودتر از فرهاد رسیدی. فرهاد خندید و دست داد: «قبول دارم، تو بهتری.»"
+time = 230.0
+reward = 350
+rep = 4
+checkpoint_m = 160.0
+bonus_per_s = 1.2
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a12", "b4", "c6")
+enabled = true
+repeatable = true
+max_damage = 0.0
+stops = PackedStringArray()
+time_bonus = false

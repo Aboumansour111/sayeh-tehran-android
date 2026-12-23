@@ -2785,6 +2785,15 @@ func _gate3_test() -> String:
 			player.global_position = c.global_position + Vector3(2, 0, 0)
 			player.enter(c, true)
 			await _wait(2)
+		elif d["kind"] == "multi":
+			# Phase 10ak: each drop in turn
+			for k in d["stops"].size():
+				var sp2: Vector3 = missions.points[String(d["stops"][k])]
+				streamer.stream_now(sp2)
+				c.global_transform = Transform3D(Basis.IDENTITY, sp2 + Vector3(0, 0, 1.5))
+				c.speed = 0.0
+				await _wait(3)
+			print("MISSION multi: %d drops" % missions.stop_i)
 		elif d["kind"] == "race":
 			print("MISSION race: %d checkpoints" % missions.cps_total)
 			if missions.cps_total < 3:
@@ -2849,6 +2858,9 @@ func _gate3_test() -> String:
 		return "chapter 2 did not end"
 	if not missions.chapter3_end or not Progress.flags.get("chapter3_done", false):
 		return "chapter 3 did not end"
+	print("CHAPTER 4 end: %s, mehdi %s" % [missions.chapter4_end, Progress.flags.get("mehdi_joined", false)])
+	if not missions.chapter4_end or not Progress.flags.get("chapter4_done", false):
+		return "chapter 4 did not end"
 	print("CHAPTER 1 end: %s, office %s; story props %d, office sign '%s'" % [missions.chapter_end, Progress.flags.get("office", false), missions.props_total, StoryProps.office_sign.text])
 	for i in 900:
 		if streamer.extra_steps.is_empty():

@@ -2413,7 +2413,20 @@ func _steer_test() -> String:
 		c.global_transform = keep
 		c.damage_level = 0
 	var back := c.steer
-	print("SMOKE STEER slow=%.2f first_fast=%.3f fast_lock=%.2f released=%.2f" % [slow, first, fast, back])
+	# 10bh: one second of handbrake from 20 m/s, coasting, takes off about 9 m/s (plus drag)
+	c.global_transform = keep
+	c.velocity = Vector3.ZERO
+	c.steer = 0.0
+	c.yaw_rate = 0.0
+	c.speed = 20.0
+	c.handbrake = true
+	for i in 60:
+		c.drive(0.0, 0.0, dt)
+	c.handbrake = false
+	var hb := 20.0 - c.speed
+	print("SMOKE STEER slow=%.2f first_fast=%.3f fast_lock=%.2f released=%.2f handbrake_drop=%.1f" % [slow, first, fast, back, hb])
+	if hb < 8.5:
+		out = "handbrake took off %.1f m/s in 1 s" % hb
 	if slow < 0.95 or first > 0.06 or fast > 0.62 or fast < 0.5 or absf(back) > 0.02:
 		out = "steering (slow %.2f, first %.3f, lock %.2f, back %.2f)" % [slow, first, fast, back]
 	c.speed = 0.0

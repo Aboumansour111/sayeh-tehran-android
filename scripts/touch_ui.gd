@@ -171,6 +171,7 @@ func _ready() -> void:
 	_add_button("gas", "", Vector2(-110, -160), 116, false, 200)
 	_add_button("brake", "", Vector2(-255, -120), 116, false, 130)
 	_add_button("horn", "", Vector2(-300, -265), 84)
+	_add_button("hbrake", "", Vector2(-400, -110), 92)   # 10bh: handbrake, left of the brake pedal
 	_add_button("cam", "دوربین", Vector2(110, -270), 84, true)
 	_add_button("reset", "برگرداندن\nماشین", Vector2(230, -270), 96, true)
 	_add_button("settings", "تنظیمات", Vector2.ZERO, 84, true)
@@ -210,7 +211,7 @@ func _label(f: Font, size: int, align: HorizontalAlignment) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
-const DRIVE := ["steer_l", "steer_r", "gas", "brake", "horn", "cam", "reset", "radio"]
+const DRIVE := ["steer_l", "steer_r", "gas", "brake", "hbrake", "horn", "cam", "reset", "radio"]
 var drive_mode := false
 
 ## In a car: GTA-style steering arrows bottom-left, gas and brake pedals bottom-right.
@@ -511,10 +512,10 @@ static func _round_rect(verts: PackedVector2Array, cols: PackedColorArray, r: Re
 
 ## Phase 10g (task 4, part 1): every round button but the mission ones (fire, action) is an icon drawn
 ## in this one mesh, our own simple shapes (nothing copied): no label, so fewer HUD draw calls.
-const ICONS := ["steer_l", "steer_r", "gas", "brake", "horn", "jump", "sprint", "cam", "reset", "settings", "radio", "car", "fire", "action", "map", "pause"]
+const ICONS := ["steer_l", "steer_r", "gas", "brake", "hbrake", "horn", "jump", "sprint", "cam", "reset", "settings", "radio", "car", "fire", "action", "map", "pause"]
 const GOLD := Color(0.74, 0.62, 0.40)   # the minimap's matte gold rim (Minimap.C_GOLD)
 const ICON_TINT := {"steer_l": Color(1, 1, 1, 0.55), "steer_r": Color(1, 1, 1, 0.55),
-	"gas": Color(0.35, 0.95, 0.55, 0.75), "brake": Color(1.0, 0.38, 0.32, 0.75), "horn": Color(1.0, 0.85, 0.35, 0.7),
+	"gas": Color(0.35, 0.95, 0.55, 0.75), "brake": Color(1.0, 0.38, 0.32, 0.75), "hbrake": Color(1.0, 0.55, 0.30, 0.8), "horn": Color(1.0, 0.85, 0.35, 0.7),
 	"car": Color(0.45, 0.80, 1.0, 0.75), "fire": Color(1.0, 0.62, 0.25, 0.75), "action": Color(0.55, 0.95, 0.90, 0.75)}
 
 static func _arc(verts: PackedVector2Array, cols: PackedColorArray, c: Vector2, r0: float, r1: float, a0: float, a1: float, col: Color, seg := 16) -> void:
@@ -588,6 +589,14 @@ static func _icon(verts: PackedVector2Array, cols: PackedColorArray, id: String,
 			var dir := -1.0 if id == "gas" else 1.0
 			var tipy := ay + (0.0 if id == "gas" else s * 0.12)
 			_tri(verts, cols, Vector2(c.x, tipy + dir * 0.0), Vector2(c.x - s * 0.13, tipy - dir * s * 0.12), Vector2(c.x + s * 0.13, tipy - dir * s * 0.12), col)
+		"hbrake":
+			# 10bh: handbrake, a ring (the drum) with a bold P inside
+			_arc(verts, cols, c, s * 0.24, s * 0.30, 0.0, TAU, col, 20)
+			var pw := s * 0.07
+			_quad(verts, cols, Rect2(c + Vector2(-s * 0.10, -s * 0.15), Vector2(pw, s * 0.30)), col)
+			_arc(verts, cols, c + Vector2(-s * 0.03, -s * 0.06), s * 0.03, s * 0.09 + pw * 0.2, -PI * 0.5, PI * 0.5, col, 10)
+			_quad(verts, cols, Rect2(c + Vector2(-s * 0.10, -s * 0.15), Vector2(s * 0.08, pw * 0.85)), col)
+			_quad(verts, cols, Rect2(c + Vector2(-s * 0.10, s * 0.01), Vector2(s * 0.08, pw * 0.85)), col)
 		"horn":
 			# a horn: mouthpiece and flared bell, with two sound arcs as short bars
 			_quad(verts, cols, Rect2(c + Vector2(-s * 0.28, -s * 0.07), Vector2(s * 0.16, s * 0.14)), col)

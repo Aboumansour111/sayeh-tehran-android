@@ -426,6 +426,17 @@ static func _yaftabad_furniture() -> Node3D:
 	van_mark.name = "LoadingVan"
 	van_mark.transform = vxf
 	n.add_child(van_mark)
+	# Phase 10bj (rest of pack image 11): two workers standing at the armchair behind the tailgate,
+	# about to lift it onto the bed, and a third standing on the bed by the cab, facing them.
+	# Rigged passers-by models, frozen in their idle pose (no per-frame cost but the skin), on the
+	# sidewalk side of the van (local -x is behind it, so off the asphalt like the armchair).
+	for w in [[Vector3(-4.15, 0, -0.35), -PI * 0.5, "npc_worker"], [Vector3(-4.15, 0, 0.40), -PI * 0.5, "npc_teen"],
+			[Vector3(0.55, 0.75, 0.0), PI * 0.5, "npc_business"]]:
+		var wp := Person.new()
+		wp.name = "YaftWorker"
+		n.add_child(wp)
+		wp.build({"model": w[2]})
+		wp.transform = vxf * Transform3D(Basis(Vector3.UP, float(w[1])), w[0])
 	n.add_child(MeshKit.mesh_instance(all_st, MeshKit.material(0.9)))
 	var lm := MeshKit.mesh_instance(lit, MeshKit.plain(Color(1.0, 0.86, 0.55), 0.6, 0.0, Color(1.0, 0.80, 0.45)))
 	lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

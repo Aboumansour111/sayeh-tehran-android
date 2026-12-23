@@ -214,6 +214,13 @@ const EXPWY_GANTRIES := [
 	["HemmatGantry", Vector2(0.99989, 0.01509), Vector3(-1115.60, 0, -1973.50), 14.5,
 		[[1.0, -6.5, 4.6, "بزرگراه ستاری\nSattari Expwy", "SignA", 56, 0.012, ["up"]],
 		[-1.0, 4.5, 4.6, "بزرگراه چمران\nChamran Expwy", "SignB", 56, 0.012, ["up"]]]],
+	# 10bq: pack v7 images 24 (Chamran) and 22 (Azadegan, the wide one: 46 m between the posts)
+	["ChamranGantry", Vector2(0.03107, -0.99952), Vector3(1368.01, 0, -1297.24), 14.49,
+		[[1.0, -6.0, 4.6, "بزرگراه همت\nHemmat Expwy", "SignA", 56, 0.012, ["up"]],
+		[-1.0, 4.5, 4.6, "پارک ملت\nMellat Park", "SignB", 56, 0.012, ["up"]]]],
+	["AzadeganGantry", Vector2(-0.89046, -0.45507), Vector3(-1813.5, 0, 1885.93), 23.06,
+		[[1.0, -11.0, 5.2, "بزرگراه نواب\nNavvab Expwy", "SignA", 60, 0.013, ["up"]],
+		[-1.0, 9.0, 5.2, "فرودگاه مهرآباد\nMehrabad Airport", "SignB", 60, 0.013, ["plane", "up"]]]],
 ]
 
 static func _mehrabad_gantry() -> Node3D:
@@ -737,6 +744,26 @@ static func _apadana() -> Node3D:
 		body.add_child(cs)
 	# the playground; local +z looks at the street, the lot spans x ±8, z ±6
 	var pxf := street_xf(APA_A, APA_B, float(APA_PLAY[0]), -1.0, float(APA_PLAY[1]))
+	var ps := _playground_mesh(dark)
+	all_st.append_from(ps.commit(), 0, pxf)
+	for c in [[Vector3(-4.0, 1.3, -2.0), Vector3(4.6, 2.6, 2.0)], [Vector3(0.0, 0.95, -3.4), Vector3(1.2, 1.9, 1.0)]]:
+		var pcs := CollisionShape3D.new()
+		var pbs := BoxShape3D.new()
+		pbs.size = c[1]
+		pcs.shape = pbs
+		pcs.transform = pxf * Transform3D(Basis(), c[0])
+		body.add_child(pcs)
+	var mi := MeshKit.mesh_instance(all_st, MeshKit.material(0.85))
+	mi.name = "ApadanaMesh"
+	n.add_child(mi)
+	var lm := MeshKit.mesh_instance(lit, MeshKit.plain(Color(1.0, 0.86, 0.55), 0.6, 0.0, Color(1.0, 0.80, 0.45)))
+	lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(lm)
+	return n
+
+## Phase 10bq: the playground of pack image 12 as its own mesh (lawn 16 x 12 m, local +z to the street),
+## shared by Apadana and Ekbatan.
+static func _playground_mesh(dark: Color) -> SurfaceTool:
 	var ps := SurfaceTool.new()
 	ps.begin(Mesh.PRIMITIVE_TRIANGLES)
 	MeshKit.box(ps, Vector3(-8, 0.0, -6), Vector3(8, 0.05, 6), Color(0.45, 0.62, 0.35))      # lawn
@@ -763,7 +790,9 @@ static func _apadana() -> Node3D:
 		MeshKit.box(ps, Vector3(bx, 0.42, 4.6), Vector3(bx + 1.8, 0.47, 5.1), Color(0.50, 0.34, 0.20))
 		MeshKit.box(ps, Vector3(bx, 0.47, 5.05), Vector3(bx + 1.8, 0.9, 5.12), Color(0.50, 0.34, 0.20))
 		MeshKit.box(ps, Vector3(bx + 0.1, 0.05, 4.7), Vector3(bx + 1.7, 0.42, 5.0), dark)
-	all_st.append_from(ps.commit(), 0, pxf)
+	return ps
+
+static func _playground_shapes(body: StaticBody3D, pxf: Transform3D) -> void:
 	for c in [[Vector3(-4.0, 1.3, -2.0), Vector3(4.6, 2.6, 2.0)], [Vector3(0.0, 0.95, -3.4), Vector3(1.2, 1.9, 1.0)]]:
 		var pcs := CollisionShape3D.new()
 		var pbs := BoxShape3D.new()
@@ -771,12 +800,23 @@ static func _apadana() -> Node3D:
 		pcs.shape = pbs
 		pcs.transform = pxf * Transform3D(Basis(), c[0])
 		body.add_child(pcs)
+
+## Phase 10bq (owner's pack image 04): the same playground in an open lot inside Ekbatan by Hegmataneh 2,
+## found offline: 10.8 m off the nearest asphalt and clear of the tower blocks. One mesh, to 300 m.
+const EKB_PLAY := Vector3(-942.0, 0, -157.0)
+
+static func _ekbatan_playground() -> Node3D:
+	var n := Node3D.new()
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	var pxf := Transform3D(Basis(), EKB_PLAY)
+	var all_st := SurfaceTool.new()
+	all_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	all_st.append_from(_playground_mesh(Color(0.20, 0.21, 0.23)).commit(), 0, pxf)
+	_playground_shapes(body, pxf)
 	var mi := MeshKit.mesh_instance(all_st, MeshKit.material(0.85))
-	mi.name = "ApadanaMesh"
+	mi.name = "EkbatanPlaygroundMesh"
 	n.add_child(mi)
-	var lm := MeshKit.mesh_instance(lit, MeshKit.plain(Color(1.0, 0.86, 0.55), 0.6, 0.0, Color(1.0, 0.80, 0.45)))
-	lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.add_child(lm)
 	return n
 
 ## Phase 10au: Eram Park's front after the owner's pack images 05 and 14: a lit name sign «پارک ارم»

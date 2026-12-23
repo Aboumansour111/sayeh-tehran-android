@@ -43,6 +43,13 @@ static func night_at(h: float) -> float:
 		return 1.0 - smoothstep(5.0, 6.5, h)
 	return 1.0 if (h >= 20.0 or h < 5.0) else 0.0
 
+const SUNSET_COL := Color(1.0, 0.62, 0.36)
+const WINDOWS_AT_DUSK := 0.3   # share of the night's window and shop glow at the golden hour
+
+## 0 by day, 1 in the golden hour (about 16:30 to 19:00), smooth between.
+static func golden_at(h: float) -> float:
+	return smoothstep(15.5, 17.0, h) * (1.0 - smoothstep(18.8, 19.8, h))
+
 func set_hour(h: float) -> void:
 	hour = fposmod(h, 24.0)
 	_apply()
@@ -68,7 +75,16 @@ func _apply() -> void:
 	_env.ambient_light_energy = lerpf(_day["amb"], 0.30, n)
 	_env.fog_light_color = (_day["fog"] as Color).lerp(Color(0.09, 0.11, 0.18), n)
 	_sun.light_energy = lerpf(_day["sun"], 0.16, n)
-	_sun.light_color = (_day["sun_col"] as Color).lerp(Color(0.55, 0.66, 1.0), n)
+	# Phase 10ao (owner's pack images): the golden hour. From about 16:00 the sun sinks toward the
+	# Alborz-side haze (14 degrees up at 16:00, 10 at 17:00, 4 at 19:00, so the shadows grow long) and
+	# its light turns deeper orange; the lit windows and shop fronts come on a little before dark.
+	var g := golden_at(hour)
+	var sun_col := (_day["sun_col"] as Color).lerp(SUNSET_COL, g * 0.55)
+	_sun.light_color = sun_col.lerp(Color(0.55, 0.66, 1.0), n)
+	if hour >= 12.0 and hour < 20.0:
+		_sun.rotation_degrees.x = -clampf(lerpf(14.0, 4.0, (hour - 16.0) / 3.0), 4.0, 14.0)
+	else:
+		_sun.rotation_degrees.x = -14.0
 	_sun.shadow_enabled = shadows_allowed and n < 0.6
 	_fill.light_energy = lerpf(_day["fill"], 0.10, n)
 	# the city's baked and unshaded surfaces do not follow the lights: the night is also a darker grade
@@ -77,7 +93,7 @@ func _apply() -> void:
 	if backdrop:
 		backdrop.albedo_color = BACKDROP_DAY.lerp(BACKDROP_NIGHT, n)
 	CarModels.set_van_lamps(n)   # the vans' head and tail lamps
-	Streamer.set_night(get_tree() if is_inside_tree() else null, n)   # Phase 9g: lamp light pools
+	Streamer.set_night(get_tree() if is_inside_tree() else null, n, maxf(n, WINDOWS_AT_DUSK * g))   # Phase 9g: lamp light pools
 
 ## "۱۷:۳۰" style clock text for the map or the pause screen.
 func clock_fa() -> String:

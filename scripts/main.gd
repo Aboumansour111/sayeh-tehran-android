@@ -576,16 +576,18 @@ func _environment() -> void:
 	env.tonemap_white = 6.0
 	# Light warm haze that thickens toward the Alborz and glows around the sun
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.86, 0.74, 0.67)   # the sky panorama's horizon row, so haze meets the sky
+	# Phase 10ao (owner's pack images): warmer, more orange haze toward the sun and a little more of it
+	# in the distance (same fog pass, only values: nothing new for the GL Compatibility renderer)
+	env.fog_light_color = Color(0.92, 0.72, 0.58)   # was 0.86, 0.74, 0.67 (the panorama's horizon row)
 	env.fog_light_energy = 1.0
-	env.fog_sun_scatter = 0.35
-	env.fog_density = 0.00006
+	env.fog_sun_scatter = 0.5
+	env.fog_density = 0.00008
 	env.fog_sky_affect = 0.15
 	env.fog_height = 250.0
 	env.fog_height_density = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.03
-	env.adjustment_saturation = 0.95   # 15% less than before (1.12): the grass and the golden cast were too strong
+	env.adjustment_contrast = 1.06   # 10ao: a little deeper shade under the low sun (was 1.03)
+	env.adjustment_saturation = 1.0   # 10ao: 0.95 -> 1.0 for the sunset colours; still under the old 1.12 the owner found too strong
 	# Phase 5e render safe mode (phones only, see BootTrace.RENDER_KEYS)
 	if BootTrace.render_is_off("adjust"):
 		env.adjustment_enabled = false
@@ -601,8 +603,8 @@ func _environment() -> void:
 	# Low late-afternoon sun from the south-west: long soft shadows, golden light on the travertine.
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-10, -90, 0)  # from the west, about 10 degrees up
-	sun.light_energy = 1.55
-	sun.light_color = Color(1.0, 0.80, 0.58)
+	sun.light_energy = 1.6
+	sun.light_color = Color(1.0, 0.75, 0.50)   # 10ao: more orange (was 1.0, 0.80, 0.58); DayNight warms it further toward sunset
 	sun.shadow_enabled = true
 	sun.shadow_blur = 3.0
 	# Phone test (2026-12-18): 17-23 FPS. One shadow pass over 80 m instead of two splits over 160 m.
@@ -613,8 +615,8 @@ func _environment() -> void:
 	# Cool sky fill from the opposite side so shaded facades keep their detail.
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-35, 90, 0)
-	fill.light_energy = 0.38
-	fill.light_color = Color(0.62, 0.72, 1.0)
+	fill.light_energy = 0.40
+	fill.light_color = Color(0.58, 0.64, 1.0)   # 10ao: cool violet-blue shade against the orange sun
 	fill.shadow_enabled = false
 	fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	add_child(fill)
@@ -2841,6 +2843,16 @@ func _gate3_test() -> String:
 	print("DAYNIGHT 23:00 sun %.2f shadow %s, 12:00 sun %.2f shadow %s, clock %s" % [night_sun, night_shadow, day_night._sun.light_energy, day_night._sun.shadow_enabled, day_night.clock_fa()])
 	if night_sun > 0.4 or night_shadow or day_night._sun.light_energy < 1.0 or not day_night._sun.shadow_enabled:
 		return "day/night does not change the light"
+	# Phase 10ao: golden hour. At 18:00 the sun is lower and more orange than at noon, and the windows glow a little.
+	var noon_up := -day_night._sun.rotation_degrees.x
+	var noon_g := day_night._sun.light_color.g
+	day_night.set_hour(18.0)
+	var dusk_up := -day_night._sun.rotation_degrees.x
+	var dusk_g := day_night._sun.light_color.g
+	var win: float = City.facade_mat().get_shader_parameter("night")
+	print("GOLDEN noon sun %.1f deg green %.2f, 18:00 sun %.1f deg green %.2f windows %.2f" % [noon_up, noon_g, dusk_up, dusk_g, win])
+	if not (dusk_up < noon_up and dusk_g < noon_g and win > 0.2 and win < 0.6):
+		return "golden hour light"
 	day_night.set_hour(DayNight.START_HOUR)
 	var m0 := Progress.money
 	var got := collectibles.collect_near(collectibles.points[0])

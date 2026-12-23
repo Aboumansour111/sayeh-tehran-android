@@ -1172,7 +1172,7 @@ static func _pool_mesh() -> PlaneMesh:
 ## floating squares), and the groups are only walked when a flag flips, not on every day/night step.
 static var lamps_on := false
 static var _flags := -1
-static func set_night(tree: SceneTree, n: float) -> void:
+static func set_night(tree: SceneTree, n: float, windows := -1.0) -> void:
 	night_on = n > 0.05
 	lamps_on = n > 0.3
 	if _pool and _pool.material:
@@ -1183,7 +1183,7 @@ static func set_night(tree: SceneTree, n: float) -> void:
 		tree.call_group("lamp_pools", "set_visible", night_on)
 		tree.call_group("lamp_cars", "sync_lamps")   # Phase 10h: head/tail lights, only cars not parked
 	CarModels.set_flat_lamps(n if lamps_on else 0.0)   # Phase 10d: the models' own headlamp glass glows
-	City.facade_mat().set_shader_parameter("night", n)        # Phase 10: lit windows
+	City.facade_mat().set_shader_parameter("night", n if windows < 0.0 else windows)   # Phase 10: lit windows (10ao: some at dusk)
 
 static func _cars_fx() -> Dictionary:
 	return _fx.get("cars", {})

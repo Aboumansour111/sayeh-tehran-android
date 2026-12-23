@@ -69,6 +69,10 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 	bs.name = "BookStalls"
 	all.add_child(bs)
 	_range(bs, 350.0)
+	var yf := _yaftabad_furniture()   # Phase 10aw: owner's pack image 11
+	yf.name = "YaftabadFurniture"
+	all.add_child(yf)
+	_range(yf, 300.0)
 	all.add_child(MetroViaduct.new())   # Phase 10av: owner's pack image 16 (ranges set inside)
 	Streamer.clear_zones.append(MetroViaduct.clear_zone())
 	return all
@@ -223,6 +227,68 @@ const MetroViaduct := preload("res://scripts/metro_viaduct.gd")
 const ERAM_WHEEL := Vector3(40.0, 0, -30.0)   # park-local, north-east part of the lawn
 const ERAM_LAKE := Vector3(-30.0, 0, 25.0)
 const ERAM_LAKE_R := 28.0
+
+## Phase 10aw: Yaftabad's furniture shops after the owner's pack image 11: sofas and armchairs on rugs
+## set out on the sidewalk of Abolfazl Babaei St. (the street through Yaftabad in the map tiles), each
+## with a standing board, and two «مبلمان» signs. Spots picked from the tiles: 6 to 8.4 m from the
+## street's middle (its asphalt ends at 5 m), each clear of every road and building box.
+## One mesh for all, two labels: three draws in view, ~0.5k tris.
+const YAFT_A := Vector2(-1108.0, 2254.3)
+const YAFT_B := Vector2(-1029.7, 2134.7)
+const YAFT_SPOTS := [[25.0, -1.0], [45.0, 1.0], [65.0, -1.0], [85.0, -1.0], [125.0, -1.0]]   # [metres from A, side]
+const FABRICS := [Color(0.55, 0.20, 0.18), Color(0.30, 0.36, 0.48), Color(0.72, 0.62, 0.45), Color(0.28, 0.40, 0.30), Color(0.50, 0.45, 0.42)]
+
+static func yaft_spot(i: int) -> Transform3D:
+	var d := (YAFT_B - YAFT_A).normalized()
+	var sp: Array = YAFT_SPOTS[i]
+	var n := Vector2(float(sp[1]) * d.y, -float(sp[1]) * d.x)
+	var p := YAFT_A + d * float(sp[0]) + n * 7.2
+	var face := Vector3(-n.x, 0, -n.y)   # towards the street
+	return Transform3D(Basis.looking_at(-face, Vector3.UP), Vector3(p.x, 0, p.y))
+
+static func _yaftabad_furniture() -> Node3D:
+	var n := Node3D.new()
+	var all_st := SurfaceTool.new()
+	all_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	for i in YAFT_SPOTS.size():
+		var f: Color = FABRICS[i % FABRICS.size()]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		# local frame: +z looks at the street
+		MeshKit.box(st, Vector3(-1.7, 0.0, -0.9), Vector3(2.7, 0.02, 1.0), Color(0.60, 0.16, 0.14))   # rug
+		MeshKit.box(st, Vector3(-1.1, 0.02, -0.45), Vector3(1.1, 0.45, 0.45), f)                    # sofa seat
+		MeshKit.box(st, Vector3(-1.1, 0.45, -0.45), Vector3(1.1, 0.95, -0.2), f)                    # back
+		for ax in [-1.1, 0.9]:
+			MeshKit.box(st, Vector3(ax, 0.45, -0.45), Vector3(ax + 0.2, 0.65, 0.45), f.darkened(0.15))
+		MeshKit.box(st, Vector3(1.5, 0.02, -0.4), Vector3(2.4, 0.45, 0.45), f.lightened(0.15))       # armchair
+		MeshKit.box(st, Vector3(1.5, 0.45, -0.4), Vector3(2.4, 0.9, -0.18), f.lightened(0.15))
+		MeshKit.box(st, Vector3(-1.75, 0.0, -0.5), Vector3(-1.65, 1.5, -0.4), Color(0.3, 0.3, 0.3))  # board post
+		MeshKit.box(st, Vector3(-2.2, 1.0, -0.5), Vector3(-1.2, 1.6, -0.42), Color(0.95, 0.85, 0.30))
+		var xf := yaft_spot(i)
+		all_st.append_from(st.commit(), 0, xf)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(3.6, 0.9, 0.9)
+		cs.shape = bs
+		cs.transform = xf * Transform3D(Basis(), Vector3(0.6, 0.45, 0))
+		body.add_child(cs)
+	n.add_child(MeshKit.mesh_instance(all_st, MeshKit.material(0.9)))
+	var font: Font = load("res://fonts/Vazirmatn-Bold.ttf")
+	for i in [0, 3]:
+		var l := Label3D.new()
+		l.name = "FurnitureSign%d" % i
+		l.text = "مبلمان"
+		l.font = font
+		l.font_size = 48
+		l.pixel_size = 0.009
+		l.modulate = Color(0.15, 0.10, 0.05)
+		l.outline_size = 0
+		l.double_sided = false
+		l.transform = yaft_spot(i) * Transform3D(Basis(), Vector3(-1.7, 1.3, -0.41))
+		n.add_child(l)
+	return n
 
 ## Phase 10au: Eram Park's front after the owner's pack images 05 and 14: a lit name sign «پارک ارم»
 ## on two stone piers at the south edge of the lawn, and four food kiosks on the lake's south shore,

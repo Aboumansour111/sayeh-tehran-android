@@ -3263,6 +3263,13 @@ func _smoke() -> void:
 				if q2.distance_to(a3 + ab3 * t3) < float(rn[3]):
 					stalls_clear = false
 					print("STALL on road %s at %s" % [rn[0], q2])
+	# Phase 10aw: Yaftabad furniture on the sidewalk (owner's pack image 11)
+	var yf := get_node_or_null("Places/YaftabadFurniture") as Node3D
+	print("SMOKE YAFTABAD displays=%d sign=%s first_at=%s" % [Places.YAFT_SPOTS.size(), yf != null and yf.get_node_or_null("FurnitureSign0") != null, Places.yaft_spot(0).origin])
+	if yf == null:
+		print("SMOKE FAIL: yaftabad furniture")
+		get_tree().quit(1)
+		return
 	# Phase 10av: the elevated metro by the Saeidi expressway (owner's pack image 16)
 	var mv := get_node_or_null("Places/MetroViaduct") as Node3D
 	var mv_tris := 0

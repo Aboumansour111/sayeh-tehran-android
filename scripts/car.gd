@@ -46,6 +46,8 @@ var world: Node  # main, for obstacle queries
 const MAX_SPEED := 24.0
 const REVERSE_SPEED := 6.0
 const ACCEL := 7.5
+const PULL := 3.3   # 10br: m/s2 at a standstill for accel 1.0 (Benz 1.5, Porsche 2.0)
+const DEFAULT_TOP_KMH := 120.0   # 10br (owner): a model with no top_kmh tops out at 120
 const QUEUE_GAP := 7.0   # Phase 10v2: stopping distance to the car ahead (centre to centre)
 const BRAKE := 22.0   # Phase 10c: owner: stronger brakes (was 16)
 const DRAG := 2.5
@@ -871,10 +873,12 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 	_thr = throttle
 	var sp: Dictionary = CarModels.spec(model)   # Phase 9j: per-model top speed and pull
 	var acc_k: float = [1.0, 1.0, 1.0, 0.55, 0.4][damage_level] * float(sp.get("accel", 1.0))
-	var base_top: float = float(sp["top_kmh"]) / 3.6 if sp.has("top_kmh") else MAX_SPEED * float(sp.get("speed", 1.0))
+	var base_top: float = float(sp["top_kmh"]) / 3.6 if sp.has("top_kmh") else DEFAULT_TOP_KMH / 3.6
 	var top: float = base_top * float([1.0, 1.0, 1.0, 0.7, 0.55][damage_level])
-	# 10bo: the fast ones pull harder too, so 200 or 300 km/h is reachable on a long road
-	acc_k *= clampf(base_top / MAX_SPEED, 1.0, 2.2)
+	# 10br (owner): no more jumping to 200 at a touch. The pull is per model (spec accel) and fades as the
+	# car nears its top speed, so a 405 needs about ten seconds to 100 and much longer to 200, a Pride
+	# struggles past 100, and only the 190 and the 75 pull hard all the way up.
+	acc_k *= PULL / ACCEL * clampf(1.0 - pow(maxf(speed, 0.0) / maxf(top, 1.0), 1.7), 0.06, 1.0)
 	if damage_level >= 3 and absf(speed) > 2.0:
 		steer_in = clampf(steer_in + pull, -1.0, 1.0)   # bent suspension pulls to one side
 	if damage_level >= 3:

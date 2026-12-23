@@ -13,7 +13,7 @@ const C_DARK := Color(0.04, 0.05, 0.07, 0.62)
 const C_BLUE := Color(0.20, 0.62, 1.0)
 const C_RED := Color(0.95, 0.22, 0.20)
 
-const COMPASS_W := 420.0       # px at the 1280x720 base
+const COMPASS_W := 360.0       # px at the 1280x720 base (10bf: 360, so at 1280 wide it spans 460..820, clear of the top bar and the top-right buttons)
 const COMPASS_H := 34.0
 const COMPASS_TOP := 14.0
 const PX_PER_DEG := 3.4        # about +-60 degrees in view
@@ -36,7 +36,9 @@ var _c := PackedColorArray()
 
 func _ready() -> void:
 	name = "Gauges"
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# 10bf: anchors AND offsets. Set in _ready (already in the tree) set_anchors_preset kept the old
+	# zero-size rect, so size.x was 0 and the compass was centred on x = 0 (top left, over the top bar).
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 ## Main calls this each frame with the way Arash (or his car) faces and the car's speed.
@@ -53,12 +55,21 @@ func feed(heading_rad: float, speed_ms: float, car: bool) -> void:
 		_last_ms = now
 		queue_redraw()
 
+## The screen size in HUD pixels (the viewport's when the control has not been laid out yet).
+func screen() -> Vector2:
+	return size if size.x > 1.0 else get_viewport_rect().size
+
+## The compass strip's rectangle (top centre), for the layout and the smoke check.
+func compass_rect() -> Rect2:
+	return Rect2(screen().x * 0.5 - COMPASS_W * 0.5, COMPASS_TOP - 9.0, COMPASS_W, COMPASS_H + 9.0)
+
 ## Where the dial's centre is on screen (mirrored with the pedals for left-handed play).
 func dial_center() -> Vector2:
 	var off := DIAL_OFF * lerpf(1.0, btn_scale, 0.6)
+	var sz := screen()
 	if left_handed:
-		return Vector2(-off.x, size.y + off.y)
-	return Vector2(size.x + off.x, size.y + off.y)
+		return Vector2(-off.x, sz.y + off.y)
+	return Vector2(sz.x + off.x, sz.y + off.y)
 
 ## Fills _v/_c with the triangles of the compass (and the dial in a car).
 func build() -> void:
@@ -85,7 +96,7 @@ func _draw() -> void:
 const NAMES := {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"}
 
 func _compass() -> void:
-	var cx := size.x * 0.5
+	var cx := screen().x * 0.5
 	var top := COMPASS_TOP
 	var half := COMPASS_W * 0.5
 	var mid := top + COMPASS_H * 0.5

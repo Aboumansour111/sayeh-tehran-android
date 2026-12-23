@@ -3204,6 +3204,18 @@ func _smoke() -> void:
 	var g_us := Time.get_ticks_usec() - g_t0
 	var g_verts: int = gg._v.size()
 	print("SMOKE HUDGAUGES bearing=%d kmh=%d verts=%d build=%.2f ms ok=%s" % [roundi(gg.bearing), roundi(gg.kmh), g_verts, g_us / 1000.0, g_ok and g_verts > 0])
+	# 10bf: the compass sits top centre, clear of the top bar, the minimap, the objective and the top-right buttons
+	var vw: float = ui.root.get_viewport_rect().size.x
+	var cr: Rect2 = gg.compass_rect()
+	var right_btns := Rect2(vw - 248.0, 20.0, 228.0, 68.0)
+	var obj_top: float = ui.objective.get_global_rect().position.y if ui.objective.size.y > 0.0 else 96.0
+	var c_ok: bool = absf(cr.get_center().x - vw * 0.5) < 1.0 and not cr.intersects(ui.TOP_BAR) and not cr.intersects(right_btns) \
+		and cr.end.y < obj_top and cr.position.x > ui.TOP_BAR.end.x + 8.0
+	print("SMOKE COMPASS rect=%s vw=%d gauges_w=%d ok=%s" % [cr, vw, gg.size.x, c_ok])
+	if not c_ok:
+		print("SMOKE FAIL: compass placement")
+		get_tree().quit(1)
+		return
 	if not (g_ok and g_verts > 0):
 		print("SMOKE FAIL: hud gauges")
 		get_tree().quit(1)

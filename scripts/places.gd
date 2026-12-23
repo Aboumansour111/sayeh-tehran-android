@@ -296,6 +296,13 @@ const YAFT_B := Vector2(-1029.7, 2134.7)
 const YAFT_SPOTS := [[25.0, -1.0], [45.0, 1.0], [65.0, -1.0], [85.0, -1.0], [125.0, -1.0]]   # [metres from A, side]
 const FABRICS := [Color(0.55, 0.20, 0.18), Color(0.30, 0.36, 0.48), Color(0.72, 0.62, 0.45), Color(0.28, 0.40, 0.30), Color(0.50, 0.45, 0.42)]
 
+const YAFT_BOARDS := [[0, "مبلمان یافت‌آباد", Color(0.12, 0.12, 0.13)], [1, "مبلمان آزادی", Color(0.62, 0.10, 0.10)],
+	[2, "مبلمان پارس", Color(0.10, 0.22, 0.50)], [4, "گالری مبلمان آنتیک", Color(0.30, 0.10, 0.10)]]
+const YAFT_VAN := [107.0, 1.0, 6.8]   # [metres from A, side, metres from the centreline]
+
+static func yaft_van() -> Transform3D:
+	return street_xf(YAFT_A, YAFT_B, YAFT_VAN[0], YAFT_VAN[1], YAFT_VAN[2])
+
 static func yaft_spot(i: int) -> Transform3D:
 	var d := (YAFT_B - YAFT_A).normalized()
 	var sp: Array = YAFT_SPOTS[i]
@@ -332,8 +339,71 @@ static func _yaftabad_furniture() -> Node3D:
 		cs.shape = bs
 		cs.transform = xf * Transform3D(Basis(), Vector3(0.6, 0.45, 0))
 		body.add_child(cs)
-	n.add_child(MeshKit.mesh_instance(all_st, MeshKit.material(0.9)))
+	# Phase 10bd (rest of pack image 11): lit shop boards on two posts at the building side of four
+	# displays (offline: 1.7 m or more off the building boxes), and a white pickup being loaded with a
+	# sofa on the sidewalk by the kerb across the street (YAFT_VAN, its corners off the asphalt).
+	var lit := SurfaceTool.new()
+	lit.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var font: Font = load("res://fonts/Vazirmatn-Bold.ttf")
+	var dark := Color(0.20, 0.21, 0.23)
+	for b in YAFT_BOARDS:
+		var bxf := yaft_spot(b[0])
+		var bst := SurfaceTool.new()
+		bst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for px in [-1.45, 1.45]:
+			MeshKit.box(bst, Vector3(px - 0.05, 0.0, -1.15), Vector3(px + 0.05, 2.5, -1.05), dark)
+		MeshKit.box(bst, Vector3(-1.6, 2.5, -1.17), Vector3(1.6, 3.3, -1.03), b[2])
+		all_st.append_from(bst.commit(), 0, bxf)
+		var lst := SurfaceTool.new()
+		lst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		MeshKit.box(lst, Vector3(-1.6, 3.3, -1.13), Vector3(1.6, 3.36, -1.0), Color(1.0, 0.86, 0.55))
+		lit.append_from(lst.commit(), 0, bxf)
+		var bl := Label3D.new()
+		bl.name = "ShopBoard%d" % int(b[0])
+		bl.text = b[1]
+		bl.font = font
+		bl.font_size = 48
+		bl.pixel_size = 0.0075
+		bl.modulate = Color(1.0, 0.92, 0.70)
+		bl.outline_size = 0
+		bl.double_sided = false
+		bl.transform = bxf * Transform3D(Basis(), Vector3(0, 2.9, -1.02))
+		n.add_child(bl)
+	var vxf := yaft_van()
+	var vs := SurfaceTool.new()
+	vs.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var white := Color(0.92, 0.92, 0.90)
+	MeshKit.box(vs, Vector3(-2.2, 0.45, -0.85), Vector3(2.2, 0.75, 0.85), white)                 # chassis
+	MeshKit.box(vs, Vector3(1.1, 0.75, -0.85), Vector3(2.2, 1.85, 0.85), white)                  # cab
+	MeshKit.box(vs, Vector3(1.75, 1.2, -0.82), Vector3(2.22, 1.75, 0.82), Color(0.15, 0.18, 0.22))   # windscreen
+	for sz in [-0.85, 0.75]:
+		MeshKit.box(vs, Vector3(-2.2, 0.75, sz), Vector3(1.1, 1.15, sz + 0.1), white)            # bed sides
+	MeshKit.box(vs, Vector3(1.0, 0.75, -0.85), Vector3(1.1, 1.3, 0.85), white)
+	for wx in [-1.4, 1.5]:
+		for wz in [-0.9, 0.7]:
+			MeshKit.box(vs, Vector3(wx - 0.33, 0.0, wz), Vector3(wx + 0.33, 0.66, wz + 0.2), Color(0.08, 0.08, 0.08))
+	MeshKit.box(vs, Vector3(-2.25, 0.5, -0.8), Vector3(-2.2, 0.62, -0.55), Color(0.85, 0.15, 0.12))   # tail lights
+	MeshKit.box(vs, Vector3(-2.25, 0.5, 0.55), Vector3(-2.2, 0.62, 0.8), Color(0.85, 0.15, 0.12))
+	var beige := Color(0.80, 0.72, 0.58)
+	MeshKit.box(vs, Vector3(-1.9, 0.75, -0.75), Vector3(0.0, 1.2, 0.7), beige)                   # sofa already on the bed
+	MeshKit.box(vs, Vector3(-1.9, 1.2, -0.75), Vector3(0.0, 1.7, -0.5), beige)
+	MeshKit.box(vs, Vector3(-3.6, 0.0, -0.6), Vector3(-2.4, 0.42, 0.6), beige.darkened(0.1))     # armchair waiting behind the tailgate
+	MeshKit.box(vs, Vector3(-3.6, 0.42, -0.6), Vector3(-3.35, 0.85, 0.6), beige.darkened(0.1))
+	all_st.append_from(vs.commit(), 0, vxf)
+	var vcs := CollisionShape3D.new()
+	var vbs := BoxShape3D.new()
+	vbs.size = Vector3(4.4, 1.8, 1.8)
+	vcs.shape = vbs
+	vcs.transform = vxf * Transform3D(Basis(), Vector3(0, 0.9, 0))
+	body.add_child(vcs)
+	var van_mark := Node3D.new()
+	van_mark.name = "LoadingVan"
+	van_mark.transform = vxf
+	n.add_child(van_mark)
+	n.add_child(MeshKit.mesh_instance(all_st, MeshKit.material(0.9)))
+	var lm := MeshKit.mesh_instance(lit, MeshKit.plain(Color(1.0, 0.86, 0.55), 0.6, 0.0, Color(1.0, 0.80, 0.45)))
+	lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(lm)
 	for i in [0, 3]:
 		var l := Label3D.new()
 		l.name = "FurnitureSign%d" % i

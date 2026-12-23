@@ -3331,8 +3331,20 @@ func _smoke() -> void:
 					print("STALL on road %s at %s" % [rn[0], q2])
 	# Phase 10aw: Yaftabad furniture on the sidewalk (owner's pack image 11)
 	var yf := get_node_or_null("Places/YaftabadFurniture") as Node3D
-	print("SMOKE YAFTABAD displays=%d sign=%s first_at=%s" % [Places.YAFT_SPOTS.size(), yf != null and yf.get_node_or_null("FurnitureSign0") != null, Places.yaft_spot(0).origin])
-	if yf == null:
+	var van_clear := true   # 10bd: the loading van's street-side corners stay off the asphalt
+	for lp in [Vector3(-3.6, 0, 0.9), Vector3(2.2, 0, 0.9)]:
+		var w6: Vector3 = Places.yaft_van() * lp
+		var q6 := Vector2(w6.x, w6.z)
+		for rn in streamer.road_names:
+			var a6: Vector2 = rn[1]
+			var ab6: Vector2 = rn[2] - a6
+			var t6 := 0.0 if ab6.length_squared() < 0.01 else clampf((q6 - a6).dot(ab6) / ab6.length_squared(), 0.0, 1.0)
+			if q6.distance_to(a6 + ab6 * t6) < float(rn[3]):
+				van_clear = false
+				print("YAFTABAD van on road %s at %s" % [rn[0], q6])
+	var yf_more: bool = yf != null and yf.get_node_or_null("LoadingVan") != null and yf.get_node_or_null("ShopBoard4") != null
+	print("SMOKE YAFTABAD displays=%d sign=%s boards_van=%s van_off_road=%s first_at=%s" % [Places.YAFT_SPOTS.size(), yf != null and yf.get_node_or_null("FurnitureSign0") != null, yf_more, van_clear, Places.yaft_spot(0).origin])
+	if yf == null or not yf_more or not van_clear:
 		print("SMOKE FAIL: yaftabad furniture")
 		get_tree().quit(1)
 		return

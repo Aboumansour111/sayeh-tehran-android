@@ -609,18 +609,19 @@ static func _ekbatan_shops() -> Node3D:
 ## awning, a lit board where it has a name, and fruit crates or a goods table. Spots found offline from
 ## the map tiles (every corner at least 0.6 m off any road and 0.3 m off any building). Per strip one
 ## mesh, one lit mesh and up to three labels, to 300 m.
-## [A, B, side, metres off the centreline, metres from A to the first stall, [[kind, board, colour], ..]]
+## [A, B, side, metres off the centreline, metres from A to the first stall, [[kind, board, colour], ..],
+##  10bv: metres from A to a bus stop (the owner's street kit), its metres off the centreline]
 ## kind 0 fruit stand without a board, 1 fruit stand with a board, 4 goods table with a board
 const SHOP_ROWS := [
 	["AbuzarShops", Vector2(1185.3, 1512.0), Vector2(989.3, 1580.7), 1.0, 7.0, 71.0, [
 		[1, "میوه و تره‌بار", Color(0.10, 0.45, 0.20)], [4, "آجیل و خشکبار", Color(0.55, 0.30, 0.08)],
-		[0, "", Color()], [4, "لوازم خانگی", Color(0.12, 0.30, 0.60)]]],
+		[0, "", Color()], [4, "لوازم خانگی", Color(0.12, 0.30, 0.60)]], 120.0, 6.8],
 	["BeryanakShops", Vector2(1278.0, 959.3), Vector2(1066.3, 943.7), -1.0, 7.0, 161.0, [
 		[4, "نانوایی سنگکی", Color(0.45, 0.25, 0.08)], [0, "", Color()],
-		[4, "خرازی", Color(0.50, 0.12, 0.35)], [1, "سبزی‌فروشی", Color(0.10, 0.40, 0.18)]]],
+		[4, "خرازی", Color(0.50, 0.12, 0.35)], [1, "سبزی‌فروشی", Color(0.10, 0.40, 0.18)]], 206.0, 6.8],
 	["SouthShops", Vector2(825.3, 1214.7), Vector2(927.3, 1206.7), -1.0, 7.0, 44.0, [
 		[4, "لبنیات", Color(0.15, 0.35, 0.60)], [1, "میوه‌فروشی", Color(0.10, 0.45, 0.20)],
-		[4, "کبابی", Color(0.60, 0.12, 0.10)], [0, "", Color()]]],
+		[4, "کبابی", Color(0.60, 0.12, 0.10)], [0, "", Color()]], 89.0, 7.1],
 ]
 
 static func _goods_table(st: SurfaceTool) -> void:
@@ -682,11 +683,42 @@ static func _shop_strip(row: Array) -> Node3D:
 		cs.shape = bs
 		cs.transform = xf * Transform3D(Basis(), Vector3(0, 0.5, -0.15))
 		body.add_child(cs)
+	if row.size() > 8:
+		_bus_stop(n, body, street_xf(a, b, float(row[7]), float(row[3]), float(row[8])), font)
 	n.add_child(MeshKit.mesh_instance(all_st, MeshKit.material(0.85)))
 	var lm := MeshKit.mesh_instance(lit, MeshKit.plain(Color(1.0, 0.86, 0.55), 0.6, 0.0, Color(1.0, 0.80, 0.45)))
 	lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(lm)
 	return n
+
+## 10bv: the owner's street kit bus stop (tehran-streets-models 09_prop_bus_stop: glass back on its -x,
+## open on +x, 6.3 m long on z), turned so its open side looks at the street, with a «ایستگاه اتوبوس»
+## label on its blue sign. Spot found offline (0.5 m off the asphalt, 0.3 m off the buildings).
+static var _bus_scene: PackedScene
+static func _bus_stop(n: Node3D, body: StaticBody3D, xf: Transform3D, font: Font) -> void:
+	if _bus_scene == null:
+		_bus_scene = load("res://assets/models_v2/props/bus_stop.glb")
+	if _bus_scene == null:
+		return
+	var turn := Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3.ZERO)
+	var bs := _bus_scene.instantiate() as Node3D
+	bs.transform = xf * turn
+	n.add_child(bs)
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.3, 2.6, 6.3)
+	cs.shape = box
+	cs.transform = xf * turn * Transform3D(Basis(), Vector3(-0.9, 1.3, 0))   # the glass back only
+	body.add_child(cs)
+	var l := Label3D.new()
+	l.text = "ایستگاه اتوبوس"
+	l.font = font
+	l.font_size = 40
+	l.pixel_size = 0.006
+	l.outline_size = 0
+	l.modulate = Color(1, 1, 1)
+	l.transform = xf * turn * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.12, 2.2, -3.2))
+	n.add_child(l)
 
 ## Phase 10ba: Punak Shopping Center after the owner's pack image 10: a three-storey mall on the west
 ## side of «بلوار عدل شمالی» near Punak's centre (40 m along the street, 24 m deep, front 10 m from the

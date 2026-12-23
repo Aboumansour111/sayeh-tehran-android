@@ -105,3 +105,5 @@ tools/dev/make_chenar_far.py (leaf colour bled into the clear pixels for mipmaps
 
 ## مدل‌های سه‌بعدی تهران (CC0) — v9.5
 سردر دانشگاه تهران، ترمینال مهرآباد، ورزشگاه آزادی، موتور ۱۲۵ و دوچرخه (assets/models_v2، مجوز CC0؛ متن کامل در assets/models_v2/LICENSE.txt).
+
+- assets/models_v2/props/bus_stop.glb: the owner's own street kit «tehran-streets-models» (09_prop_bus_stop), made for this project.

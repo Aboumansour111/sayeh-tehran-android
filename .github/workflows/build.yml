@@ -13,28 +13,28 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       GODOT: /home/runner/godot/godot
-      TPL: /home/runner/.local/share/godot/export_templates/4.8.stable
+      TPL: /home/runner/.local/share/godot/export_templates/4.3.stable
     steps:
       - uses: actions/checkout@v4
 
-      - name: Godot 4.8
+      - name: Godot 4.3
         run: |
           mkdir -p ~/godot && cd ~/godot
-          curl -sSL -o g.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
-          unzip -q g.zip && mv Godot_v4.8-stable_linux.x86_64 godot && chmod +x godot
+          curl -sSL -o g.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q g.zip && mv Godot_v4.3-stable_linux.x86_64 godot && chmod +x godot
 
       - name: Cache export templates
         id: tplcache
         uses: actions/cache@v4
         with:
           path: /home/runner/.local/share/godot/export_templates
-          key: godot-4.8-android-templates
+          key: godot-4.3-android-templates
 
       - name: Export templates (Android only)
         if: steps.tplcache.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$TPL"
-          curl -sSL -o /tmp/t.tpz https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz
+          curl -sSL -o /tmp/t.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
           unzip -j /tmp/t.tpz templates/android_debug.apk templates/android_release.apk templates/version.txt -d "$TPL"
           rm /tmp/t.tpz
           ls -la "$TPL"
@@ -79,7 +79,7 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           mkdir -p ~/.config/godot build
-          for f in editor_settings-4.8.tres editor_settings-4.tres; do
+          for f in editor_settings-4.3.tres editor_settings-4.tres; do
           cat > ~/.config/godot/$f <<EOS
           [gd_resource type="EditorSettings" format=3]
 

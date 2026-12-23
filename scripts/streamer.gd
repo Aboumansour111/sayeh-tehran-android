@@ -666,10 +666,67 @@ func _commit_paint(j: Dictionary) -> bool:
 		(j["node"] as Node3D).add_child(mi)
 	return cells.is_empty()
 
+## 10bv: a sidewalk line cut into the stretches (3 m steps, at least 6 m long) that stay off asphalt.
+static func _off_road_runs(line: PackedVector3Array, grid: Dictionary) -> Array:
+	var runs: Array = []
+	var cur := PackedVector3Array()
+	for i in line.size():
+		var a := line[i]
+		var steps := 1
+		var b := a
+		if i + 1 < line.size():
+			b = line[i + 1]
+			steps = maxi(1, ceili(a.distance_to(b) / 3.0))
+		for k in steps:
+			var p := a.lerp(b, float(k) / steps) if i + 1 < line.size() else a
+			if _on_asphalt(p, grid):
+				if cur.size() >= 3:
+					runs.append(cur)
+				cur = PackedVector3Array()
+			else:
+				cur.append(p)
+			if i + 1 >= line.size():
+				break
+	if cur.size() >= 3:
+		runs.append(cur)
+	return runs
+
+static func _on_asphalt(p: Vector3, grid: Dictionary) -> bool:
+	var cell: Array = grid.get(Vector2i(floori(p.x / 16.0), floori(p.z / 16.0)), [])
+	for sg in cell:
+		var ax: float = sg[0]
+		var az: float = sg[1]
+		var dx: float = sg[2] - ax
+		var dz: float = sg[3] - az
+		var l2 := dx * dx + dz * dz
+		var t := 0.0 if l2 < 0.0001 else clampf(((p.x - ax) * dx + (p.z - az) * dz) / l2, 0.0, 1.0)
+		var ex := p.x - ax - t * dx
+		var ez := p.z - az - t * dz
+		var hw: float = sg[4]
+		if ex * ex + ez * ez < hw * hw:
+			return true
+	return false
+
 func _names(j: Dictionary) -> void:
 	# v9.5 A5: sidewalk lines (both sides of the primary and secondary streets) for the street walkers
 	var walks: Array = []
 	var cls_of := PackedInt32Array()   # Phase 10u: road class of each line (2 primary, 3 secondary)
+	# 10bv (owner: walkers in the middle of streets and expressways): every road of the tile in a 16 m
+	# grid, so the sidewalk lines can be cut wherever they run over asphalt (junctions, a crossing
+	# expressway, a wide road beside them); walkers cross only at the zebras
+	var grid := {}
+	for r in j["data"]["roads"]:
+		var rp: Array = r[2]
+		var hw: float = float(r[1]) * 0.5 + 0.4
+		for i in range(0, rp.size() - 2, 2):
+			var sg := [float(rp[i]), float(rp[i + 1]), float(rp[i + 2]), float(rp[i + 3]), hw]
+			for gx in range(floori((minf(sg[0], sg[2]) - hw) / 16.0), floori((maxf(sg[0], sg[2]) + hw) / 16.0) + 1):
+				for gz in range(floori((minf(sg[1], sg[3]) - hw) / 16.0), floori((maxf(sg[1], sg[3]) + hw) / 16.0) + 1):
+					var k := Vector2i(gx, gz)
+					if grid.has(k):
+						(grid[k] as Array).append(sg)
+					else:
+						grid[k] = [sg]
 	for r in j["data"]["roads"]:
 		var cls: int = int(r[0])
 		if cls < 2 or cls > 3:
@@ -686,8 +743,9 @@ func _names(j: Dictionary) -> void:
 				var b := Vector3(pts[mini(i + 1, n - 1) * 2], 0, pts[mini(i + 1, n - 1) * 2 + 1])
 				var dv := (b - a).normalized()
 				line.append(Vector3(pts[i * 2], 0.05, pts[i * 2 + 1]) + Vector3(-dv.z, 0, dv.x) * off * sgn)
-			walks.append(line)
-			cls_of.append(cls * int(sgn))   # Phase 10aj: the sign says which side the shops are on
+			for run in _off_road_runs(line, grid):
+				walks.append(run)
+				cls_of.append(cls * int(sgn))   # Phase 10aj: the sign says which side the shops are on
 	tiles[j["file"]]["walks"] = walks
 	tiles[j["file"]]["walk_cls"] = cls_of
 	for r in j["data"]["roads"]:

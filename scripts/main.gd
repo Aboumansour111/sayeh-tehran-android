@@ -1589,9 +1589,17 @@ func lead_ahead(c: Car) -> Vector3:
 	var fwd := -c.global_transform.basis.z
 	var pos := c.global_position
 	var best := Vector3(-1.0, 0.0, 0.0)
-	var dp := _ahead_dist(pos, fwd, player.global_position)
+	# 10bv (owner's phone: a street car drove straight through his car standing across the lane): the
+	# player, his car and any car he left in the road block by lane width, not only dead ahead
+	var dp := _block_dist(pos, fwd, player.global_position, 2.6 if player.car else 1.4)
 	if dp >= 0.0:
 		best = Vector3(dp, absf(player.car.speed) if player.car else 0.0, 1.0)
+	for pc: Car in cars:
+		if pc == c or not is_instance_valid(pc) or pc.mode == Car.Mode.TRAFFIC or pc == player.car:
+			continue
+		var dpc := _block_dist(pos, fwd, pc.global_position, 2.6)
+		if dpc >= 0.0 and (best.x < 0.0 or dpc < best.x):
+			best = Vector3(dpc, 0.0, 1.0)
 	# Phase 10ac: only the traffic in the 3x3 grid cells (LEAD_M wide) around this car, instead of all
 	# of it for every car (O(n^2)); phone at Azadi showed cars ~5-7 ms/frame.
 	_lead_grid_update()
@@ -1636,6 +1644,18 @@ static func _ahead_dist(pos: Vector3, fwd: Vector3, o: Vector3) -> float:
 		return -1.0
 	var d := sqrt(d2)
 	return d if fwd.x * dx + fwd.z * dz > 0.9 * d else -1.0
+
+## 10bv: distance along the lane to something within half_w of the car's path, or -1.
+static func _block_dist(pos: Vector3, fwd: Vector3, o: Vector3, half_w: float) -> float:
+	var dx := o.x - pos.x
+	var dz := o.z - pos.z
+	if dx * dx + dz * dz > LEAD_M * LEAD_M:
+		return -1.0
+	var along := fwd.x * dx + fwd.z * dz
+	if along <= 0.5:
+		return -1.0
+	var lat := absf(fwd.x * dz - fwd.z * dx)
+	return along if lat < half_w else -1.0
 
 static func _ahead(pos: Vector3, fwd: Vector3, o: Vector3) -> bool:
 	var dx := o.x - pos.x

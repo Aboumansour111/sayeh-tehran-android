@@ -97,6 +97,8 @@ func build(look: Dictionary) -> void:
 	if model_name.begins_with("npc_w_"):
 		_add_scarf(1 + randi() % 2, randi() % SCARF_COLS.size())
 		_add_manto(Color(0.17, 0.17, 0.19) if model_name == "npc_w_office" else Color(0.07, 0.07, 0.08))
+	if model_name.begins_with("arash"):
+		_add_backpack()   # 10bn: the owner's Arash design (docs/design/arash)
 	ok = true
 
 static func _variant_mat(mname: String, variant: String, base: Material) -> Material:
@@ -387,6 +389,62 @@ func _add_manto(col: Color) -> void:
 		n = n.get_parent()
 	var inv := 1.0 / maxf(sk_scale, 0.0001)
 	mi.transform = hr.affine_inverse() * Transform3D(Basis().scaled(Vector3.ONE * inv), hr.origin)
+
+## Phase 10bn (owner's Arash design, docs/design/arash): an olive courier backpack with an orange
+## reflective strip, a roll top and a light grey paper-plane patch, on the upper spine. One small vertex-
+## coloured mesh (shared), only on Arash. The model's facing in its rest pose is read from its left arm,
+## so the pack always sits on the back.
+static var _pack_mesh: ArrayMesh
+static var _pack_mat: StandardMaterial3D
+func _add_backpack() -> void:
+	var bname := ""
+	for b in ["Spine02", "Spine2", "Spine01", "Spine1", "Spine"]:
+		if skel.find_bone(b) >= 0:
+			bname = b
+			break
+	if bname == "":
+		return
+	var bi := skel.find_bone(bname)
+	if _pack_mesh == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var olive := Color(0.353, 0.369, 0.247)
+		var dark := Color(0.20, 0.21, 0.15)
+		var orange := Color(0.85, 0.42, 0.17)
+		# body of the pack: +z is away from the back here (turned below)
+		MeshKit.box(st, Vector3(-0.16, -0.30, 0.0), Vector3(0.16, 0.16, 0.17), olive, false)
+		MeshKit.box(st, Vector3(-0.15, 0.16, 0.01), Vector3(0.15, 0.22, 0.16), dark, false)      # roll top
+		MeshKit.box(st, Vector3(-0.17, -0.06, 0.02), Vector3(0.17, -0.03, 0.172), orange, false)   # reflective strip
+		MeshKit.box(st, Vector3(-0.10, -0.24, 0.17), Vector3(0.10, -0.10, 0.19), dark, false)      # front pocket
+		MeshKit.box(st, Vector3(-0.03, -0.20, 0.19), Vector3(0.04, -0.15, 0.195), Color(0.85, 0.85, 0.82), false)   # paper plane patch
+		for sx in [-0.11, 0.08]:   # shoulder straps over the top
+			MeshKit.box(st, Vector3(sx, 0.10, -0.06), Vector3(sx + 0.03, 0.20, 0.02), dark, false)
+		_pack_mesh = st.commit()
+		_pack_mat = StandardMaterial3D.new()
+		_pack_mat.vertex_color_use_as_albedo = true
+		_pack_mat.roughness = 0.85
+	var att := BoneAttachment3D.new()
+	att.bone_name = bname
+	skel.add_child(att)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _pack_mesh
+	mi.material_override = _pack_mat
+	mi.visibility_range_end = 140.0
+	att.add_child(mi)
+	var br := skel.get_bone_global_rest(bi)
+	var sk_scale := 1.0
+	var n: Node = skel
+	while n != null and n != self:
+		if n is Node3D:
+			sk_scale *= (n as Node3D).scale.x
+		n = n.get_parent()
+	var inv := 1.0 / maxf(sk_scale, 0.0001)
+	# rest pose facing: the left arm is on +x when the model looks along +z, so its back is -z
+	var la := skel.find_bone("LeftArm")
+	var faces_pz := la < 0 or skel.get_bone_global_rest(la).origin.x > 0.0
+	var turn := Basis(Vector3.UP, PI) if faces_pz else Basis()
+	var back := Vector3(0, 0, -0.11 if faces_pz else 0.11) * inv
+	mi.transform = br.affine_inverse() * Transform3D(turn.scaled(Vector3.ONE * inv), br.origin + back)
 
 func add_gun() -> void:
 	if _hand_bone < 0:

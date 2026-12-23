@@ -3206,6 +3206,18 @@ func _smoke() -> void:
 		fw_tris += (fw.get_node("Cabins") as MultiMeshInstance3D).multimesh.mesh.get_faces().size() / 3 * Places.FerrisWheel.CABINS
 	var lake_ok: bool = eram != null and eram.get_node_or_null("Lake") != null
 	print("SMOKE ERAM wheel=%s tris=%d lake=%s" % [fw != null, fw_tris, lake_ok])
+	# Phase 10aq: Mehrabad's control tower (owner's pack image 05)
+	var tower := get_node_or_null("Places/Place_mehrabad_airport/ControlTower") as Node3D
+	var tw_tris := 0
+	if tower:
+		for c in tower.get_children():
+			if c is MeshInstance3D:
+				tw_tris += (c as MeshInstance3D).mesh.get_faces().size() / 3
+	print("SMOKE ATC tower=%s at=%s tris=%d" % [tower != null, tower.global_position if tower else Vector3.ZERO, tw_tris])
+	if tower == null or tw_tris > 5000:
+		print("SMOKE FAIL: control tower")
+		get_tree().quit(1)
+		return
 	if fw == null or not lake_ok or fw_tris > 25000:
 		print("SMOKE FAIL: eram wheel")
 		get_tree().quit(1)

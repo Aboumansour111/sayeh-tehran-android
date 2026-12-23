@@ -42,6 +42,9 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 			"mehrabad_airport":
 				n = _airport(index["airport"])
 				ModelsV2.place(all, streamer, "mehrabad_terminal", TERMINAL, 0.0)
+				var tw := _control_tower()   # Phase 10aq: the owner's pack image 05
+				tw.position = ATC_TOWER
+				n.add_child(tw)
 			_: pass
 		if n:
 			n.name = "Place_" + String(l["id"])
@@ -361,6 +364,78 @@ static func _stadium() -> Node3D:
 	var bowl := MeshKit.mesh_instance(st, MeshKit.material(0.85))
 	n.add_child(bowl)
 	Streamer.map_twin(bowl, Streamer.MAP_WALK)
+	return n
+
+## Phase 10aq: Mehrabad's control tower after the owner's pack image 05 (our own simple shape): a pale
+## concrete shaft, a cab that flares out over it with dark tinted glass and a warm lit band inside, a
+## flat roof and a mast with a red light. About 47 m, inside the fence east of the terminal. ~0.5k tris,
+## three draws in view.
+const ATC_TOWER := Vector3(-905.0, 0, 282.0)
+
+static func _ring(st: SurfaceTool, r0: float, y0: float, r1: float, y1: float, col: Color, seg := 8) -> void:
+	for i in seg:
+		var a0 := TAU * (i + 0.5) / seg
+		var a1 := TAU * (i + 1.5) / seg
+		var d0 := Vector3(cos(a0), 0, sin(a0))
+		var d1 := Vector3(cos(a1), 0, sin(a1))
+		var outw := ((d0 + d1) * 0.5).normalized()
+		MeshKit.quad(st, d0 * r0 + Vector3(0, y0, 0), d1 * r0 + Vector3(0, y0, 0), d1 * r1 + Vector3(0, y1, 0), d0 * r1 + Vector3(0, y1, 0),
+			(outw + Vector3(0, (r0 - r1) / maxf(y1 - y0, 0.01), 0)).normalized(), col)
+
+static func _disc_cap(st: SurfaceTool, r: float, y: float, up: bool, col: Color, seg := 8) -> void:
+	for i in seg:
+		var a0 := TAU * (i + 0.5) / seg
+		var a1 := TAU * (i + 1.5) / seg
+		MeshKit.tri(st, Vector3(0, y, 0), Vector3(cos(a0) * r, y, sin(a0) * r), Vector3(cos(a1) * r, y, sin(a1) * r), Vector3.UP if up else Vector3.DOWN, col)
+
+static func _control_tower() -> Node3D:
+	var n := Node3D.new()
+	n.name = "ControlTower"
+	var conc := Color(0.86, 0.84, 0.80)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_ring(st, 4.2, 0.0, 3.4, 4.0, conc)          # foot
+	_ring(st, 2.8, 4.0, 2.5, 33.0, conc)         # shaft
+	for k in 6:                                   # thin rings up the shaft
+		var y := 8.0 + k * 4.5
+		_ring(st, 2.75, y, 2.75, y + 0.35, Color(0.70, 0.68, 0.64))
+	_ring(st, 2.5, 33.0, 6.2, 36.0, conc)        # the flare under the cab
+	_disc_cap(st, 6.2, 36.0, true, conc)
+	_ring(st, 6.6, 40.6, 7.0, 41.3, conc)        # roof slab
+	_disc_cap(st, 7.0, 41.3, true, Color(0.55, 0.55, 0.56))
+	_disc_cap(st, 6.6, 40.6, false, conc)
+	_ring(st, 0.25, 41.3, 0.12, 47.0, Color(0.85, 0.30, 0.25), 4)   # mast
+	var body_mi := MeshKit.mesh_instance(st, MeshKit.material(0.85))
+	n.add_child(body_mi)
+	# the cab: tinted glass leaning out, a lit band inside, at dusk and night it reads as lit
+	var gl := SurfaceTool.new()
+	gl.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_ring(gl, 5.9, 36.0, 6.6, 40.6, Color(1, 1, 1), 12)
+	var glass := MeshKit.mesh_instance(gl, MeshKit.plain(Color(0.10, 0.20, 0.24), 0.08, 0.5))
+	n.add_child(glass)
+	var lt := SurfaceTool.new()
+	lt.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_ring(lt, 5.5, 36.2, 5.5, 36.9, Color(1.0, 0.82, 0.55), 12)
+	_disc_cap(lt, 0.45, 47.2, true, Color(1.0, 0.15, 0.1), 4)
+	_ring(lt, 0.45, 46.6, 0.45, 47.2, Color(1.0, 0.15, 0.1), 4)
+	var lamp := StandardMaterial3D.new()
+	lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lamp.vertex_color_use_as_albedo = true
+	lamp.vertex_color_is_srgb = true
+	var lit := MeshKit.mesh_instance(lt, lamp)
+	lit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(lit)
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	var cs := CollisionShape3D.new()
+	var cy := CylinderShape3D.new()
+	cy.radius = 4.0
+	cy.height = 8.0
+	cs.shape = cy
+	cs.position = Vector3(0, 4.0, 0)
+	body.add_child(cs)
+	for gi: GeometryInstance3D in [body_mi, glass, lit]:
+		gi.visibility_range_end = 1400.0   # tall: seen from far like the reference
 	return n
 
 ## Mehrabad: a fenced field with a runway and a terminal; a plane takes off and lands now and then

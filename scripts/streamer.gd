@@ -609,6 +609,12 @@ func _junction_paint(j: Dictionary, key: String, hw: float, y: float) -> void:
 	var c0 := p + d * (s + 5.0)
 	_paint_quad(j, c0, c0 - side * (hw * 0.95), 0.2, py, PAINT_WHITE)
 	j["n_paint"] += 1
+	# Phase 10aj: the zebra's two kerb ends, for street walkers crossing here
+	var t: Dictionary = tiles[j["file"]]
+	if not t.has("zebras"):
+		t["zebras"] = []
+	var zm := p + d * (s + 2.3)
+	(t["zebras"] as Array).append(PackedVector3Array([zm + side * (hw + 1.2) + Vector3(0, 0.05, 0), zm - side * (hw + 1.2) + Vector3(0, 0.05, 0)]))
 
 func _commit_walk(j: Dictionary) -> void:
 	var mesh := ArrayMesh.new()
@@ -681,7 +687,7 @@ func _names(j: Dictionary) -> void:
 				var dv := (b - a).normalized()
 				line.append(Vector3(pts[i * 2], 0.05, pts[i * 2 + 1]) + Vector3(-dv.z, 0, dv.x) * off * sgn)
 			walks.append(line)
-			cls_of.append(cls)
+			cls_of.append(cls * int(sgn))   # Phase 10aj: the sign says which side the shops are on
 	tiles[j["file"]]["walks"] = walks
 	tiles[j["file"]]["walk_cls"] = cls_of
 	for r in j["data"]["roads"]:

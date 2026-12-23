@@ -12,6 +12,8 @@ var npcs: Array[Npc] = []
 var suspect: Npc
 var marker: Node3D
 var street_walkers: StreetWalkers   # v9.5 A5
+var view_dir := Vector3.ZERO   # Phase 10aj: where the camera looks (traffic and walkers recycled ahead of it)
+var recycled_behind := 0       # smoke test: street cars moved from behind the camera to ahead of it
 var phase := Phase.TITLE
 var mission_time := 0.0
 var penalty := 0.0
@@ -733,7 +735,8 @@ func _street_points() -> PackedInt64Array:
 ## A graph point between lo and hi metres from p (ten tries), or -1.
 ## Phase 10u: with busy, a point is kept with the chance Streamer.busy_at gives (shops and squares
 ## full, quiet streets about half); the last point in range is the fallback.
-func _street_point_near(p: Vector3, lo: float, hi: float, busy := false) -> int:
+## Phase 10aj: with ahead set, the first 16 tries only take points in front of the camera.
+func _street_point_near(p: Vector3, lo: float, hi: float, busy := false, ahead := Vector3.ZERO) -> int:
 	var ids := _street_points()
 	if ids.is_empty():
 		return -1
@@ -743,6 +746,8 @@ func _street_point_near(p: Vector3, lo: float, hi: float, busy := false) -> int:
 		var q: Vector3 = ui.map.astar.get_point_position(id)
 		var d := Vector2(q.x - p.x, q.z - p.z).length()
 		if d > lo and d < hi:
+			if t < 16 and ahead != Vector3.ZERO and Vector2(q.x - p.x, q.z - p.z).dot(Vector2(ahead.x, ahead.z)) < 0.0:
+				continue
 			if not busy or streamer == null or _srng.randf() < streamer.busy_at(q):
 				return id
 			spare = id
@@ -786,14 +791,20 @@ func _update_street_traffic(delta: float) -> void:
 		if c.mode != Car.Mode.TRAFFIC or c.knock != Vector3.ZERO:
 			continue
 		# Phase 10p: nearer ring (110-260 m, recycled past 320 m) so the streets in view are busier
-		var far := Vector2(c.global_position.x - pp.x, c.global_position.z - pp.z).length() > 320.0
+		var dist := Vector2(c.global_position.x - pp.x, c.global_position.z - pp.z).length()
+		var far := dist > 320.0
+		# Phase 10aj: a car 150 m off behind the camera is out of sight: it is taken for a spot ahead
+		var behind := dist > 150.0 and view_dir != Vector3.ZERO and (c.global_position - pp).dot(view_dir) < -40.0
+		if behind and not far and k < street_active and moved < 1 and c.path.size() >= 2:
+			recycled_behind += 1
+		far = far or behind
 		if k >= street_active:   # low graphics level: the extra cars wait under the world once out of sight
 			if far and c.global_position.y > -40.0:
 				c.path = PackedVector3Array()
 				c.global_position = Vector3(0, -50, 0)
 			continue
 		if (far or c.path.size() < 2) and moved < 1:   # Phase 10af: one a tick (A* up to 0.7 ms each on CI)
-			var id := _street_point_near(pp, 110.0, 260.0, true)
+			var id := _street_point_near(pp, 110.0, 260.0, true, view_dir)
 			if id >= 0 and _give_route(c, id):
 				c.global_position = c.path[0]
 				c._side = -1.0   # Phase 10z: placed straight into its lane
@@ -991,6 +1002,10 @@ func _process_timed(delta: float) -> void:
 	Npc.world = self
 	streamer.focus = player.global_position if phase != Phase.TITLE else Vector3.ZERO
 	street_walkers.focus = streamer.focus
+	StreetWalkers.cars_ref = traffic   # Phase 10aj: walkers wait at a zebra for these
+	if cam:
+		street_walkers.view_dir = -cam.global_transform.basis.z
+		view_dir = street_walkers.view_dir
 	if phase == Phase.TITLE:
 		title_t += delta
 		var a := 2.35 + title_t * 0.06
@@ -2668,6 +2683,9 @@ func _gate3_test() -> String:
 		StreetWalkers.player_car = null
 		if off_len < 0.5:
 			return "street walker did not step out of the car's way"
+	var err10aj := _test_walker_life()
+	if err10aj != "":
+		return err10aj
 	for i in 4:
 		_street_t = 0.0
 		_update_street_traffic(0.1)
@@ -3190,3 +3208,64 @@ func _process(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_process_timed(delta)
 	Profiler.add("main", Time.get_ticks_usec() - t0)
+
+## Phase 10aj smoke test: a walker stops at a shop front and walks on, two walkers talk and walk on,
+## and a walker at a zebra crosses to the other kerb (waiting while a moving car is near).
+func _test_walker_life() -> String:
+	var sw := street_walkers
+	var vis: Array = []
+	for w in sw.walkers:
+		if (w["body"] as Person).visible and (w["line"] as PackedVector3Array).size() >= 2 and int(w["st"]) == StreetWalkers.WALK:
+			vis.append(w)
+	if vis.size() < 3:
+		return "walker life: fewer than 3 walkers placed"
+	var w0: Dictionary = vis[0]
+	sw.start_shop(w0)
+	var shop_ok := int(w0["st"]) == StreetWalkers.SHOP
+	for i in 40:
+		sw._act(w0, 0.25, false)
+	shop_ok = shop_ok and int(w0["st"]) == StreetWalkers.WALK
+	var w1: Dictionary = vis[1]
+	var w2: Dictionary = vis[2]
+	sw.start_talk(w1, w2)
+	var talk_ok := int(w1["st"]) == StreetWalkers.TALK and (w1["face"] as Vector3).dot(w2["face"]) < -0.9
+	for i in 60:
+		sw._act(w1, 0.25, false)
+		sw._act(w2, 0.25, false)
+	talk_ok = talk_ok and int(w1["st"]) == StreetWalkers.WALK and int(w2["st"]) == StreetWalkers.WALK
+	sw._gather()
+	var cross_ok := true
+	var waited := false
+	if not sw._zebras.is_empty():
+		var z: PackedVector3Array = sw._zebras[0]
+		var wc: Dictionary = vis[0]
+		(wc["body"] as Person).global_position = z[0] + Vector3(3, 0, 0)
+		cross_ok = sw._to_zebra(wc)
+		# a moving car on the zebra: the walker waits
+		var dcar: Car = cars[3]
+		var keep := dcar.global_transform
+		var keep_speed := dcar.speed
+		dcar.global_position = (z[0] + z[1]) * 0.5
+		dcar.speed = 8.0
+		StreetWalkers.player_car = dcar
+		for i in 40:
+			sw._act(wc, 0.1, false)
+		waited = int(wc["st"]) == StreetWalkers.WAIT
+		dcar.speed = keep_speed
+		dcar.global_transform = keep
+		StreetWalkers.player_car = null
+		var before := sw.crossed
+		for i in 600:
+			if int(wc["st"]) == StreetWalkers.WALK:
+				break
+			sw._act(wc, 0.1, false)
+		cross_ok = cross_ok and waited and sw.crossed == before + 1
+	print("WALKER LIFE: shop stop %s, talk %s, zebras %d, waited for car %s, crossed %s; pool %d walkers, %d street cars (fixed); counts %s; recycled behind: walkers %d, cars %d" % [
+		shop_ok, talk_ok, sw._zebras.size(), waited, cross_ok, sw.walkers.size(), street_cars.size(), sw.state_counts(), sw.recycled_behind, recycled_behind])
+	if not shop_ok:
+		return "walker did not stop at a shop front and walk on"
+	if not talk_ok:
+		return "two walkers did not talk and walk on"
+	if not cross_ok:
+		return "walker did not wait and cross at the zebra"
+	return ""

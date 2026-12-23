@@ -33,14 +33,36 @@ func setup(p_streamer: Streamer, look_fn: Callable) -> void:
 		walkers.append({"body": body, "line": PackedVector3Array(), "i": 0, "s": 0.0, "dir": 1, "acc": 0.0, "tick": (k * 7) % 30, "off": Vector3.ZERO})
 
 ## A sidewalk point of a built tile between lo and hi metres from p: [line, index] or [].
-func _pick(p: Vector3, lo: float, hi: float) -> Array:
-	var lines: Array = []
-	var cls := PackedInt32Array()
+## Phase 10ah (roadmap 2-3): the sidewalk lines of all ready tiles are gathered once and kept until a
+## tile is built or freed (gathering them on every pick cost up to 19 ms in one frame on the CI CPU).
+var _lines: Array = []
+var _cls := PackedInt32Array()
+var _lines_key := -1
+var picks_tried := 0   # smoke test
+
+func _gather() -> void:
+	var key := streamer.built_total * 65536 + streamer.freed_total
+	if key == _lines_key:
+		return
+	_lines_key = key
+	_lines = []
+	_cls = PackedInt32Array()
 	for f in streamer.tiles:
 		var t: Dictionary = streamer.tiles[f]
 		if t["state"] == "ready" and t.has("walks"):
-			lines.append_array(t["walks"])
-			cls.append_array(t.get("walk_cls", PackedInt32Array()))
+			var ws: Array = t["walks"]
+			var wc: PackedInt32Array = t.get("walk_cls", PackedInt32Array())
+			_lines.append_array(ws)
+			if wc.size() < ws.size():   # keep both lists in step
+				wc = wc.duplicate()
+				wc.resize(ws.size())
+			_cls.append_array(wc)
+
+func _pick(p: Vector3, lo: float, hi: float) -> Array:
+	_gather()
+	picks_tried += 1
+	var lines := _lines
+	var cls := _cls
 	if lines.is_empty():
 		return []
 	# Phase 10u: a spot is kept with the chance of how busy it is (shops and squares full, a quiet
@@ -84,6 +106,7 @@ func _process_timed(delta: float) -> void:
 	var may_place := _respawn_t <= 0.0
 	if may_place:
 		_respawn_t = 0.25
+	var tries_left := 2   # Phase 10ah: a failed placing no longer passes the turn to every other walker
 	for wi in walkers.size():
 		var w: Dictionary = walkers[wi]
 		var body: Person = w["body"]
@@ -95,7 +118,8 @@ func _process_timed(delta: float) -> void:
 			if not body.visible:
 				continue
 		if line.size() < 2:
-			if may_place:
+			if may_place and tries_left > 0:
+				tries_left -= 1
 				may_place = not _place(w)
 			continue
 		var d2 := body.global_position.distance_squared_to(focus)

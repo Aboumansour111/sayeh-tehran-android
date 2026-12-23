@@ -82,6 +82,8 @@ static var slowest := [0.0, -1, ""]
 ## game opens (the trace on the loading screen still shows where it died).
 static var disabled := false
 
+var _reqd := 0   # Phase 10ah: files requested so far
+
 func step() -> int:
 	if disabled:
 		return 2
@@ -101,12 +103,16 @@ func _step() -> int:
 			# Phase 6: the model's shared pictures load on the loader thread again (2f68f25's load-hitch fix),
 			# now from the TEX_FILES list, never a DirAccess folder listing. The real phone crash was the
 			# static-only Progress class (fixed in ff647e6).
-			_paths = [DIR + model + "_LOD0.glb", DIR + model + "_LOD1.glb"]
-			_paths.append_array(_tex_paths(model))
-			for p in _paths:
-				ResourceLoader.load_threaded_request(p)
-			BootTrace.mark("model %s: %d files requested" % [model, _paths.size()])
-			_state = 1
+			# Phase 10ah (roadmap 2-3): one request a step (all at once took 17 ms in one frame on the CI CPU)
+			if _paths.is_empty():
+				_paths = [DIR + model + "_LOD0.glb", DIR + model + "_LOD1.glb"]
+				_paths.append_array(_tex_paths(model))
+				_reqd = 0
+			ResourceLoader.load_threaded_request(_paths[_reqd])
+			_reqd += 1
+			if _reqd >= _paths.size():
+				BootTrace.mark("model %s: %d files requested" % [model, _paths.size()])
+				_state = 1
 			return 1
 		10:
 			# Not used since phase 5f (kept for a later test): one file a step, on the main thread.

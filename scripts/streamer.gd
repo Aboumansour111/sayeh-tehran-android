@@ -103,6 +103,7 @@ var _queue: Array = []     # files waiting, nearest to the look-ahead point firs
 var _job: Dictionary = {}  # tile being built
 var _check_t := 0.0
 var built_total := 0       # tiles built so far (smoke test)
+var freed_total := 0       # Phase 10ah: tiles freed so far (walkers re-gather their lines)
 var slowest_step_ms := 0.0 # slowest single build step, loading screen included
 var slowest_stage := -1    # index into STAGES
 var frame_step_ms := 0.0   # slowest single step inside the per-frame budget (gameplay)
@@ -228,6 +229,7 @@ func _update_sets() -> void:
 			_queue.append(w[1])
 
 func _free(file: String) -> void:
+	freed_total += 1
 	var t: Dictionary = tiles[file]
 	if not _job.is_empty() and _job["file"] == file:
 		_drop_task(_job)
@@ -327,8 +329,8 @@ func _step(sync: bool) -> bool:
 			_names(j)
 			j["stage"] = 6
 		6:
-			_furniture_plan(j)
-			j["stage"] = 7
+			if _furniture_plan(j):
+				j["stage"] = 7
 		7:
 			if _furniture_cell(j):
 				j["stage"] = 8
@@ -748,19 +750,33 @@ const KIOSK_FAR := 170.0
 static func joub_on() -> bool:
 	return not Buildings.meshes(JOUB).is_empty()
 
-func _furniture_plan(j: Dictionary) -> void:
-	_init_fx()
-	var joub := joub_on()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(j["file"])
-	var cells := {}   # Vector2i -> [trees, lamps]
-	var extra: Array = []
+## Phase 10ah (roadmap 2-3): planned over several steps, a slice of roads a step (FURN_SLICE_US), the
+## plan kept in the job between steps (one tile's whole plan took 20 ms in one frame on the CI CPU).
+const FURN_SLICE_US := 1500
+
+func _furniture_plan(j: Dictionary) -> bool:
+	var t_in := Time.get_ticks_usec()
+	if not j.has("fp"):
+		_init_fx()
+		var rng0 := RandomNumberGenerator.new()
+		rng0.seed = hash(j["file"])
+		j["rgrid"] = _road_grid(j["data"]["roads"])   # Phase 10k: the building models face the street
+		j["fp"] = {"rng": rng0, "cells": {}, "extra": [], "count": 0, "ri": 0, "joub": joub_on()}
+		return false
+	var fp: Dictionary = j["fp"]
+	var joub: bool = fp["joub"]
+	var rng: RandomNumberGenerator = fp["rng"]
+	var cells: Dictionary = fp["cells"]   # Vector2i -> [trees, lamps]
+	var extra: Array = fp["extra"]
 	var count_all := 0
-	var rgrid := _road_grid(j["data"]["roads"])
-	j["rgrid"] = rgrid   # Phase 10k: the building models face the street (Buildings.front_sign)
-	var ri := -1
-	for r in j["data"]["roads"]:
+	var rgrid: Dictionary = j["rgrid"]
+	var roads: Array = j["data"]["roads"]
+	var ri: int = fp["ri"] - 1
+	while ri + 1 < roads.size():
+		if ri + 1 > int(fp["ri"]) and Time.get_ticks_usec() - t_in > FURN_SLICE_US:
+			break
 		ri += 1
+		var r: Array = roads[ri]
 		var cls: int = int(r[0])
 		if cls < 2 or cls > 3:   # primary and secondary only (motorways have no sidewalk trees)
 			continue
@@ -848,9 +864,14 @@ func _furniture_plan(j: Dictionary) -> void:
 			carry = k - L
 			if joub:
 				_joub_plan(j, rgrid, ri, hw, a, d, side, L, seg_items, cells, extra)
+	furniture_total += count_all
+	fp["ri"] = ri + 1
+	if ri + 1 < roads.size():
+		return false
 	j["furn"] = cells.values()
 	j["extra_shapes"] = extra   # trunks and poles stop cars; added with the other shapes
-	furniture_total += count_all
+	j.erase("fp")
+	return true
 
 ## Phase 10m: joub_chenar pieces end to end along one road segment, both sides, 6 m clear of its ends;
 ## a piece is left out on a crossing, on any other road's asphalt (a dual carriageway's other half) or

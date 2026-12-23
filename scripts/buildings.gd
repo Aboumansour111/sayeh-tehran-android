@@ -79,6 +79,16 @@ static func copies(name: String, n: int, c: Vector3, yaw: float, w: float, d: fl
 		out.append(Transform3D(basis, c + along * off))
 	return out
 
+## Phase 10ah (roadmap 2-3): every catalogue model loaded and merged on the loading screen, so a street
+## that first shows a model mid-drive does not load and merge it in one frame. Returns how many it loaded.
+static func warm() -> int:
+	var n := 0
+	for name: String in CATALOG:
+		if not _cache.has(name) and not _failed.has(name):
+			meshes(name)
+			n += 1
+	return n
+
 static func meshes(name: String) -> Dictionary:
 	if _cache.has(name):
 		return _cache[name]

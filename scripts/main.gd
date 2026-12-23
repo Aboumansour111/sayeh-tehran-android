@@ -245,6 +245,7 @@ func _ready() -> void:
 	BootTrace.mark("marks")
 	streamer.stream_now(START_POS)
 	BootTrace.mark("stream")
+	BootTrace.mark("buildings warmed %d" % Buildings.warm())
 	await _load_step(0.85)
 	title_cam = Camera3D.new()
 	title_cam.fov = 62.0

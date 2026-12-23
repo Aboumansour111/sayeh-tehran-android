@@ -75,6 +75,15 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 	all.add_child(mg)
 	mg.global_position = MEHRABAD_GANTRY
 	_range(mg, 600.0)
+	# Phase 10bm (owner's pack v7 images 23 and 25): green gantries over the Sattari and Hemmat expressways
+	for eg in EXPWY_GANTRIES:
+		var xg := _gantry(float(eg[3]), eg[4])
+		xg.name = eg[0]
+		all.add_child(xg)
+		var u: Vector2 = eg[1]
+		var bx := Vector3(u.x, 0, u.y)
+		xg.global_transform = Transform3D(Basis(bx, Vector3.UP, bx.cross(Vector3.UP)), eg[2])
+		_range(xg, 600.0)
 	var bs := _book_stalls()   # Phase 10at: owner's pack images 02 and 17
 	bs.name = "BookStalls"
 	all.add_child(bs)
@@ -193,6 +202,19 @@ static func _azadi_gantry() -> Node3D:
 ## at z 11.1 and 41.0. Westbound traffic (heading for the airport) reads three panels, eastbound one.
 const MEHRABAD_GANTRY := Vector3(-870.0, 0, 26.05)
 const MEHRABAD_HALF := 14.95
+
+## Phase 10bm: expressway gantries placed offline from the map tiles: a long straight piece of each road,
+## a cut across it, every road the cut crosses within 45 m, posts 2.5 m outside the outermost asphalt
+## and no building within 10 m along the road. [name, road direction (local +x), centre, half span, panels].
+## Local z runs across the road (z = x cross up). Plain names on the panels, no titles.
+const EXPWY_GANTRIES := [
+	["SattariGantry", Vector2(0.21794, -0.97596), Vector3(-591.49, 0, -2259.66), 13.85,
+		[[1.0, -6.0, 4.6, "بزرگراه همت\nHemmat Expwy", "SignA", 56, 0.012, ["up"]],
+		[-1.0, 4.5, 4.6, "جنت‌آباد\nJannat Abad", "SignB", 56, 0.012, ["up"]]]],
+	["HemmatGantry", Vector2(0.99989, 0.01509), Vector3(-1115.60, 0, -1973.50), 14.5,
+		[[1.0, -6.5, 4.6, "بزرگراه ستاری\nSattari Expwy", "SignA", 56, 0.012, ["up"]],
+		[-1.0, 4.5, 4.6, "بزرگراه چمران\nChamran Expwy", "SignB", 56, 0.012, ["up"]]]],
+]
 
 static func _mehrabad_gantry() -> Node3D:
 	# 10bi: plane and arrow symbols on the panels (pack image 05)

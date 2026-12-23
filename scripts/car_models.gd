@@ -8,7 +8,7 @@ const MODELS := {
 	"pride": {"fa": "پراید", "speed": 0.85, "accel": 0.85, "len": 3.90, "wid": 1.60, "wheel_r": 0.27, "file": "pride", "front_pos_z": true, "paint": ["Pride_Body"],
 		"door_nodes": {"L": ["Door_Left", "Glass_FL"], "R": ["Door_Right", "Glass_FR"]}, "pitch": 0.95},
 	"405": {"fa": "پژو ۴۰۵", "speed": 1.08, "accel": 1.05, "len": 4.41, "wid": 1.70, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
-	"pars": {"fa": "پژو پارس", "speed": 1.08, "accel": 1.05, "len": 4.48, "wid": 1.72, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
+	"pars": {"fa": "پژو ۴۰۵", "speed": 1.08, "accel": 1.05, "len": 4.48, "wid": 1.72, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
 	"samand": {"fa": "سمند", "speed": 1.06, "accel": 1.05, "len": 4.50, "wid": 1.74, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"], "pitch": 1.0},
 	"tara": {"fa": "تارا", "len": 4.45, "wid": 1.78, "wheel_r": 0.31, "file": "tara", "front_pos_z": true, "paint": ["paint1"], "pitch": 1.02, "door_side": 0.13,
 		# No wheels in the model: body lifted by its ground clearance, borrowed wheels set in the
@@ -29,6 +29,10 @@ const MODELS := {
 ## the original in assets/cars is kept as it is.
 const V2_FILES := ["benz190", "porsche930", "logan", "xantia", "zamyad", "p206", "p206sd", "samand"]
 const NEW_CARS := ["tondar", "xantia", "zamyad", "206", "206sd"]
+## Phase 10al: the pickup the game uses for the courier's vans and the vans in traffic (owner: the white
+## Nissan looked bad; the Zamyad pickup takes its place). The old van model stays in the files.
+const VAN := "zamyad"
+const VAN_PAINT := Color(0.16, 0.32, 0.62)
 ## v9.5 gate B: two-wheelers from assets/models_v2 (ModelsV2 materials); kept out of MODELS so traffic
 ## and the parked rows never pick one. spec() reads either table.
 const BIKES := {

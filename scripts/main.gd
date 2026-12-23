@@ -516,13 +516,19 @@ func _warm_up() -> void:
 	hold.global_transform = cam.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -1.0, -12.0))
 	var warm_cars: Array = CarModels.model_names() + CarModels.premium_names()
 	if not CarModels.no_vans:
-		warm_cars.append("van_pickup")
+		if not warm_cars.has(CarModels.VAN):
+			warm_cars.append(CarModels.VAN)
 	for m in warm_cars:
 		BootTrace.mark("warm car " + m)
 		var c := CarModels.build(m, CarModels.PAINTS[1], m == "samand")
 		hold.add_child(c)
 		c.position = Vector3(x, 0, 0)
 		x += 2.5
+		# Phase 10al: read every model's body for dents here (build 222: a 222 ms hitch on the first crash
+		# in a car model that was not on the streets at start)
+		var wbm := c.get_node_or_null("Body") as MeshInstance3D
+		if wbm and wbm.mesh is ArrayMesh:
+			CarDamage.prewarm(wbm.mesh as ArrayMesh)
 		await get_tree().process_frame
 	for pm in Person.MODELS + [Person.PLAYER_MODEL]:
 		BootTrace.mark("warm person " + str(pm))
@@ -684,7 +690,7 @@ func _park_vans() -> void:
 			continue
 		var c := Car.new()
 		add_child(c)
-		c.setup("van_pickup", Color.WHITE)
+		c.setup(CarModels.VAN, CarModels.VAN_PAINT)
 		c.world = self
 		c.damaged.connect(_on_damaged.bind(c))
 		c.global_transform = prop.global_transform * Transform3D(Basis(Vector3.UP, PI * 0.5), spot[1])
@@ -713,7 +719,7 @@ func _spawn_street_traffic() -> void:
 		add_child(c)
 		var mdl: String = models[_srng.randi() % models.size()]
 		if k % 6 == 2 and not CarModels.no_vans:
-			mdl = "van_pickup"   # phase 5: one street car in six is the owner's pickup van
+			mdl = CarModels.VAN   # phase 5: one street car in six is a pickup van (10al: Zamyad)
 		var taxi := _srng.randf() < 0.3 and mdl != "tara" and mdl != "zamyad" and mdl != "van_pickup"
 		c.setup(mdl, CarModels.TAXI_YELLOW if taxi else CarModels.PAINTS[_srng.randi() % CarModels.PAINTS.size()], taxi)
 		c.mode = Car.Mode.TRAFFIC
@@ -2836,7 +2842,7 @@ func _gate3_test() -> String:
 		return "hidden marks: %d placed, picked %d" % [collectibles.points.size(), got]
 	var nvan := 0
 	for sc in street_cars:
-		if sc.model == "van_pickup":
+		if sc.model == CarModels.VAN:
 			nvan += 1
 	var v0: Car = vans[0] if vans.size() > 0 else null
 	var wheel_moved := false
@@ -2851,7 +2857,7 @@ func _gate3_test() -> String:
 	var lamp_night := CarModels.van_lamp.emission_energy_multiplier if CarModels.van_lamp else 0.0
 	day_night.set_hour(DayNight.START_HOUR)
 	print("VANS street %d, parked %d, wheels turn %s, lamps at 23:00 %.1f" % [nvan, vans.size(), wheel_moved, lamp_night])
-	if nvan < 1 or vans.size() < 2 or not wheel_moved or lamp_night < 1.0:
+	if nvan < 1 or vans.size() < 2 or not wheel_moved or (CarModels.VAN == "van_pickup" and lamp_night < 1.0):
 		return "vans: street %d parked %d wheels %s lamps %.1f" % [nvan, vans.size(), wheel_moved, lamp_night]
 	print("CHAPTER 2 end: %s, univ contract %s; CHAPTER 3 end: %s, stadium %s, letters %s" % [missions.chapter2_end, Progress.flags.get("univ_contract", false), missions.chapter3_end, Progress.flags.get("stadium_contract", false), Progress.flags.get("letters_home", false)])
 	if not missions.chapter2_end or not Progress.flags.get("chapter2_done", false):

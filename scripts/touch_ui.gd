@@ -609,7 +609,7 @@ static func _icon(verts: PackedVector2Array, cols: PackedColorArray, id: String,
 var _btn_steer := 0.0
 func button_steer(delta: float) -> float:
 	var want := float(is_held("steer_r")) - float(is_held("steer_l"))
-	var rate := 9.0 if absf(want) < absf(_btn_steer) or want * _btn_steer < 0.0 else 5.5
+	var rate := 10.0 if absf(want) < absf(_btn_steer) or want * _btn_steer < 0.0 else 8.0   # 10al: was 9 / 5.5
 	_btn_steer = move_toward(_btn_steer, want, rate * delta)
 	return _btn_steer
 

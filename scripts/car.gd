@@ -883,10 +883,11 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 			speed = maxf(speed - ACCEL * 0.6 * -throttle * delta, -REVERSE_SPEED)
 	else:
 		speed = move_toward(speed, 0.0, DRAG * delta)
-	steer = lerpf(steer, steer_in, clampf(delta * 6.0, 0.0, 1.0))
+	steer = lerpf(steer, steer_in, clampf(delta * 9.0, 0.0, 1.0))   # 10al: quicker (was 6)
 	# Phase 7: no tyre squeal from steering or braking at all (owner: it still whistled on turns).
 	# Only a crash knock (_knock) still plays a skid.
-	var turn := steer * clampf(absf(speed) / 6.0, 0.0, 1.0) * lerpf(1.6, 0.7, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0))
+	# Phase 10al (owner: cars turn too little): full turn rate from 4 m/s (was 6), 2.0 -> 0.95 rad/s (was 1.6 -> 0.7)
+	var turn := steer * clampf(absf(speed) / 4.0, 0.0, 1.0) * lerpf(2.0, 0.95, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0))
 	rotate_y(-turn * delta * signf(speed if absf(speed) > 0.01 else 1.0))
 	crash_cool = maxf(crash_cool - delta, 0.0)
 	rotate_y(knock_spin * delta)

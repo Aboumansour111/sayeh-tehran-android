@@ -939,8 +939,32 @@ func on_run_over(n: Npc, c: Car) -> void:
 var _clock_s := -1
 
 var _clock_min := -1
+## Phase 10ag (roadmap 6-5): the player's place goes into the save's flags every 3 s of free roam,
+## so every save (mission end, app paused or closed) also keeps where Arash was.
+var _pos_t := 0.0
+func _remember_pos(delta: float) -> void:
+	_pos_t -= delta
+	if _pos_t > 0.0 or phase != Phase.FREE or player == null:
+		return
+	_pos_t = 3.0
+	var p := player.car.global_position if player.car else player.global_position
+	Progress.flags["px"] = snappedf(p.x, 0.1)
+	Progress.flags["py"] = snappedf(p.y, 0.1)
+	Progress.flags["pz"] = snappedf(p.z, 0.1)
+
+## Phase 10ag: back on foot where the last save left him (on foot where his car was).
+func _restore_pos() -> void:
+	if not (Progress.flags.has("px") and Progress.flags.has("pz")):
+		return
+	var p := Vector3(float(Progress.flags["px"]), float(Progress.flags.get("py", 0.0)), float(Progress.flags["pz"]))
+	if absf(p.x) > 20000.0 or absf(p.z) > 20000.0 or p.y < -5.0:
+		return
+	player.global_position = p + Vector3(0, 0.6, 0)
+	player.velocity = Vector3.ZERO
+
 func _process_timed(delta: float) -> void:
 	_dynamic_scale(delta)
+	_remember_pos(delta)
 	if day_night:   # Phase 10h: the HUD clock, rebuilt only when the game minute changes
 		var mins := int(day_night.hour * 60.0)
 		if mins != _clock_min:
@@ -1235,6 +1259,7 @@ func _on_button(id: String) -> void:
 					day_night.set_hour(float(Progress.flags["hour"]))   # phase 5
 				if had:
 					say("خوش برگشتی، آرش. کارهای تازه روی نقشه منتظرند.", 4.0)
+					_restore_pos()
 				else:
 					say("تو «آرش» هستی، پیک جوانی که می‌خواهد شرکت پیک خودش را راه بیندازد. از کارهای کوچک شروع کن.", 5.5)
 				_start_free()
@@ -3044,6 +3069,16 @@ func _smoke() -> void:
 	var det := [detect_tier("Adreno (TM) 740"), detect_tier("Adreno (TM) 618"), detect_tier("Adreno (TM) 506"),
 		detect_tier("Mali-G610 MC6"), detect_tier("Mali-G57 MC2"), detect_tier("Maleoon 910"), detect_tier("PowerVR Rogue GE8320")]
 	print("SMOKE GPUTIER %s" % [det])
+	var east := Music.stream("east") as AudioStreamPlaylist
+	var east_ok := east != null and east.stream_count == Music.RADIO_TRACKS
+	if east_ok:
+		for i in Music.RADIO_TRACKS:
+			east_ok = east_ok and east.get_list_stream(i) != null
+	print("SMOKE RADIO east=%s" % east_ok)
+	if not east_ok:
+		push_error("SMOKE FAIL: radio east")
+		get_tree().quit(1)
+		return
 	if det != [3, 2, 1, 2, 1, 2, 1]:
 		push_error("SMOKE FAIL: gpu tier %s" % [det])
 		get_tree().quit(1)

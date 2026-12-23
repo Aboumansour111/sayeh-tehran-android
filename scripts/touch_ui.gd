@@ -286,6 +286,8 @@ CC0: people and cap from Grab3D (grab3d.com); textures, sky and street lamp from
 مدل‌های سه‌بعدی تهران (CC0): University of Tehran gate, Mehrabad terminal, Azadi Stadium, 125 motorbike, bicycle
   (assets/models_v2, made for this game by its owner).
 Music: calm, drive and chase loops made for this game by synthesis (no samples).
+Radio "Sharghi" (CC0, opengameart.org): "Darbuka Delight" by Adiutorium, "Sassy Sultan" by iamoneabe,
+  "Ali Khan's Palace" by Spring Spring, "Arabic / Eastern Electronic Synth" by agent178.
 Map data (streets of west Tehran, places): (c) OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright).
 Font: Vazirmatn (SIL OFL 1.1). Muse images and textures: the game's owner."""
 

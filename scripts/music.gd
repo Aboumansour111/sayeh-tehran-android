@@ -6,8 +6,11 @@ extends Node
 ## saved in settings); on foot the music stops and the street ambience carries on. A mission message
 ## ducks the music by 30% and brings it back.
 
-const STATIONS := ["calm", "drive", "chase", ""]
-const STATION_FA := {"calm": "آرام", "drive": "رانندگی", "chase": "تعقیب", "": "خاموش"}
+## Phase 10ag: "east" is a playlist of four CC0 tracks with an eastern feel (assets/music/radio_1..4.ogg,
+## opengameart.org, credited in the title credits), played in turn with a 2 s crossfade.
+const STATIONS := ["calm", "drive", "chase", "east", ""]
+const STATION_FA := {"calm": "آرام", "drive": "رانندگی", "chase": "تعقیب", "east": "شرقی", "": "خاموش"}
+const RADIO_TRACKS := 4
 const FADE := 2.0
 
 var _a: AudioStreamPlayer
@@ -30,6 +33,15 @@ func _player() -> AudioStreamPlayer:
 	return p
 
 static func stream(name: String) -> AudioStream:
+	if name == "east" and not _streams.has(name):
+		var pl := AudioStreamPlaylist.new()
+		pl.stream_count = RADIO_TRACKS
+		for i in RADIO_TRACKS:
+			pl.set_list_stream(i, load("res://assets/music/radio_%d.ogg" % (i + 1)) as AudioStream)
+		pl.loop = true
+		pl.shuffle = false
+		pl.fade_time = 2.0
+		_streams[name] = pl
 	if not _streams.has(name):
 		var s: AudioStreamOggVorbis = (load("res://assets/music/%s.ogg" % name) as AudioStreamOggVorbis).duplicate()
 		s.loop = true

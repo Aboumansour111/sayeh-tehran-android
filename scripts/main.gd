@@ -3229,7 +3229,7 @@ func _smoke() -> void:
 	print("SMOKE CAMPUS name=%s tris=%d" % [cp_name, cp_tris])
 	# Phase 10as/10ax: the green overhead signs over Azadi Street (pack image 03) and the Lashgari
 	# expressway (pack image 05); their posts must stand off the asphalt
-	for gi in [["AzadiGantry", Places.GANTRY_HALF], ["MehrabadGantry", Places.MEHRABAD_HALF]]:
+	for gi in [["AzadiGantry", Places.GANTRY_HALF], ["MehrabadGantry", Places.MEHRABAD_HALF], ["NavvabGantry", Places.NAVVAB_HALF]]:
 		var gantry := get_node_or_null("Places/" + String(gi[0])) as Node3D
 		var posts_clear := gantry != null
 		var near_segs := 0
@@ -3238,7 +3238,7 @@ func _smoke() -> void:
 				if (rn[1] as Vector2).distance_to(Vector2(gantry.global_position.x, gantry.global_position.z)) < 120.0:
 					near_segs += 1
 			for sz in [-1.0, 1.0]:
-				var q: Vector3 = gantry.global_position + Vector3(0, 0, sz * float(gi[1]))
+				var q: Vector3 = gantry.global_transform * Vector3(0, 0, sz * float(gi[1]))   # 10bc: the Navvab one is turned
 				for rn in streamer.road_names:   # on the asphalt itself (road_at adds a 4 m margin for the sidewalk)
 					var a2: Vector2 = rn[1]
 					var ab: Vector2 = rn[2] - a2

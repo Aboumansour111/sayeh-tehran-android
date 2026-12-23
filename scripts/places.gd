@@ -65,6 +65,11 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 	all.add_child(g)
 	g.global_position = AZADI_GANTRY
 	_range(g, 600.0)
+	var ng := _navvab_gantry()   # Phase 10bc: owner's pack image 15
+	ng.name = "NavvabGantry"
+	all.add_child(ng)
+	ng.global_position = NAVVAB_GANTRY
+	_range(ng, 600.0)
 	var mg := _mehrabad_gantry()   # Phase 10ax: owner's pack image 05
 	mg.name = "MehrabadGantry"
 	all.add_child(mg)
@@ -194,6 +199,20 @@ static func _mehrabad_gantry() -> Node3D:
 		[1.0, -7.3, 2.35, "ترمینال ۱ و ۲\nTerminal 1 & 2", "SignTerminal", 48, 0.010],
 		[1.0, -2.4, 2.35, "پارک ارم\nEram Park", "SignEram", 48, 0.010],
 		[-1.0, 7.5, 5.2, "میدان آزادی\nAzadi Square", "SignEast", 64, 0.013]])
+
+## Phase 10bc: the green sign over the Navvab expressway (owner's pack image 15). The road runs north-
+## south here; at z 560 its carriageways cover x 1244.7 .. 1272.0 (map tiles), so the gantry turns 90°
+## (local z along world x) with posts at x 1242.2 and 1274.5, 2.5 m off the asphalt. Northbound traffic
+## (east half) reads two panels, southbound one.
+const NAVVAB_GANTRY := Vector3(1258.35, 0, 560.0)
+const NAVVAB_HALF := 16.15
+
+static func _navvab_gantry() -> Node3D:
+	var g := _gantry(NAVVAB_HALF, [[-1.0, 11.0, 4.4, "خیابان آزادی\nAzadi St.", "SignNorthA", 56, 0.012],
+		[-1.0, 2.0, 4.4, "میدان انقلاب\nEnghelab Sq.", "SignEast", 56, 0.012],
+		[1.0, -7.5, 5.6, "بزرگراه نواب\nNavvab Expwy", "SignSouth", 64, 0.013]])
+	g.rotation.y = PI * 0.5   # local z along world +x, local -x faces world +z (northbound drivers)
+	return g
 
 ## An overhead steel gantry across a whole road: two posts at local z ±half, a lattice beam, and green
 ## panels with white borders. Each panel: [face x direction, centre z, half width, text, name, font size, pixel size].

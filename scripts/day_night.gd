@@ -132,7 +132,7 @@ func _rain_follow() -> void:
 	if _rain_fx == null:
 		_rain_fx = CPUParticles3D.new()
 		_rain_fx.name = "Rain"
-		_rain_fx.amount = 700
+		_rain_fx.amount = 400   # 10bw: 700 CPU drops cost ~3x as much per frame (headless probe); 400 is enough
 		_rain_fx.lifetime = 0.9
 		_rain_fx.preprocess = 0.9
 		_rain_fx.local_coords = false

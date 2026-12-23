@@ -13,13 +13,37 @@ static var _f: FileAccess
 static var prev_last := ""
 static var _t0 := 0
 
+## 10bw (Godot 4.8 closed at launch on the owner's phone): the earliest checkpoint. Called by the
+## Progress autoload before the main scene loads: reads the previous run's trace first, then starts this
+## run's trace with the engine version, the Android version and the GPU, so a death before the main
+## scene (or inside the engine before any script: see _died_unscripted) is told apart on the next start.
+static var _early_done := false
+static var _prev_cache := ""
+static var unscripted := false   # the previous run left a log but never reached a script checkpoint
+
+static func early() -> void:
+	if _early_done:
+		return
+	_early_done = true
+	_prev_cache = _previous()
+	_t0 = Time.get_ticks_msec()
+	_f = FileAccess.open(PATH, FileAccess.WRITE)
+	var vi := Engine.get_version_info()
+	mark("launch godot %s %s %s / %s / %s" % [vi.get("string", "?"), OS.get_name(), OS.get_version(),
+		RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version()])
+
 ## The previous run's trace when it did not reach "ready" (else ""), plus the end of its log.
 static func previous() -> String:
+	if _early_done:
+		return _prev_cache
+	return _previous()
+
+static func _previous() -> String:
 	if not FileAccess.file_exists(PATH):
-		return ""
+		return _died_unscripted()
 	var txt := FileAccess.get_file_as_string(PATH).strip_edges()
 	if txt == "" or txt.ends_with("ready"):
-		return ""
+		return _died_unscripted()
 	var lines := txt.split("\n")
 	prev_last = lines[lines.size() - 1]
 	# phase 5f: the first lines (phone, GPU, copy-shader check, safe switches of that start) and the last ones
@@ -36,8 +60,31 @@ static func previous() -> String:
 		out += "\n--- log ---\n" + logs
 	return out
 
-## The last error lines of the previous log (Godot keeps the older logs with a date in the name).
-static func _log_tail(n: int) -> String:
+## 10bw: the run before this one wrote a log (Godot's own, user://logs) but not one "BOOT" line: it died
+## inside the engine before the first game script ran (renderer start, GPU driver). Its log tail is
+## returned for the loading screen; "" otherwise.
+static func _died_unscripted() -> String:
+	var pick := _prev_log()
+	if pick == "":
+		return ""
+	var txt := FileAccess.get_file_as_string("user://logs/" + pick)
+	if txt.strip_edges() == "" or "BOOT " in txt:
+		return ""
+	unscripted = true
+	prev_last = "engine"
+	var out := "اجرای قبلی پیش از اولین اسکریپت بازی بسته شد (داخل موتور یا درایور گرافیک).\n"
+	var ver := ""
+	for l in txt.split("\n"):
+		if l.begins_with("Godot Engine") or "OpenGL API" in l:
+			ver += l.substr(0, 140) + "\n"
+	out += ver
+	var logs := _log_tail(14)
+	if logs != "":
+		out += "--- log ---\n" + logs
+	return out
+
+## The newest dated log in user://logs (the run before this one), or "".
+static func _prev_log() -> String:
 	var d := DirAccess.open("user://logs")
 	if d == null:
 		return ""
@@ -47,6 +94,11 @@ static func _log_tail(n: int) -> String:
 	for f in files:
 		if f != "godot.log":
 			pick = f   # the newest dated one is the run before this one
+	return pick
+
+## The last error lines of the previous log (Godot keeps the older logs with a date in the name).
+static func _log_tail(n: int) -> String:
+	var pick := _prev_log()
 	if pick == "":
 		return ""
 	var lines := FileAccess.get_file_as_string("user://logs/" + pick).split("\n")
@@ -77,8 +129,9 @@ static func save_safe(d: Dictionary) -> void:
 		f.store_string(JSON.stringify(d))
 
 static func start() -> void:
-	_t0 = Time.get_ticks_msec()
-	_f = FileAccess.open(PATH, FileAccess.WRITE)
+	if _f == null:   # 10bw: early() (Progress autoload) normally opened it already
+		_t0 = Time.get_ticks_msec()
+		_f = FileAccess.open(PATH, FileAccess.WRITE)
 	mark("start " + OS.get_model_name() + " " + RenderingServer.get_video_adapter_name() + " / "
 		+ RenderingServer.get_video_adapter_vendor() + " / " + RenderingServer.get_video_adapter_api_version())
 	# Phase 5e: Godot 4.3 compiles every CopyShaderGLES3 variant when the renderer starts, before any game
@@ -122,10 +175,12 @@ static func mark(step: String) -> void:
 ## Phase 10ad: "scale" is no longer tested (render scale ran fine on the owner's phone in build 205; phone
 ## builds 210/211 showed res 1.00 on every level, i.e. scale was left off by this test), and RENDER_BUILD
 ## r3 starts the test afresh with every feature on.
-const RENDER_KEYS := ["adjust", "sky", "fog", "tex"]
-const RENDER_BUILD := "r3"
+## 10bw: "msaa" (3D MSAA off) added; RENDER_BUILD r4 / SAFE_BUILD s3: the first Godot 4.8 build starts both
+## tests afresh (the flags the 4.8 crash of build 271 left were made by a different engine).
+const RENDER_KEYS := ["adjust", "sky", "fog", "tex", "msaa"]
+const RENDER_BUILD := "r4"
 ## Phase 5f: a new build clears every safe-mode flag of the builds before it (their traces were not this code).
-const SAFE_BUILD := "s2"
+const SAFE_BUILD := "s3"
 static var safe_warm := false
 static var render_off: Array = []
 static var render_testing := ""

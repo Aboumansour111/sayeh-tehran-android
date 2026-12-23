@@ -42,11 +42,18 @@ static func frame() -> void:
 	_cur.clear()
 
 ## "cars 3.1  npc 1.2 ..." in ms per frame since the last call (ASCII digits), then the sums reset.
-static func part_line() -> String:
+## 10bw: with `process_ms` (Performance.TIME_PROCESS, which also holds the engine's own frame work and the
+## whole draw submission, RenderingServer.draw) the rest after the game's parts is shown as "engine+draw".
+static func part_line(process_ms := -1.0) -> String:
 	var n := maxi(_part_frames, 1)
 	var out := PackedStringArray()
+	var game := 0.0
 	for k in PARTS:
-		out.append("%s %.1f" % [k, _acc.get(k, 0) / 1000.0 / n])
+		var ms: float = _acc.get(k, 0) / 1000.0 / n
+		game += ms
+		out.append("%s %.1f" % [k, ms])
+	if process_ms >= 0.0:
+		out.append("| game %.1f  engine+draw %.1f" % [game, maxf(process_ms - game, 0.0)])
 	var worst := "  | worst %.1f (%s)" % [_worst_us / 1000.0, _worst_part] if _worst_us > 0 else ""
 	_acc.clear()
 	_part_frames = 0

@@ -3,6 +3,14 @@
 What the owner saw when testing each build on his phone. Only the owner tests on the phone; nothing
 here was tested by anyone else. Newest first.
 
+## Builds 271 and 272, 2026-12-24
+- Build 271 (6c92725, Godot 4.8): the app closed right at launch. -> 272 went back to 4.3; 10bw returns to
+  4.8 with an earlier boot trace (shown on the next start's loading screen), safer sky-reflection and
+  specular settings, and the render safe-mode test restarted (r4, now also MSAA). Cause not confirmed.
+- Build 272 (6123914, 4.3) HUD: FPS 51, script 17.9 ms (listed parts ~3.5), worst frame 5.0 ms in cars,
+  walkers 1.2, draw 197, tris 313k. -> 10bw: the "script" figure is Godot's process time, which also holds
+  the draw submission; the HUD now shows game vs engine+draw. Lag fixes in 10bw.
+
 ## Build 205 (commit 1b8b901), 2026-12-23
 - Graphics levels now make a difference. At Azadi Square, standing still: low ~30 FPS (its cap), medium
   ~30, high ~25. Driving fast: high up to ~47, low stays ~30 (cap).

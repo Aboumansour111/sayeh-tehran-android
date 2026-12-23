@@ -133,7 +133,8 @@ func _ready() -> void:
 	# Phase 9c: the safe-mode/trace line is for the owner's tests only (settings: technical stats)
 	var cf := ConfigFile.new()
 	var stats_on := cf.load(TouchUI.SETTINGS_PATH) == OK and bool(cf.get_value("controls", "show_stats", false))
-	if prev_boot != "" and stats_on:
+	# 10bw: shown without the stats setting too when the last start died (for a screenshot to the owner)
+	if prev_boot != "" and (stats_on or BootTrace.prev_last != ""):
 		var pl := Label.new()
 		pl.text = prev_boot
 		pl.add_theme_font_override("font", load("res://fonts/Vazirmatn-Bold.ttf"))
@@ -142,8 +143,10 @@ func _ready() -> void:
 		pl.size = Vector2(1240, 600)
 		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		loading.add_child(pl)
+	BootTrace.mark("main scene, loading screen built")
 	await get_tree().process_frame
 	await get_tree().process_frame
+	BootTrace.mark("loading screen drawn")   # 10bw: the first 2D frames got through the GPU driver
 	_render_scale()
 	BootTrace.mark("render scale")
 	_environment()
@@ -594,6 +597,8 @@ func _environment() -> void:
 		env.adjustment_enabled = false
 	if BootTrace.render_is_off("fog"):
 		env.fog_enabled = false
+	if BootTrace.render_is_off("msaa"):   # 10bw
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	if BootTrace.render_is_off("sky"):
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = Color(0.72, 0.68, 0.68)   # about the panorama's average
@@ -1594,15 +1599,17 @@ func lead_ahead(c: Car) -> Vector3:
 	var dp := _block_dist(pos, fwd, player.global_position, 2.6 if player.car else 1.4)
 	if dp >= 0.0:
 		best = Vector3(dp, absf(player.car.speed) if player.car else 0.0, 1.0)
-	for pc: Car in cars:
-		if pc == c or not is_instance_valid(pc) or pc.mode == Car.Mode.TRAFFIC or pc == player.car:
+	# 10bw (phone: cars 5.0 ms worst frame): the parked / abandoned cars near the player are collected
+	# once per physics frame (_lead_grid_update), not looped over in full for every traffic car
+	_lead_grid_update()
+	for pc: Car in _lead_blockers:
+		if pc == c:
 			continue
 		var dpc := _block_dist(pos, fwd, pc.global_position, 2.6)
 		if dpc >= 0.0 and (best.x < 0.0 or dpc < best.x):
 			best = Vector3(dpc, 0.0, 1.0)
 	# Phase 10ac: only the traffic in the 3x3 grid cells (LEAD_M wide) around this car, instead of all
 	# of it for every car (O(n^2)); phone at Azadi showed cars ~5-7 ms/frame.
-	_lead_grid_update()
 	var cx := floori(pos.x / LEAD_M)
 	var cz := floori(pos.z / LEAD_M)
 	for gx in range(cx - 1, cx + 2):
@@ -1618,6 +1625,9 @@ func lead_ahead(c: Car) -> Vector3:
 
 var _lead_grid := {}
 var _lead_grid_frame := -1
+## 10bw: the non-traffic cars (parked, left in the road) within LEAD_BLOCK_M of the player, this frame.
+var _lead_blockers: Array[Car] = []
+const LEAD_BLOCK_M := 80.0   # a street car farther than this from the player is never near one of them
 
 ## Phase 10ac: traffic bucketed by LEAD_M cells, rebuilt once per physics frame on first use.
 func _lead_grid_update() -> void:
@@ -1626,6 +1636,13 @@ func _lead_grid_update() -> void:
 		return
 	_lead_grid_frame = f
 	_lead_grid.clear()
+	_lead_blockers.clear()
+	var pp := player.global_position
+	for pc: Car in cars:
+		if not is_instance_valid(pc) or pc.mode == Car.Mode.TRAFFIC or pc == player.car:
+			continue
+		if pc.global_position.distance_squared_to(pp) < LEAD_BLOCK_M * LEAD_BLOCK_M:
+			_lead_blockers.append(pc)
 	for t in traffic:
 		if not is_instance_valid(t):
 			continue
@@ -3550,6 +3567,24 @@ func _street_swap_test() -> String:
 			if part == "near":
 				prop[String(n.get_meta("prop"))] += (n as MultiMeshInstance3D).multimesh.instance_count
 	print("SMOKE STREETPROPS joub=%d kiosk=%d booth=%d multimeshes=%d planned joub=%d kiosk=%d booth=%d" % [prop["joub_chenar"], prop["news_kiosk"], prop["phone_booth"], prop_mmi, streamer.joub_total, streamer.kiosk_total, streamer.booth_total])
+	# 10bw: the owner's street kit (StreetKit, placed offline into assets/map/k_*.json): every kind's
+	# merged one-surface mesh, the props planned in the loaded tiles and their MultiMeshes (no frames awaited)
+	var kit_mm := 0
+	var kit_inst := 0
+	for n in get_tree().get_nodes_in_group("street_kit"):
+		kit_mm += 1
+		kit_inst += int(n.get_meta("kit_count", 0))
+	var kit_meshes := 0
+	for k in StreetKit.ORDER:
+		var km := StreetKit.mesh(k)
+		if km != null and km.get_surface_count() == 1:
+			kit_meshes += 1
+	var kt := StreetKit.read_tile("res://assets/map/t_0_-1.json")
+	print("SMOKE STREETKIT meshes=%d/%d planned=%d %s cell_meshes=%d props_in_them=%d tile_0_-1=%s" % [kit_meshes,
+		StreetKit.ORDER.size(), Streamer.kit_total, str(Streamer.kit_kinds), kit_mm, kit_inst,
+		str(kt.keys())])
+	if kit_meshes != StreetKit.ORDER.size() or kt.get("rail", []).is_empty() or Streamer.kit_total == 0 or kit_mm == 0:
+		return "street kit: meshes %d, planned %d" % [kit_meshes, Streamer.kit_total]
 	return "" if ok else "street parked car not swapped in"
 
 ## Phase 10h smoke: at night a parked car shows no lamps and its headlamp glass is the dark twin;

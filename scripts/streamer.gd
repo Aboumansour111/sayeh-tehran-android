@@ -312,6 +312,9 @@ func _step(sync: bool) -> bool:
 			j["marks"] = res["marks"]
 			j["segs"] = res["segs"]
 			j["grid"] = res["grid"]
+			j["walk_lines"] = res["walk_lines"]
+			j["kit"] = res.get("kit", {})
+			j["kit_cells"] = res.get("kit_cells", {})
 			j["stage"] = 1
 		1:
 			if _roads(j):
@@ -361,6 +364,7 @@ func _step(sync: bool) -> bool:
 ## cells) and find the road ends that enter another road's asphalt (stop line and zebra there).
 ## No scene access here.
 static func _parse(path: String, out: Array) -> void:
+	var kit := StreetKit.read_tile(path)
 	var f := FileAccess.open(path, FileAccess.READ)
 	var data: Dictionary = JSON.parse_string(f.get_as_text())
 	var segs := PackedFloat32Array()   # ax, az, bx, bz, half width, road index
@@ -408,7 +412,8 @@ static func _parse(path: String, out: Array) -> void:
 				s += 1.0
 			if s < L - 6.0:
 				marks["%d:%d" % [ri, e]] = [p, d, s]
-	out[0] = {"data": data, "segs": segs, "grid": grid, "marks": marks}
+	out[0] = {"data": data, "segs": segs, "grid": grid, "marks": marks, "walk_lines": _walk_lines(data),
+		"kit": kit, "kit_cells": StreetKit.bake_cells(kit, clear_zones)}   # 10bw: the owner's street kit
 
 ## True when q lies on the asphalt of a road other than `ri` that crosses direction d (more than 30
 ## degrees off; a road continuing in the same line is not a junction).
@@ -666,6 +671,48 @@ func _commit_paint(j: Dictionary) -> bool:
 		(j["node"] as Node3D).add_child(mi)
 	return cells.is_empty()
 
+## 10bw (lag): the sidewalk lines of a tile, cut off the asphalt; runs on the tile-parse worker thread
+## (was in the "names" build step on the main thread). Returns [walks, road class of each line].
+static func _walk_lines(data: Dictionary) -> Array:
+	var walks: Array = []
+	var cls_of := PackedInt32Array()   # Phase 10u: road class of each line (2 primary, 3 secondary)
+	# 10bv (owner: walkers in the middle of streets and expressways): every road of the tile in a 16 m
+	# grid, so the sidewalk lines can be cut wherever they run over asphalt (junctions, a crossing
+	# expressway, a wide road beside them); walkers cross only at the zebras
+	var grid := {}
+	for r in data["roads"]:
+		var rp: Array = r[2]
+		var hw: float = float(r[1]) * 0.5 + 0.4
+		for i in range(0, rp.size() - 2, 2):
+			var sg := [float(rp[i]), float(rp[i + 1]), float(rp[i + 2]), float(rp[i + 3]), hw]
+			for gx in range(floori((minf(sg[0], sg[2]) - hw) / 16.0), floori((maxf(sg[0], sg[2]) + hw) / 16.0) + 1):
+				for gz in range(floori((minf(sg[1], sg[3]) - hw) / 16.0), floori((maxf(sg[1], sg[3]) + hw) / 16.0) + 1):
+					var k := Vector2i(gx, gz)
+					if grid.has(k):
+						(grid[k] as Array).append(sg)
+					else:
+						grid[k] = [sg]
+	for r in data["roads"]:
+		var cls: int = int(r[0])
+		if cls < 2 or cls > 3:
+			continue
+		var off: float = float(r[1]) * 0.5 + WALK_EXTRA * 0.5 - 2.6
+		var pts: Array = r[2]
+		var n := pts.size() / 2
+		if n < 2:
+			continue
+		for sgn in [-1.0, 1.0]:
+			var line := PackedVector3Array()
+			for i in n:
+				var a := Vector3(pts[maxi(i - 1, 0) * 2], 0, pts[maxi(i - 1, 0) * 2 + 1])
+				var b := Vector3(pts[mini(i + 1, n - 1) * 2], 0, pts[mini(i + 1, n - 1) * 2 + 1])
+				var dv := (b - a).normalized()
+				line.append(Vector3(pts[i * 2], 0.05, pts[i * 2 + 1]) + Vector3(-dv.z, 0, dv.x) * off * sgn)
+			for run in _off_road_runs(line, grid):
+				walks.append(run)
+				cls_of.append(cls * int(sgn))   # Phase 10aj: the sign says which side the shops are on
+	return [walks, cls_of]
+
 ## 10bv: a sidewalk line cut into the stretches (3 m steps, at least 6 m long) that stay off asphalt.
 static func _off_road_runs(line: PackedVector3Array, grid: Dictionary) -> Array:
 	var runs: Array = []
@@ -709,43 +756,11 @@ static func _on_asphalt(p: Vector3, grid: Dictionary) -> bool:
 
 func _names(j: Dictionary) -> void:
 	# v9.5 A5: sidewalk lines (both sides of the primary and secondary streets) for the street walkers
-	var walks: Array = []
-	var cls_of := PackedInt32Array()   # Phase 10u: road class of each line (2 primary, 3 secondary)
-	# 10bv (owner: walkers in the middle of streets and expressways): every road of the tile in a 16 m
-	# grid, so the sidewalk lines can be cut wherever they run over asphalt (junctions, a crossing
-	# expressway, a wide road beside them); walkers cross only at the zebras
-	var grid := {}
-	for r in j["data"]["roads"]:
-		var rp: Array = r[2]
-		var hw: float = float(r[1]) * 0.5 + 0.4
-		for i in range(0, rp.size() - 2, 2):
-			var sg := [float(rp[i]), float(rp[i + 1]), float(rp[i + 2]), float(rp[i + 3]), hw]
-			for gx in range(floori((minf(sg[0], sg[2]) - hw) / 16.0), floori((maxf(sg[0], sg[2]) + hw) / 16.0) + 1):
-				for gz in range(floori((minf(sg[1], sg[3]) - hw) / 16.0), floori((maxf(sg[1], sg[3]) + hw) / 16.0) + 1):
-					var k := Vector2i(gx, gz)
-					if grid.has(k):
-						(grid[k] as Array).append(sg)
-					else:
-						grid[k] = [sg]
-	for r in j["data"]["roads"]:
-		var cls: int = int(r[0])
-		if cls < 2 or cls > 3:
-			continue
-		var off: float = float(r[1]) * 0.5 + WALK_EXTRA * 0.5 - 2.6
-		var pts: Array = r[2]
-		var n := pts.size() / 2
-		if n < 2:
-			continue
-		for sgn in [-1.0, 1.0]:
-			var line := PackedVector3Array()
-			for i in n:
-				var a := Vector3(pts[maxi(i - 1, 0) * 2], 0, pts[maxi(i - 1, 0) * 2 + 1])
-				var b := Vector3(pts[mini(i + 1, n - 1) * 2], 0, pts[mini(i + 1, n - 1) * 2 + 1])
-				var dv := (b - a).normalized()
-				line.append(Vector3(pts[i * 2], 0.05, pts[i * 2 + 1]) + Vector3(-dv.z, 0, dv.x) * off * sgn)
-			for run in _off_road_runs(line, grid):
-				walks.append(run)
-				cls_of.append(cls * int(sgn))   # Phase 10aj: the sign says which side the shops are on
+	# 10bw: built on the parse thread (_walk_lines); a tile built synchronously makes them here
+	if not j.has("walk_lines"):
+		j["walk_lines"] = Streamer._walk_lines(j["data"])
+	var walks: Array = j["walk_lines"][0]
+	var cls_of: PackedInt32Array = j["walk_lines"][1]
 	tiles[j["file"]]["walks"] = walks
 	tiles[j["file"]]["walk_cls"] = cls_of
 	for r in j["data"]["roads"]:
@@ -780,6 +795,7 @@ static func _init_fx() -> void:
 	_fx["bench"] = _bench_mesh()
 	_fx["stop"] = _stop_mesh()
 	_fx["sign"] = _sign_mesh()
+	StreetKit.warm()   # 10bw: the street kit's merged meshes (loading screen)
 	# Phase 10m: the Muse pack's street pieces (loaded here, on the loading screen)
 	for nm in [JOUB, KIOSK, BOOTH]:
 		Buildings.meshes(nm)
@@ -826,6 +842,13 @@ func _furniture_plan(j: Dictionary) -> bool:
 		rng0.seed = hash(j["file"])
 		j["rgrid"] = _road_grid(j["data"]["roads"])   # Phase 10k: the building models face the street
 		j["fp"] = {"rng": rng0, "cells": {}, "extra": [], "count": 0, "ri": 0, "joub": joub_on()}
+		# 10bw: the street furniture stays off the kit's bus stops and traffic lights
+		var keep: Array = []
+		var kit: Dictionary = j.get("kit", {})
+		for kk in [["bus", 4.6], ["tlight", 1.6]]:
+			for it in kit.get(kk[0], []):
+				keep.append([Vector2(float(it[0]), float(it[1])), float(kk[1])])
+		j["kit_keep"] = keep
 		return false
 	var fp: Dictionary = j["fp"]
 	var joub: bool = fp["joub"]
@@ -872,6 +895,8 @@ func _furniture_plan(j: Dictionary) -> bool:
 						var q: Vector3 = p + side * off * sgn
 						if _on_road(rgrid, q, -1, 1.0):
 							continue   # Phase 10h: a dual carriageway's other half (Azadi St.): no tree on the asphalt
+						if _kit_keep(j, q):
+							continue   # 10bw: a kit bus stop or traffic light stands here
 						var key := Vector2i(floori(q.x / FURN_CELL), floori(q.z / FURN_CELL))
 						if not cells.has(key):
 							cells[key] = [[], [], [], [], {}, [], []]
@@ -932,10 +957,40 @@ func _furniture_plan(j: Dictionary) -> bool:
 	fp["ri"] = ri + 1
 	if ri + 1 < roads.size():
 		return false
+	_kit_plan(j, cells, extra)
 	j["furn"] = cells.values()
 	j["extra_shapes"] = extra   # trunks and poles stop cars; added with the other shapes
 	j.erase("fp")
 	return true
+
+## 10bw: true when q is within a kit bus stop's or traffic light's keep-out circle.
+static func _kit_keep(j: Dictionary, q: Vector3) -> bool:
+	for k in j.get("kit_keep", []):
+		if Vector2(q.x, q.z).distance_to(k[0]) < float(k[1]):
+			return true
+	return false
+
+static var kit_total := 0   # smoke test: street kit props planned so far
+static var kit_kinds := {}  # smoke test: kind -> count
+
+## 10bw: the tile's street kit (StreetKit, placed offline, baked per cell on the parse thread) into the
+## 80 m furniture cells (slot 7), with the standing props' collision shapes.
+func _kit_plan(j: Dictionary, cells: Dictionary, extra: Array) -> void:
+	var kc: Dictionary = j.get("kit_cells", {})
+	for key: Vector2i in kc:
+		var c: Dictionary = kc[key]
+		if int(c["count"]) == 0:
+			continue
+		if not cells.has(key):
+			cells[key] = [[], [], [], [], {}, [], []]
+		var cl: Array = cells[key]
+		while cl.size() < 8:
+			cl.append({})
+		cl[7] = c
+		extra.append_array(c["shapes"])
+		kit_total += int(c["count"])
+		for kind in c["kinds"]:
+			kit_kinds[kind] = int(kit_kinds.get(kind, 0)) + int(c["kinds"][kind])
 
 ## Phase 10m: joub_chenar pieces end to end along one road segment, both sides, 6 m clear of its ends;
 ## a piece is left out on a crossing, on any other road's asphalt (a dual carriageway's other half) or
@@ -965,6 +1020,8 @@ func _joub_plan(j: Dictionary, rgrid: Dictionary, ri: int, hw: float, a: Vector3
 			var xx: Vector3 = d if sgn < 0.0 else -d
 			var xf := Transform3D(Basis(xx, Vector3.UP, zx), o + Vector3(0, 0.01, 0))
 			var tree: Vector3 = xf * Vector3(0, 0, JOUB_TREE_Z)
+			if _kit_keep(j, tree) or _kit_keep(j, o):
+				continue
 			for q: Vector3 in seg_items:
 				if Vector2(q.x - tree.x, q.z - tree.z).length() < 1.8:
 					ok = false
@@ -1124,6 +1181,8 @@ func _furniture_cell(j: Dictionary) -> bool:
 		_street_signs(node, cell[5])
 	if cell.size() > 6:
 		_prop_pair(node, JOUB, cell[6], JOUB_FAR)
+	if cell.size() > 7 and not (cell[7] as Dictionary).is_empty():
+		node.add_child(StreetKit.cell_node(cell[7]))
 	var bymodel: Dictionary = cell[4]
 	for mdl in bymodel:
 		var list: Array = bymodel[mdl]

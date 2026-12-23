@@ -3550,6 +3550,15 @@ func _parked_lamps_test() -> String:
 			if Car._lit.has(mi.get_active_material(s)):
 				dark_glass += 1
 	day_night.set_hour(DayNight.START_HOUR)
+	# 10bt: the rain starts, follows the camera and stops (no frames awaited)
+	day_night.rain = 1.0
+	day_night._rain_follow()
+	var rain_ok: bool = day_night._rain_fx != null and day_night._rain_fx.emitting
+	day_night.rain = 0.0
+	day_night._rain_follow()
+	print("SMOKE RAIN ok=%s stopped=%s" % [rain_ok, not day_night._rain_fx.emitting if day_night._rain_fx else false])
+	if not rain_ok:
+		push_error("SMOKE FAIL: rain")
 	print("SMOKE PARKEDLAMPS parked=%s driven=%s left=%s traffic=%s dark_glass=%d" % [parked_on, driven_on, left_on, traffic_on, dark_glass])
 	if parked_on or not driven_on or left_on or not traffic_on:
 		return "parked lamps: parked=%s driven=%s left=%s traffic=%s" % [parked_on, driven_on, left_on, traffic_on]

@@ -107,6 +107,10 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 	ap.name = "Apadana"
 	all.add_child(ap)
 	_range(ap, 300.0)
+	for row in SHOP_ROWS:   # Phase 10bu: owner's pack v9 shop strips
+		var sr := _shop_strip(row)
+		all.add_child(sr)
+		_range(sr, 300.0)
 	var ep := _ekbatan_playground()   # Phase 10bq: owner's pack image 04
 	ep.name = "EkbatanPlayground"
 	all.add_child(ep)
@@ -225,6 +229,9 @@ const EXPWY_GANTRIES := [
 	["AzadeganGantry", Vector2(-0.89046, -0.45507), Vector3(-1813.5, 0, 1885.93), 23.06,
 		[[1.0, -11.0, 5.2, "بزرگراه نواب\nNavvab Expwy", "SignA", 60, 0.013, ["up"]],
 		[-1.0, 9.0, 5.2, "فرودگاه مهرآباد\nMehrabad Airport", "SignB", 60, 0.013, ["plane", "up"]]]],
+	# 10bu: pack v9 image 43, over «بلوار خلیج فارس» (two roadways, 19 m between the posts)
+	["KhalijFarsGantry", Vector2(0.17844, -0.98395), Vector3(-2201.88, 0, 1123.93), 9.57,
+		[[1.0, 0.0, 4.6, "بزرگراه آزادگان\nAzadegan Expwy", "SignA", 56, 0.012, ["up"]]]],
 ]
 
 static func _mehrabad_gantry() -> Node3D:
@@ -575,6 +582,91 @@ static func _ekbatan_shops() -> Node3D:
 			var l := Label3D.new()
 			l.name = "EkbatanSign%d" % kind
 			l.text = EKB_SIGNS[kind][0]
+			l.font = font
+			l.font_size = 48
+			l.pixel_size = 0.0085
+			l.modulate = Color(1.0, 0.97, 0.90)
+			l.outline_size = 0
+			l.double_sided = false
+			l.transform = xf * Transform3D(Basis(), Vector3(0, 2.8, -0.77))
+			n.add_child(l)
+		all_st.append_from(st.commit(), 0, xf)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(2.4, 1.0, 1.3)
+		cs.shape = bs
+		cs.transform = xf * Transform3D(Basis(), Vector3(0, 0.5, -0.15))
+		body.add_child(cs)
+	n.add_child(MeshKit.mesh_instance(all_st, MeshKit.material(0.85)))
+	var lm := MeshKit.mesh_instance(lit, MeshKit.plain(Color(1.0, 0.86, 0.55), 0.6, 0.0, Color(1.0, 0.80, 0.45)))
+	lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(lm)
+	return n
+
+## Phase 10bu (owner's pack v9, south Tehran, images 41, 42 and 45): shop strips on «ابوذر», «بریانک»
+## and the street by «امامزاده حسن» (only the street and its shops; no religious building or name, by
+## the project rule), in the Ekbatan style: four stalls 13 m apart on the sidewalk, each with a striped
+## awning, a lit board where it has a name, and fruit crates or a goods table. Spots found offline from
+## the map tiles (every corner at least 0.6 m off any road and 0.3 m off any building). Per strip one
+## mesh, one lit mesh and up to three labels, to 300 m.
+## [A, B, side, metres off the centreline, metres from A to the first stall, [[kind, board, colour], ..]]
+## kind 0 fruit stand without a board, 1 fruit stand with a board, 4 goods table with a board
+const SHOP_ROWS := [
+	["AbuzarShops", Vector2(1185.3, 1512.0), Vector2(989.3, 1580.7), 1.0, 7.0, 71.0, [
+		[1, "میوه و تره‌بار", Color(0.10, 0.45, 0.20)], [4, "آجیل و خشکبار", Color(0.55, 0.30, 0.08)],
+		[0, "", Color()], [4, "لوازم خانگی", Color(0.12, 0.30, 0.60)]]],
+	["BeryanakShops", Vector2(1278.0, 959.3), Vector2(1066.3, 943.7), -1.0, 7.0, 161.0, [
+		[4, "نانوایی سنگکی", Color(0.45, 0.25, 0.08)], [0, "", Color()],
+		[4, "خرازی", Color(0.50, 0.12, 0.35)], [1, "سبزی‌فروشی", Color(0.10, 0.40, 0.18)]]],
+	["SouthShops", Vector2(825.3, 1214.7), Vector2(927.3, 1206.7), -1.0, 7.0, 44.0, [
+		[4, "لبنیات", Color(0.15, 0.35, 0.60)], [1, "میوه‌فروشی", Color(0.10, 0.45, 0.20)],
+		[4, "کبابی", Color(0.60, 0.12, 0.10)], [0, "", Color()]]],
+]
+
+static func _goods_table(st: SurfaceTool) -> void:
+	var wood := Color(0.45, 0.30, 0.18)
+	MeshKit.box(st, Vector3(-1.1, 0.0, -0.5), Vector3(1.1, 0.75, 0.45), wood)
+	var goods := [Color(0.85, 0.70, 0.40), Color(0.60, 0.35, 0.15), Color(0.90, 0.88, 0.80), Color(0.30, 0.45, 0.70)]
+	for k in 4:
+		var cx := -1.0 + 0.52 * k
+		MeshKit.box(st, Vector3(cx, 0.75, -0.35), Vector3(cx + 0.44, 0.95, 0.3), goods[k])
+
+static func _shop_strip(row: Array) -> Node3D:
+	var n := Node3D.new()
+	n.name = row[0]
+	var a: Vector2 = row[1]
+	var b: Vector2 = row[2]
+	var all_st := SurfaceTool.new()
+	all_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lit := SurfaceTool.new()
+	lit.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	var font: Font = load("res://fonts/Vazirmatn-Bold.ttf")
+	var dark := Color(0.20, 0.21, 0.23)
+	var stalls: Array = row[6]
+	var awn := [Color(0.85, 0.20, 0.15), Color(0.10, 0.45, 0.25), Color(0.90, 0.60, 0.10), Color(0.12, 0.35, 0.65)]
+	for i in stalls.size():
+		var kind: int = stalls[i][0]
+		var xf := street_xf(a, b, float(row[5]) + 13.0 * i, float(row[3]), float(row[4]))
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		if kind == 4:
+			_goods_table(st)
+		else:
+			_fruit_stand(st, 0.0)
+		_awning(st, 2.6 if kind == 0 else 2.3, awn[i % awn.size()], Color(0.95, 0.93, 0.88))
+		if kind != 0:
+			for px in [-1.35, 1.35]:
+				MeshKit.box(st, Vector3(px - 0.05, 0.0, -0.9), Vector3(px + 0.05, 2.4, -0.8), dark)
+			MeshKit.box(st, Vector3(-1.5, 2.4, -0.92), Vector3(1.5, 3.2, -0.78), stalls[i][2])
+			var lst := SurfaceTool.new()
+			lst.begin(Mesh.PRIMITIVE_TRIANGLES)
+			MeshKit.box(lst, Vector3(-1.5, 2.33, -0.88), Vector3(1.5, 2.4, -0.74), Color(1.0, 0.86, 0.55))
+			lit.append_from(lst.commit(), 0, xf)
+			var l := Label3D.new()
+			l.name = "%sSign%d" % [row[0], i]
+			l.text = stalls[i][1]
 			l.font = font
 			l.font_size = 48
 			l.pixel_size = 0.0085

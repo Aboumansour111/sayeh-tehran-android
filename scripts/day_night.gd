@@ -19,6 +19,15 @@ var _sun: DirectionalLight3D
 var _fill: DirectionalLight3D
 var _acc := 0.0
 var _day := {}
+## Phase 10bt (owner's pack v7 images 26 to 29, rain): now and then a shower. Every game hour there is
+## a one-in-six chance the weather turns (rain lasts about one to three game hours); the sky greys, the
+## sun weakens and loses its shadows, and about 700 streaks fall around the camera (one CPU particle
+## draw, follows the camera, no collisions).
+var rain := 0.0            # 0 dry .. 1 full rain, eased toward rain_target
+var rain_target := 0.0
+var _rain_left := 0.0      # game hours of rain left
+var _last_h := -1
+var _rain_fx: CPUParticles3D
 ## Phase 7: the unshaded Alborz backdrop card (main sets it); it follows the night, it stayed sunlit before.
 var backdrop: StandardMaterial3D
 const BACKDROP_DAY := Color(0.97, 0.93, 0.90)
@@ -61,9 +70,12 @@ func _process_timed(delta: float) -> void:
 	if paused:
 		return
 	_acc += delta
+	if rain > 0.01:
+		_rain_follow()   # 10bt: the shower keeps up with the camera every frame
 	if _acc < UPDATE_S:
 		return
 	hour = fposmod(hour + _acc * 24.0 / DAY_S, 24.0)
+	_weather(_acc)
 	_acc = 0.0
 	_apply()
 
@@ -85,7 +97,11 @@ func _apply() -> void:
 		_sun.rotation_degrees.x = -clampf(lerpf(14.0, 4.0, (hour - 16.0) / 3.0), 4.0, 14.0)
 	else:
 		_sun.rotation_degrees.x = -14.0
-	_sun.shadow_enabled = shadows_allowed and n < 0.6
+	_sun.shadow_enabled = shadows_allowed and n < 0.6 and rain < 0.5
+	if rain > 0.0:   # 10bt: a grey, dimmer sky in the rain
+		_sky.energy_multiplier *= lerpf(1.0, 0.55, rain)
+		_sun.light_energy *= lerpf(1.0, 0.35, rain)
+		_env.fog_light_color = _env.fog_light_color.lerp(Color(0.55, 0.57, 0.60) * lerpf(1.0, 0.25, n), rain * 0.6)
 	_fill.light_energy = lerpf(_day["fill"], 0.10, n)
 	# the city's baked and unshaded surfaces do not follow the lights: the night is also a darker grade
 	if _env.adjustment_enabled:
@@ -94,6 +110,56 @@ func _apply() -> void:
 		backdrop.albedo_color = BACKDROP_DAY.lerp(BACKDROP_NIGHT, n)
 	CarModels.set_van_lamps(n)   # the vans' head and tail lamps
 	Streamer.set_night(get_tree() if is_inside_tree() else null, n, maxf(n, WINDOWS_AT_DUSK * g))   # Phase 9g: lamp light pools
+
+func _weather(dt: float) -> void:
+	var h := int(hour)
+	if h != _last_h:
+		if _last_h >= 0:
+			if _rain_left > 0.0:
+				_rain_left -= 1.0
+			elif randf() < 1.0 / 6.0:
+				_rain_left = float(randi_range(1, 3))
+		_last_h = h
+	rain_target = 1.0 if _rain_left > 0.0 else 0.0
+	rain = move_toward(rain, rain_target, dt / 20.0)
+	_rain_follow()
+
+func _rain_follow() -> void:
+	if rain <= 0.01:
+		if _rain_fx:
+			_rain_fx.emitting = false
+		return
+	if _rain_fx == null:
+		_rain_fx = CPUParticles3D.new()
+		_rain_fx.name = "Rain"
+		_rain_fx.amount = 700
+		_rain_fx.lifetime = 0.9
+		_rain_fx.preprocess = 0.9
+		_rain_fx.local_coords = false
+		_rain_fx.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		_rain_fx.emission_box_extents = Vector3(16, 1, 16)
+		_rain_fx.direction = Vector3(0.08, -1, 0)
+		_rain_fx.spread = 3.0
+		_rain_fx.initial_velocity_min = 16.0
+		_rain_fx.initial_velocity_max = 20.0
+		_rain_fx.gravity = Vector3(0, -9.8, 0)
+		var q := QuadMesh.new()
+		q.size = Vector2(0.015, 0.55)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(0.80, 0.84, 0.90, 0.35)
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+		m.billboard_keep_scale = true
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		q.material = m
+		_rain_fx.mesh = q
+		_rain_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_rain_fx)
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam:
+		_rain_fx.global_position = cam.global_position + Vector3(0, 9, 0)
+	_rain_fx.emitting = rain > 0.3
 
 ## "۱۷:۳۰" style clock text for the map or the pause screen.
 func clock_fa() -> String:

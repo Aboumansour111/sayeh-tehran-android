@@ -2379,6 +2379,8 @@ func _steer_test() -> String:
 	var keep := c.global_transform
 	var keep_dmg: int = c.damage_level
 	c.damage_level = 0   # a bent wheel from the crash test would pull and shake the steering
+	var keep_mode := c.mode
+	c.mode = Car.Mode.PLAYER   # a parked or traffic car's wheels follow its turn rate instead
 	var dt := 1.0 / 60.0
 	var out := ""
 	# slow: full lock reached within about a sixth of a second
@@ -2388,6 +2390,8 @@ func _steer_test() -> String:
 	for i in 12:
 		c.drive(0.0, 1.0, dt)
 		c.speed = 3.0
+		c.global_transform = keep   # stay put: no kerb or car hit (they bend the wheel) during the test
+		c.damage_level = 0
 	var slow := c.steer
 	# fast: one frame moves the wheel at most 2.6/60 plus a little, and the lock stops near 55%
 	c.speed = c.MAX_SPEED
@@ -2399,11 +2403,15 @@ func _steer_test() -> String:
 	for i in 90:
 		c.drive(0.0, 1.0, dt)
 		c.speed = c.MAX_SPEED
+		c.global_transform = keep
+		c.damage_level = 0
 	var fast := c.steer
 	# release: back to centre at 8/s
 	for i in 30:
 		c.drive(0.0, 0.0, dt)
 		c.speed = c.MAX_SPEED
+		c.global_transform = keep
+		c.damage_level = 0
 	var back := c.steer
 	print("SMOKE STEER slow=%.2f first_fast=%.3f fast_lock=%.2f released=%.2f" % [slow, first, fast, back])
 	if slow < 0.95 or first > 0.06 or fast > 0.62 or fast < 0.5 or absf(back) > 0.02:
@@ -2414,6 +2422,7 @@ func _steer_test() -> String:
 	c.global_transform = keep
 	c.velocity = Vector3.ZERO
 	c.damage_level = keep_dmg
+	c.mode = keep_mode
 	return out
 
 func _crash_test() -> String:
@@ -2423,6 +2432,12 @@ func _crash_test() -> String:
 	var fwd := -tb.basis.z
 	c.global_transform = Transform3D(tb.basis, tb.origin - fwd * 13.0 - tb.basis.x * 0.9)
 	c.speed = 0.0
+	# 10bg: start clean; a knock or spin left from the drive test's last kerb hit turned the 405 off its line
+	c.knock = Vector3.ZERO
+	c.knock_spin = 0.0
+	c.steer = 0.0
+	c.yaw_rate = 0.0
+	c.velocity = Vector3.ZERO
 	var p0 := tgt.global_position
 	var yaw0 := tgt.global_rotation.y
 	var hit_speed := 0.0
@@ -2436,10 +2451,12 @@ func _crash_test() -> String:
 	var others: Array[Car] = []
 	others.append_array(traffic)
 	others.append_array(street_cars)
+	others.append_array(cars)   # 10bg: the rest of the parked row too (one stood on the 405's start)
 	others.erase(tgt)
 	others.erase(c)
 	for t0 in others:
 		c.add_collision_exception_with(t0)
+	c.add_collision_exception_with(player)
 	for i in 150:
 		c.drive(1.0, 0.0, 1.0 / 60.0)
 		if crashes[0] == 0.0:
@@ -2448,6 +2465,7 @@ func _crash_test() -> String:
 	c.crashed.disconnect(on_crash)
 	for t0 in others:
 		c.remove_collision_exception_with(t0)
+	c.remove_collision_exception_with(player)
 	var moved := tgt.global_position.distance_to(p0)
 	var turned := absf(angle_difference(tgt.global_rotation.y, yaw0))
 	var ahead := (c.global_position - tgt.global_position).dot(fwd)
@@ -2667,10 +2685,14 @@ func _gate_b_test() -> String:
 	near.erase(bk)
 	for t0 in near:
 		bk.add_collision_exception_with(t0)
+	# 10bg: the rider's own drive call (steer 0) would pull the rate-limited steering back to centre
+	# every frame, so the bike ran straight into the kerb; only the test steers here
+	player.set_physics_process(false)
 	for i in 180:
 		bk.drive(0.8 if bk.speed < 9.0 else 0.0, 0.6, 1.0 / 60.0)
 		await get_tree().physics_frame
 		maxlean = maxf(maxlean, absf(bk.lean))
+	player.set_physics_process(true)
 	for t0 in near:
 		bk.remove_collision_exception_with(t0)
 	if wf.transform.is_equal_approx(w0):

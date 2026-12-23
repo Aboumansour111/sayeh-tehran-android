@@ -1505,13 +1505,41 @@ func lead_ahead(c: Car) -> Vector3:
 	var dp := _ahead_dist(pos, fwd, player.global_position)
 	if dp >= 0.0:
 		best = Vector3(dp, absf(player.car.speed) if player.car else 0.0, 1.0)
-	for t in traffic:
-		if t == c or (t.lane_grow != c.lane_grow and t.rejoin >= 1.0 and c.rejoin >= 1.0):
-			continue
-		var d := _ahead_dist(pos, fwd, t.global_position)
-		if d >= 0.0 and (best.x < 0.0 or d < best.x):
-			best = Vector3(d, maxf(t.speed, 0.0), 0.0)
+	# Phase 10ac: only the traffic in the 3x3 grid cells (LEAD_M wide) around this car, instead of all
+	# of it for every car (O(n^2)); phone at Azadi showed cars ~5-7 ms/frame.
+	_lead_grid_update()
+	var cx := floori(pos.x / LEAD_M)
+	var cz := floori(pos.z / LEAD_M)
+	for gx in range(cx - 1, cx + 2):
+		for gz in range(cz - 1, cz + 2):
+			var cell: Array = _lead_grid.get(Vector2i(gx, gz), [])
+			for t: Car in cell:
+				if t == c or (t.lane_grow != c.lane_grow and t.rejoin >= 1.0 and c.rejoin >= 1.0):
+					continue
+				var d := _ahead_dist(pos, fwd, t.global_position)
+				if d >= 0.0 and (best.x < 0.0 or d < best.x):
+					best = Vector3(d, maxf(t.speed, 0.0), 0.0)
 	return best
+
+var _lead_grid := {}
+var _lead_grid_frame := -1
+
+## Phase 10ac: traffic bucketed by LEAD_M cells, rebuilt once per physics frame on first use.
+func _lead_grid_update() -> void:
+	var f := Engine.get_physics_frames()
+	if f == _lead_grid_frame:
+		return
+	_lead_grid_frame = f
+	_lead_grid.clear()
+	for t in traffic:
+		if not is_instance_valid(t):
+			continue
+		var p := t.global_position
+		var k := Vector2i(floori(p.x / LEAD_M), floori(p.z / LEAD_M))
+		if _lead_grid.has(k):
+			(_lead_grid[k] as Array).append(t)
+		else:
+			_lead_grid[k] = [t]
 
 static func _ahead_dist(pos: Vector3, fwd: Vector3, o: Vector3) -> float:
 	var dx := o.x - pos.x

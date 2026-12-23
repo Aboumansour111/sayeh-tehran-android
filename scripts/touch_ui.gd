@@ -100,7 +100,7 @@ func _ready() -> void:
 	root.add_child(timer_lbl)
 	# Debug builds: FPS and draw calls for the owner's phone test (hidden in release).
 	fps_lbl = _label(font_r, 18, HORIZONTAL_ALIGNMENT_LEFT)
-	fps_lbl.position = Vector2(28, 52)
+	fps_lbl.position = Vector2(270, 52)   # Phase 10ac: right of the minimap and its clock (they hid the script numbers)
 	# Phase 10aa: the stats line is English with ASCII digits. With the phone's Persian locale the font's
 	# locl feature drew some digits Persian and the decimal point as a Persian separator ("17.2" read "۱۷:۲").
 	fps_lbl.language = "en"

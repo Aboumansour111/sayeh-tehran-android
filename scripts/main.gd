@@ -3268,6 +3268,26 @@ func _smoke() -> void:
 		print("SMOKE FAIL: enghelab fountain/trees")
 		get_tree().quit(1)
 		return
+	# Phase 10az: Ekbatan shop strip (pack image 04): on the sidewalk, off the asphalt
+	var ek := get_node_or_null("Places/EkbatanShops") as Node3D
+	var ek_clear := ek != null
+	for i in Places.EKB_SPOTS.size():
+		var xo := Places.ekb_spot(i)
+		for lp in [Vector3(-1.2, 0, 0.6), Vector3(1.2, 0, 0.6)]:   # the street-side corners
+			var w3: Vector3 = xo * lp
+			var q4 := Vector2(w3.x, w3.z)
+			for rn in streamer.road_names:
+				var a4: Vector2 = rn[1]
+				var ab4: Vector2 = rn[2] - a4
+				var t4 := 0.0 if ab4.length_squared() < 0.01 else clampf((q4 - a4).dot(ab4) / ab4.length_squared(), 0.0, 1.0)
+				if q4.distance_to(a4 + ab4 * t4) < float(rn[3]):
+					ek_clear = false
+					print("EKBATAN stand on road %s at %s" % [rn[0], q4])
+	print("SMOKE EKBATAN spots=%d signs=%s off_road=%s first_at=%s" % [Places.EKB_SPOTS.size(), ek != null and ek.get_node_or_null("EkbatanSign3") != null, ek_clear, Places.ekb_spot(0).origin])
+	if ek == null or not ek_clear or ek.get_node_or_null("EkbatanSign3") == null:
+		print("SMOKE FAIL: ekbatan shops")
+		get_tree().quit(1)
+		return
 	# Phase 10at: Enghelab Street book stalls (owner's pack images 02, 17): on the sidewalk, off the asphalt
 	var stalls := get_node_or_null("Places/BookStalls") as Node3D
 	var stalls_clear := stalls != null

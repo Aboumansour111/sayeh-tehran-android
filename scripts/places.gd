@@ -78,6 +78,10 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 	yf.name = "YaftabadFurniture"
 	all.add_child(yf)
 	_range(yf, 300.0)
+	var ek := _ekbatan_shops()   # Phase 10az: owner's pack image 04
+	ek.name = "EkbatanShops"
+	all.add_child(ek)
+	_range(ek, 300.0)
 	all.add_child(MetroViaduct.new())   # Phase 10av: owner's pack image 16 (ranges set inside)
 	Streamer.clear_zones.append(MetroViaduct.clear_zone())
 	return all
@@ -312,6 +316,97 @@ static func _yaftabad_furniture() -> Node3D:
 		l.double_sided = false
 		l.transform = yaft_spot(i) * Transform3D(Basis(), Vector3(-1.7, 1.3, -0.41))
 		n.add_child(l)
+	return n
+
+## A spot on a straight street from a to b: d metres from a, off metres to one side (side ±1 as in
+## yaft_spot), its local +z turned to face the street.
+static func street_xf(a: Vector2, b: Vector2, d: float, side: float, off: float) -> Transform3D:
+	var u := (b - a).normalized()
+	var nv := Vector2(side * u.y, -side * u.x)
+	var p := a + u * d + nv * off
+	var face := Vector3(-nv.x, 0, -nv.y)
+	return Transform3D(Basis.looking_at(-face, Vector3.UP), Vector3(p.x, 0, p.y))
+
+## Phase 10az: Ekbatan's shop strip after the owner's pack image 04, on the east sidewalk of «صنایع
+## هواپیمایی» along the west edge of Ekbatan: fruit stands with crates of oranges, apples, pomegranates
+## and greens, and lit shop boards on two posts at the building side (supermarket, bakery with a bread
+## rack, pharmacy). Spots picked offline from the map tiles: 6.1 .. 7.7 m from the centreline (asphalt
+## ends at 5 m, the first building at about 9 m), every corner at least 0.6 m off any road and 0.3 m off
+## any building box. One mesh, one lit mesh and three labels: five draws in view, to 300 m.
+const EKB_A := Vector2(-1028.7, -147.3)
+const EKB_B := Vector2(-1041.7, -617.3)
+const EKB_SPOTS := [[30.0, 1], [43.0, 0], [56.0, 2], [82.0, 3], [95.0, 0], [121.0, 1]]   # [metres from A, 0 fruit / 1 market / 2 bakery / 3 pharmacy]
+const EKB_SIGNS := {1: ["سوپرمارکت گلستان", Color(0.55, 0.10, 0.10)], 2: ["نانوایی بربری", Color(0.45, 0.25, 0.08)], 3: ["داروخانه اکباتان", Color(0.06, 0.40, 0.22)]}
+
+static func ekb_spot(i: int) -> Transform3D:
+	return street_xf(EKB_A, EKB_B, float(EKB_SPOTS[i][0]), -1.0, 6.85)
+
+static func _fruit_stand(st: SurfaceTool, x: float) -> void:
+	var wood := Color(0.50, 0.34, 0.20)
+	MeshKit.box(st, Vector3(x - 1.2, 0.0, -0.6), Vector3(x + 1.2, 0.7, 0.6), wood)
+	var fruit := [Color(0.95, 0.55, 0.10), Color(0.80, 0.12, 0.12), Color(0.60, 0.08, 0.15), Color(0.35, 0.62, 0.20), Color(0.95, 0.80, 0.25)]
+	for row in 2:   # two stepped rows of crates, the back one higher
+		var z0 := 0.0 if row == 0 else -0.55
+		var y0 := 0.7 if row == 0 else 0.95
+		for k in 4:
+			var cx := x - 1.1 + 0.55 * k
+			MeshKit.box(st, Vector3(cx, y0, z0), Vector3(cx + 0.5, y0 + 0.18, z0 + 0.5), Color(0.72, 0.58, 0.38))
+			MeshKit.box(st, Vector3(cx + 0.04, y0 + 0.18, z0 + 0.04), Vector3(cx + 0.46, y0 + 0.27, z0 + 0.46), fruit[(k + row * 2) % fruit.size()])
+	MeshKit.box(st, Vector3(x - 1.2, 0.7, -0.6), Vector3(x + 1.2, 0.95, -0.05), wood)   # the raised back step
+
+static func _ekbatan_shops() -> Node3D:
+	var n := Node3D.new()
+	var all_st := SurfaceTool.new()
+	all_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lit := SurfaceTool.new()
+	lit.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	var font: Font = load("res://fonts/Vazirmatn-Bold.ttf")
+	var dark := Color(0.20, 0.21, 0.23)
+	for i in EKB_SPOTS.size():
+		var kind: int = EKB_SPOTS[i][1]
+		var xf := ekb_spot(i)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		# local frame: +z looks at the street, the building side is -z (0.85 m back is the board line)
+		if kind == 0 or kind == 1:
+			_fruit_stand(st, 0.0)
+		if kind == 2:   # bread rack: a slanted wire rack with flat barbari loaves
+			MeshKit.box(st, Vector3(-0.9, 0.0, -0.4), Vector3(0.9, 0.8, 0.3), Color(0.60, 0.62, 0.64))
+			for k in 3:
+				MeshKit.box(st, Vector3(-0.85, 0.8 + 0.12 * k, -0.35 + 0.2 * k), Vector3(0.85, 0.84 + 0.12 * k, -0.1 + 0.2 * k), Color(0.82, 0.60, 0.30))
+		if kind >= 1:
+			var col: Color = EKB_SIGNS[kind][1]
+			for px in [-1.35, 1.35]:
+				MeshKit.box(st, Vector3(px - 0.05, 0.0, -0.9), Vector3(px + 0.05, 2.4, -0.8), dark)
+			MeshKit.box(st, Vector3(-1.5, 2.4, -0.92), Vector3(1.5, 3.2, -0.78), col)
+			var lst := SurfaceTool.new()
+			lst.begin(Mesh.PRIMITIVE_TRIANGLES)
+			MeshKit.box(lst, Vector3(-1.5, 2.33, -0.88), Vector3(1.5, 2.4, -0.74), Color(1.0, 0.86, 0.55))   # warm light strip under the board
+			lit.append_from(lst.commit(), 0, xf)
+			var l := Label3D.new()
+			l.name = "EkbatanSign%d" % kind
+			l.text = EKB_SIGNS[kind][0]
+			l.font = font
+			l.font_size = 48
+			l.pixel_size = 0.0085
+			l.modulate = Color(1.0, 0.97, 0.90)
+			l.outline_size = 0
+			l.double_sided = false
+			l.transform = xf * Transform3D(Basis(), Vector3(0, 2.8, -0.77))
+			n.add_child(l)
+		all_st.append_from(st.commit(), 0, xf)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(2.4, 1.0, 1.3)
+		cs.shape = bs
+		cs.transform = xf * Transform3D(Basis(), Vector3(0, 0.5, -0.15))
+		body.add_child(cs)
+	n.add_child(MeshKit.mesh_instance(all_st, MeshKit.material(0.85)))
+	var lm := MeshKit.mesh_instance(lit, MeshKit.plain(Color(1.0, 0.86, 0.55), 0.6, 0.0, Color(1.0, 0.80, 0.45)))
+	lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(lm)
 	return n
 
 ## Phase 10au: Eram Park's front after the owner's pack images 05 and 14: a lit name sign «پارک ارم»

@@ -411,14 +411,26 @@ func _add_backpack() -> void:
 		var olive := Color(0.353, 0.369, 0.247)
 		var dark := Color(0.20, 0.21, 0.15)
 		var orange := Color(0.85, 0.42, 0.17)
-		# body of the pack: +z is away from the back here (turned below)
-		MeshKit.box(st, Vector3(-0.16, -0.30, 0.0), Vector3(0.16, 0.16, 0.17), olive, false)
-		MeshKit.box(st, Vector3(-0.15, 0.16, 0.01), Vector3(0.15, 0.22, 0.16), dark, false)      # roll top
-		MeshKit.box(st, Vector3(-0.17, -0.06, 0.02), Vector3(0.17, -0.03, 0.172), orange, false)   # reflective strip
-		MeshKit.box(st, Vector3(-0.10, -0.24, 0.17), Vector3(0.10, -0.10, 0.19), dark, false)      # front pocket
-		MeshKit.box(st, Vector3(-0.03, -0.20, 0.19), Vector3(0.04, -0.15, 0.195), Color(0.85, 0.85, 0.82), false)   # paper plane patch
-		for sx in [-0.11, 0.08]:   # shoulder straps over the top
-			MeshKit.box(st, Vector3(sx, 0.10, -0.06), Vector3(sx + 0.03, 0.20, 0.02), dark, false)
+		# 10bo-c (owner: "not very pretty"): softer shape. Body built from stacked slabs that round off
+		# the edges, a rolled top with an orange buckle strap, side pockets, padded straps that run over
+		# the shoulders, and the paper-plane patch on a darker front pocket. +z is away from the back.
+		var olive2 := olive.darkened(0.12)
+		MeshKit.box(st, Vector3(-0.15, -0.28, 0.01), Vector3(0.15, 0.12, 0.16), olive, false)       # core
+		MeshKit.box(st, Vector3(-0.16, -0.25, 0.02), Vector3(0.16, 0.09, 0.15), olive, false)       # rounded sides
+		MeshKit.box(st, Vector3(-0.14, -0.30, 0.02), Vector3(0.14, 0.14, 0.15), olive, false)       # rounded top and bottom
+		MeshKit.box(st, Vector3(-0.13, 0.12, 0.03), Vector3(0.13, 0.20, 0.14), olive2, false)       # roll top
+		MeshKit.box(st, Vector3(-0.12, 0.19, 0.04), Vector3(0.12, 0.215, 0.13), olive2, false)
+		MeshKit.box(st, Vector3(-0.018, -0.02, 0.155), Vector3(0.018, 0.21, 0.175), orange, false)   # buckle strap
+		MeshKit.box(st, Vector3(-0.03, -0.03, 0.17), Vector3(0.03, 0.01, 0.18), dark, false)       # buckle
+		MeshKit.box(st, Vector3(-0.155, -0.10, 0.03), Vector3(0.155, -0.085, 0.152), orange, false)   # reflective band
+		MeshKit.box(st, Vector3(-0.11, -0.26, 0.15), Vector3(0.11, -0.12, 0.185), olive2, false)      # front pocket
+		MeshKit.box(st, Vector3(-0.035, -0.215, 0.185), Vector3(0.035, -0.165, 0.19), Color(0.88, 0.88, 0.85), false)   # paper plane patch
+		for sx in [-1.0, 1.0]:
+			MeshKit.box(st, Vector3(sx * 0.165 - 0.025, -0.27, 0.04), Vector3(sx * 0.165 + 0.025, -0.12, 0.12), olive2, false)   # side pocket
+			var x0: float = sx * 0.07 - 0.025
+			MeshKit.box(st, Vector3(x0, 0.06, -0.03), Vector3(x0 + 0.05, 0.16, 0.02), dark, false)        # strap up the back
+			MeshKit.box(st, Vector3(x0, 0.13, -0.235), Vector3(x0 + 0.05, 0.17, -0.02), dark, false)       # over the shoulder
+			MeshKit.box(st, Vector3(x0, -0.12, -0.255), Vector3(x0 + 0.05, 0.15, -0.225), dark, false)      # down the chest
 		_pack_mesh = st.commit()
 		_pack_mat = StandardMaterial3D.new()
 		_pack_mat.vertex_color_use_as_albedo = true

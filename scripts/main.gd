@@ -776,7 +776,7 @@ func _update_street_traffic(delta: float) -> void:
 	_street_t -= delta
 	if _street_t > 0.0 or street_cars.is_empty() or ui.map.astar == null:
 		return
-	_street_t = 0.5
+	_street_t = 0.25   # Phase 10af: twice as often, one route a tick (was four every 0.5 s: up to four A* in one frame)
 	_apply_density()
 	var pp := player.global_position
 	var moved := 0
@@ -791,7 +791,7 @@ func _update_street_traffic(delta: float) -> void:
 				c.path = PackedVector3Array()
 				c.global_position = Vector3(0, -50, 0)
 			continue
-		if (far or c.path.size() < 2) and moved < 4:   # four a tick: no hitch
+		if (far or c.path.size() < 2) and moved < 1:   # Phase 10af: one a tick (A* up to 0.7 ms each on CI)
 			var id := _street_point_near(pp, 110.0, 260.0, true)
 			if id >= 0 and _give_route(c, id):
 				c.global_position = c.path[0]

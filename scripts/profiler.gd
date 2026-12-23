@@ -16,11 +16,30 @@ static var force := false   # BENCH turns the timing on without the stats line
 static var _acc := {}
 static var _part_frames := 0
 
+static var _cur := {}
+static var _worst_us := 0
+static var _worst_part := ""
+
 static func add(part: String, usec: int) -> void:
 	_acc[part] = _acc.get(part, 0) + usec
+	_cur[part] = _cur.get(part, 0) + usec
 
+## Phase 10af (roadmap 2-3): also keeps the slowest frame's script time and its biggest part since the
+## last part_line, so a hitch shows which part caused it.
 static func frame() -> void:
 	_part_frames += 1
+	var sum := 0
+	var top := ""
+	var top_us := -1
+	for k in _cur:
+		sum += _cur[k]
+		if _cur[k] > top_us:
+			top_us = _cur[k]
+			top = k
+	if sum > _worst_us:
+		_worst_us = sum
+		_worst_part = "%s %.1f" % [top, top_us / 1000.0]
+	_cur.clear()
 
 ## "cars 3.1  npc 1.2 ..." in ms per frame since the last call (ASCII digits), then the sums reset.
 static func part_line() -> String:
@@ -28,9 +47,12 @@ static func part_line() -> String:
 	var out := PackedStringArray()
 	for k in PARTS:
 		out.append("%s %.1f" % [k, _acc.get(k, 0) / 1000.0 / n])
+	var worst := "  | worst %.1f (%s)" % [_worst_us / 1000.0, _worst_part] if _worst_us > 0 else ""
 	_acc.clear()
 	_part_frames = 0
-	return "  ".join(out)
+	_worst_us = 0
+	_worst_part = ""
+	return "  ".join(out) + worst
 
 const GROUPS := ["cars", "people", "player", "trees", "blocks", "ground", "lamps", "flowers", "landmarks", "sky_far", "streamed", "places"]
 

@@ -195,10 +195,11 @@ const MEHRABAD_GANTRY := Vector3(-870.0, 0, 26.05)
 const MEHRABAD_HALF := 14.95
 
 static func _mehrabad_gantry() -> Node3D:
-	return _gantry(MEHRABAD_HALF, [[1.0, -12.2, 2.35, "فرودگاه مهرآباد\nMehrabad Airport", "SignAirport", 48, 0.010],
-		[1.0, -7.3, 2.35, "ترمینال ۱ و ۲\nTerminal 1 & 2", "SignTerminal", 48, 0.010],
-		[1.0, -2.4, 2.35, "پارک ارم\nEram Park", "SignEram", 48, 0.010],
-		[-1.0, 7.5, 5.2, "میدان آزادی\nAzadi Square", "SignEast", 64, 0.013]])
+	# 10bi: plane and arrow symbols on the panels (pack image 05)
+	return _gantry(MEHRABAD_HALF, [[1.0, -12.2, 2.35, "فرودگاه مهرآباد\nMehrabad Airport", "SignAirport", 48, 0.010, ["plane", "up"]],
+		[1.0, -7.3, 2.35, "ترمینال ۱ و ۲\nTerminal 1 & 2", "SignTerminal", 48, 0.010, ["plane"]],
+		[1.0, -2.4, 2.35, "پارک ارم\nEram Park", "SignEram", 48, 0.010, ["up"]],
+		[-1.0, 7.5, 5.2, "میدان آزادی\nAzadi Square", "SignEast", 64, 0.013, ["up"]]])
 
 ## Phase 10bc: the green sign over the Navvab expressway (owner's pack image 15). The road runs north-
 ## south here; at z 560 its carriageways cover x 1244.7 .. 1272.0 (map tiles), so the gantry turns 90°
@@ -247,6 +248,8 @@ static func _gantry(half: float, panels: Array) -> Node3D:
 		var x0 := fx * 0.25
 		MeshKit.box(ps, Vector3(minf(x0, x0 + fx * 0.15), 5.6, cz - hw), Vector3(maxf(x0, x0 + fx * 0.15), 8.8, cz + hw), white)
 		MeshKit.box(ps, Vector3(minf(x0, x0 + fx * 0.2), 5.75, cz - hw + 0.15), Vector3(maxf(x0, x0 + fx * 0.2), 8.65, cz + hw - 0.15), green)
+		if side.size() > 7:
+			_sign_icons(ps, fx, x0 + fx * 0.2, cz, hw, side[7], white)
 	n.add_child(MeshKit.mesh_instance(ps, MeshKit.material(0.6)))
 	var font: Font = load("res://fonts/Vazirmatn-Bold.ttf")
 	for side in panels:
@@ -260,10 +263,33 @@ static func _gantry(half: float, panels: Array) -> Node3D:
 		l.modulate = Color(0.97, 0.97, 0.97)
 		l.double_sided = false
 		l.line_spacing = -6.0
-		l.position = Vector3(float(side[0]) * 0.5, 7.2, float(side[1]))
+		l.position = Vector3(float(side[0]) * 0.5, 7.45 if side.size() > 7 else 7.2, float(side[1]))   # 10bi: room for icons
 		l.rotation.y = -PI * 0.5 if float(side[0]) < 0.0 else PI * 0.5   # face -x or +x
 		n.add_child(l)
 	return n
+
+## Phase 10bi (owner's pack image 05): white symbols in the bottom strip of a green panel, drawn in the
+## panel mesh (no new draw): "plane" (seen from above, nose up) and "up" (a straight-ahead arrow).
+## face_x: the x of the green face; the symbols stand 3 cm proud of it.
+static func _sign_icons(ps: SurfaceTool, fx: float, face_x: float, cz: float, hw: float, icons: Array, col: Color) -> void:
+	var xa := minf(face_x, face_x + fx * 0.03)
+	var xb := maxf(face_x, face_x + fx * 0.03)
+	var n := icons.size()
+	for i in n:
+		var z := cz + (float(i) - (n - 1) * 0.5) * minf(1.3, hw * 0.8)
+		var y := 6.25
+		match String(icons[i]):
+			"plane":
+				MeshKit.box(ps, Vector3(xa, y - 0.30, z - 0.05), Vector3(xb, y + 0.32, z + 0.05), col)      # fuselage
+				MeshKit.box(ps, Vector3(xa, y + 0.02, z - 0.34), Vector3(xb, y + 0.12, z + 0.34), col)      # wings
+				MeshKit.box(ps, Vector3(xa, y + 0.07, z - 0.24), Vector3(xb, y + 0.16, z + 0.24), col)      # swept roots
+				MeshKit.box(ps, Vector3(xa, y - 0.30, z - 0.15), Vector3(xb, y - 0.23, z + 0.15), col)      # tail
+				MeshKit.box(ps, Vector3(xa, y + 0.32, z - 0.03), Vector3(xb, y + 0.36, z + 0.03), col)      # nose
+			"up":
+				MeshKit.box(ps, Vector3(xa, y - 0.32, z - 0.06), Vector3(xb, y + 0.12, z + 0.06), col)      # shaft
+				for k in 4:   # stepped head, narrowing to the tip
+					var w := 0.28 - k * 0.075
+					MeshKit.box(ps, Vector3(xa, y + 0.10 + k * 0.06, z - w), Vector3(xb, y + 0.16 + k * 0.06, z + w), col)
 
 static func _range(n: Node, end: float) -> void:
 	if n is GeometryInstance3D and (n as GeometryInstance3D).visibility_range_end == 0.0:

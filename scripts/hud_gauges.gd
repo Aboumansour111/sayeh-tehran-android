@@ -20,7 +20,7 @@ const COMPASS_TOP := 14.0
 const PX_PER_DEG := 3.4        # about +-60 degrees in view
 const DIAL_R := 70.0
 const DIAL_OFF := Vector2(-410, -108)   # from the bottom-right corner, like the drive buttons
-const KMH_FULL := 140.0        # the arc is full at this speed
+const KMH_FULL := 300.0        # the arc is full at this speed (10bo: top speeds up to 300)
 
 var bearing := 0.0             # degrees clockwise from north
 var kmh := 0.0
@@ -183,7 +183,7 @@ func _dial() -> void:
 		var p1 := c + dv * (r0 - 1.5 * s)
 		var nrm := Vector2(-dv.y, dv.x) * w
 		_quad4(p0 - nrm, p1 - nrm, p1 + nrm, p0 + nrm, Color(1, 1, 1, 0.55), Color(1, 1, 1, 0.55))
-		kk += 20.0
+		kk += 50.0
 	# the number, km/h and the gear
 	var txt := str(roundi(kmh))
 	_text(txt, c + Vector2(0, -8.0 * s), 34.0 * s, 5.0 * s, Color(1, 1, 1), true)

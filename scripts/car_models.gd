@@ -4,12 +4,14 @@ extends RefCounted
 ## normalised at load time: scaled to its real length, turned so the front
 ## faces -Z, centred on X/Z and set on the ground.
 
+## 10bo (owner, 2026-12-24): top speeds in km/h per model (top_kmh); a model without it keeps
+## MAX_SPEED times its speed factor. Accel scaled so the fast ones still get there.
 const MODELS := {
-	"pride": {"fa": "پراید", "speed": 0.85, "accel": 0.85, "len": 3.90, "wid": 1.60, "wheel_r": 0.27, "file": "pride", "front_pos_z": true, "paint": ["Pride_Body"],
+	"pride": {"top_kmh": 120, "fa": "پراید", "speed": 0.85, "accel": 0.85, "len": 3.90, "wid": 1.60, "wheel_r": 0.27, "file": "pride", "front_pos_z": true, "paint": ["Pride_Body"],
 		"door_nodes": {"L": ["Door_Left", "Glass_FL"], "R": ["Door_Right", "Glass_FR"]}, "pitch": 0.95},
-	"405": {"fa": "پژو ۴۰۵", "speed": 1.08, "accel": 1.05, "len": 4.41, "wid": 1.70, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
-	"pars": {"fa": "پژو ۴۰۵", "speed": 1.08, "accel": 1.05, "len": 4.48, "wid": 1.72, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
-	"samand": {"fa": "سمند", "speed": 1.06, "accel": 1.05, "len": 4.50, "wid": 1.74, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"], "pitch": 1.0},
+	"405": {"top_kmh": 200, "fa": "پژو ۴۰۵", "speed": 1.08, "accel": 1.05, "len": 4.41, "wid": 1.70, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
+	"pars": {"top_kmh": 200, "fa": "پژو ۴۰۵", "speed": 1.08, "accel": 1.05, "len": 4.48, "wid": 1.72, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
+	"samand": {"top_kmh": 200, "fa": "سمند", "speed": 1.06, "accel": 1.05, "len": 4.50, "wid": 1.74, "wheel_r": 0.31, "file": "samand", "front_pos_z": false, "paint": ["wire_006134113"], "pitch": 1.0},
 	"tara": {"fa": "تارا", "len": 4.45, "wid": 1.78, "wheel_r": 0.31, "file": "tara", "front_pos_z": true, "paint": ["paint1"], "pitch": 1.02, "door_side": 0.13,
 		# No wheels in the model: body lifted by its ground clearance, borrowed wheels set in the
 		# wheel arches measured from the mesh (axle z in metres from the body centre, front first).
@@ -19,8 +21,8 @@ const MODELS := {
 	# (tools/car2_glb.py: logos off, wheels split and named wheel_*, real length) into assets/cars_v2.
 	# Street traffic, parked rows and rideable; speeds in the Iranian cars' range.
 	"tondar": {"fa": "تندر ۹۰", "speed": 1.05, "accel": 1.0, "len": 4.40, "wid": 1.74, "wheel_r": 0.32, "file": "logan", "front_pos_z": true, "paint": [], "pitch": 1.0},
-	"xantia": {"fa": "زانتیا", "speed": 1.06, "accel": 1.05, "len": 4.44, "wid": 1.76, "wheel_r": 0.23, "file": "xantia", "front_pos_z": true, "paint": ["mflanc_paint"], "pitch": 1.02},
-	"zamyad": {"fa": "زامیاد", "speed": 0.90, "accel": 0.80, "len": 4.70, "wid": 1.70, "wheel_r": 0.35, "file": "zamyad", "front_pos_z": false, "paint": ["Mat_Zamyad_Blue"], "pitch": 0.9},
+	"xantia": {"top_kmh": 200, "fa": "زانتیا", "speed": 1.06, "accel": 1.05, "len": 4.44, "wid": 1.76, "wheel_r": 0.23, "file": "xantia", "front_pos_z": true, "paint": ["mflanc_paint"], "pitch": 1.02},
+	"zamyad": {"top_kmh": 90, "fa": "زامیاد", "speed": 0.90, "accel": 0.80, "len": 4.70, "wid": 1.70, "wheel_r": 0.35, "file": "zamyad", "front_pos_z": false, "paint": ["Mat_Zamyad_Blue"], "pitch": 0.9},
 	"206": {"fa": "پژو ۲۰۶", "speed": 1.0, "accel": 1.0, "len": 3.83, "wid": 1.65, "wheel_r": 0.30, "file": "p206", "front_pos_z": true, "paint": [], "pitch": 1.0},
 	"206sd": {"fa": "پژو ۲۰۶ صندوق‌دار", "speed": 1.02, "accel": 1.0, "len": 4.19, "wid": 1.65, "wheel_r": 0.30, "file": "p206sd", "front_pos_z": true, "paint": [], "pitch": 1.0},
 }
@@ -46,7 +48,7 @@ const BIKES := {
 ## Phase 5: the owner's pickup van (assets/models_v4, CC0): street traffic and parked by the courier
 ## office and the depot. Origin on the rear axle, front -Z; wheel_* roll about their local X.
 const VANS := {
-	"van_pickup": {"fa": "وانت", "len": 4.82, "wid": 1.66, "wheel_r": 0.32, "pitch": 0.9, "z_min": -3.56, "z_max": 1.25},
+	"van_pickup": {"top_kmh": 90, "fa": "وانت", "len": 4.82, "wid": 1.66, "wheel_r": 0.32, "pitch": 0.9, "z_min": -3.56, "z_max": 1.25},
 }
 const VAN_DIR := "res://assets/models_v4/"
 const VAN_LOD0_END := 120.0
@@ -510,8 +512,8 @@ static func _strip_custom(n: Node) -> void:
 ## Phase 9j: the classy cars (Sketchfab, CC BY 4.0) are not street traffic or parked filler: only
 ## the showroom row by the square has them. They are much faster than the Iranian cars.
 const PREMIUM := {
-	"benz190": {"fa": "کلاسیک ۱۹۰", "len": 4.45, "wid": 1.68, "wheel_r": 0.31, "file": "benz190", "front_pos_z": true, "paint": [], "pitch": 1.0, "speed": 1.45, "accel": 1.5},
-	"porsche930": {"fa": "توربو ۷۵", "len": 4.29, "wid": 1.78, "wheel_r": 0.32, "file": "porsche930", "front_pos_z": true, "paint": [], "pitch": 1.05, "speed": 1.8, "accel": 2.0},
+	"benz190": {"top_kmh": 300, "fa": "کلاسیک ۱۹۰", "len": 4.45, "wid": 1.68, "wheel_r": 0.31, "file": "benz190", "front_pos_z": true, "paint": [], "pitch": 1.0, "speed": 1.45, "accel": 1.5},
+	"porsche930": {"top_kmh": 300, "fa": "توربو ۷۵", "len": 4.29, "wid": 1.78, "wheel_r": 0.32, "file": "porsche930", "front_pos_z": true, "paint": [], "pitch": 1.05, "speed": 1.8, "accel": 2.0},
 }
 
 static func model_names() -> Array:

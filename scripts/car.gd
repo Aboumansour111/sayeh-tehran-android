@@ -871,7 +871,10 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 	_thr = throttle
 	var sp: Dictionary = CarModels.spec(model)   # Phase 9j: per-model top speed and pull
 	var acc_k: float = [1.0, 1.0, 1.0, 0.55, 0.4][damage_level] * float(sp.get("accel", 1.0))
-	var top: float = MAX_SPEED * float([1.0, 1.0, 1.0, 0.7, 0.55][damage_level]) * float(sp.get("speed", 1.0))
+	var base_top: float = float(sp["top_kmh"]) / 3.6 if sp.has("top_kmh") else MAX_SPEED * float(sp.get("speed", 1.0))
+	var top: float = base_top * float([1.0, 1.0, 1.0, 0.7, 0.55][damage_level])
+	# 10bo: the fast ones pull harder too, so 200 or 300 km/h is reachable on a long road
+	acc_k *= clampf(base_top / MAX_SPEED, 1.0, 2.2)
 	if damage_level >= 3 and absf(speed) > 2.0:
 		steer_in = clampf(steer_in + pull, -1.0, 1.0)   # bent suspension pulls to one side
 	if damage_level >= 3:

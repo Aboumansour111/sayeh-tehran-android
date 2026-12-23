@@ -24,7 +24,14 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 		var n: Node3D = null
 		match String(l["id"]):
 			"laleh_park": n = _park(80.0, 40)
-			"eram_park": n = _park(105.0, 60)
+			"eram_park":   # Phase 10ap: the Ferris wheel and the lake of the owner's pack images
+				n = _park(105.0, 60, [[ERAM_WHEEL, 26.0], [ERAM_LAKE, ERAM_LAKE_R + 4.0]])
+				var fw: Node3D = FerrisWheel.new()
+				n.add_child(fw)
+				fw.position = ERAM_WHEEL
+				fw.rotation.y = 0.5
+				n.add_child(_lake(ERAM_LAKE_R))
+				(n.get_child(n.get_child_count() - 1) as Node3D).position = ERAM_LAKE
 			# v9.5 gate B: the owner's models replace the code-built gate, stadium and terminal
 			"univ_tehran":   # Phase 10h (owner: "like the real one"): Farzami's two concrete wings, built in code
 				n = _ut_gate()
@@ -62,7 +69,36 @@ static func _wall(body: StaticBody3D, size: Vector3, at: Vector3, yaw := 0.0) ->
 	body.add_child(cs)
 
 ## Lawn disc, a footpath ring and round crowns of trees (one MultiMesh, no shadows from far).
-static func _park(r: float, trees: int) -> Node3D:
+const FerrisWheel := preload("res://scripts/ferris_wheel.gd")
+const ERAM_WHEEL := Vector3(40.0, 0, -30.0)   # park-local, north-east part of the lawn
+const ERAM_LAKE := Vector3(-30.0, 0, 25.0)
+const ERAM_LAKE_R := 28.0
+
+## Phase 10ap: a still lake (a dark, glossy blue disc a little over the lawn) with a stone edge.
+static func _lake(r: float) -> Node3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var edge := SurfaceTool.new()
+	edge.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := Vector3(0, 0.06, 0)
+	const SEG := 40
+	for k in SEG:
+		var a0 := TAU * k / SEG
+		var a1 := TAU * (k + 1) / SEG
+		var d0 := Vector3(cos(a0), 0, -sin(a0))
+		var d1 := Vector3(cos(a1), 0, -sin(a1))
+		MeshKit.tri(st, c, c + d0 * r, c + d1 * r, Vector3.UP, Color(1, 1, 1))
+		MeshKit.quad(edge, c + d0 * r + Vector3(0, 0.12, 0), c + d1 * r + Vector3(0, 0.12, 0), c + d1 * (r + 1.2) + Vector3(0, 0.12, 0),
+			c + d0 * (r + 1.2) + Vector3(0, 0.12, 0), Vector3.UP, Color(0.72, 0.68, 0.62))
+	var water := MeshKit.mesh_instance(st, MeshKit.plain(Color(0.10, 0.22, 0.32), 0.08, 0.6))
+	water.name = "Lake"
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rim := MeshKit.mesh_instance(edge, MeshKit.material(0.85))
+	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water.add_child(rim)
+	return water
+
+static func _park(r: float, trees: int, keep_clear: Array = []) -> Node3D:
 	var n := Node3D.new()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -88,6 +124,12 @@ static func _park(r: float, trees: int) -> Node3D:
 		var a := rng.randf() * TAU
 		var d := sqrt(rng.randf()) * (r - 8.0)
 		var p := Vector3(cos(a) * d, 0, sin(a) * d)
+		var blocked := false
+		for kc: Array in keep_clear:   # 10ap: no tree in the wheel or the lake
+			if p.distance_to(kc[0]) < float(kc[1]):
+				blocked = true
+		if blocked:
+			continue
 		list.append(City.tree_variant(rng, p, 0.55, 0.85))
 		var cs := CollisionShape3D.new()
 		var cy := CylinderShape3D.new()

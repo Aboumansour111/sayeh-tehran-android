@@ -3196,6 +3196,20 @@ func _smoke() -> void:
 		print("SMOKE FAIL: hud gauges")
 		get_tree().quit(1)
 		return
+	# Phase 10ap: Eram Park's Ferris wheel and lake (owner's pack images 05 and 14)
+	var eram := get_node_or_null("Places/Place_eram_park")
+	var fw: Node3D = eram.get_node_or_null("FerrisWheel") if eram else null
+	var fw_tris := 0
+	if fw:
+		for part in ["Frame", "Wheel"]:
+			fw_tris += (fw.get_node(part) as MeshInstance3D).mesh.get_faces().size() / 3
+		fw_tris += (fw.get_node("Cabins") as MultiMeshInstance3D).multimesh.mesh.get_faces().size() / 3 * Places.FerrisWheel.CABINS
+	var lake_ok: bool = eram != null and eram.get_node_or_null("Lake") != null
+	print("SMOKE ERAM wheel=%s tris=%d lake=%s" % [fw != null, fw_tris, lake_ok])
+	if fw == null or not lake_ok or fw_tris > 25000:
+		print("SMOKE FAIL: eram wheel")
+		get_tree().quit(1)
+		return
 	print("SMOKE OK: cars=%d traffic=%d npcs=%d speed=%.1f" % [cars.size(), traffic.size(), npcs.size(), sp])
 	get_tree().quit(0)
 

@@ -2372,6 +2372,50 @@ func _queue_test() -> String:
 ## Car-vs-car impact (v6 stage 1, owner: "when I hit cars they just stop"): the 405 rams a parked
 ## car at full throttle; the parked car must be shoved and turned, the 405 must lose speed and not
 ## pass through. Then a shoved traffic car must ease back into its lane.
+## Phase 10bg: speed-dependent steering. No frame awaits (they shifted the crash test's timing):
+## the car is stepped by hand on a straight, then put back where it was.
+func _steer_test() -> String:
+	var c: Car = cars[3]
+	var keep := c.global_transform
+	var keep_dmg: int = c.damage_level
+	c.damage_level = 0   # a bent wheel from the crash test would pull and shake the steering
+	var dt := 1.0 / 60.0
+	var out := ""
+	# slow: full lock reached within about a sixth of a second
+	c.speed = 3.0
+	c.steer = 0.0
+	c.yaw_rate = 0.0
+	for i in 12:
+		c.drive(0.0, 1.0, dt)
+		c.speed = 3.0
+	var slow := c.steer
+	# fast: one frame moves the wheel at most 2.6/60 plus a little, and the lock stops near 55%
+	c.speed = c.MAX_SPEED
+	c.steer = 0.0
+	c.yaw_rate = 0.0
+	c.drive(0.0, 1.0, dt)
+	c.speed = c.MAX_SPEED
+	var first := c.steer
+	for i in 90:
+		c.drive(0.0, 1.0, dt)
+		c.speed = c.MAX_SPEED
+	var fast := c.steer
+	# release: back to centre at 8/s
+	for i in 30:
+		c.drive(0.0, 0.0, dt)
+		c.speed = c.MAX_SPEED
+	var back := c.steer
+	print("SMOKE STEER slow=%.2f first_fast=%.3f fast_lock=%.2f released=%.2f" % [slow, first, fast, back])
+	if slow < 0.95 or first > 0.06 or fast > 0.62 or fast < 0.5 or absf(back) > 0.02:
+		out = "steering (slow %.2f, first %.3f, lock %.2f, back %.2f)" % [slow, first, fast, back]
+	c.speed = 0.0
+	c.steer = 0.0
+	c.yaw_rate = 0.0
+	c.global_transform = keep
+	c.velocity = Vector3.ZERO
+	c.damage_level = keep_dmg
+	return out
+
 func _crash_test() -> String:
 	var c := cars[3]
 	var tgt := cars[0]  # first in the parked row: nothing behind it
@@ -3110,6 +3154,11 @@ func _smoke() -> void:
 		crash_err = await _queue_test()
 	if crash_err != "":
 		push_error("SMOKE FAIL: " + crash_err)
+		get_tree().quit(1)
+		return
+	var steer_err := _steer_test()
+	if steer_err != "":
+		push_error("SMOKE FAIL: " + steer_err)
 		get_tree().quit(1)
 		return
 	var g3_err: String = await _gate3_test()

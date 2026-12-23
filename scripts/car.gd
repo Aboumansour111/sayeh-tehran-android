@@ -15,6 +15,12 @@ var mode := Mode.PARKED:
 			sync_lamps()   # Phase 10h: lamps on while driven or in traffic, off when parked
 var speed := 0.0
 var steer := 0.0
+var yaw_rate := 0.0   # 10bg: eased turn rate (rad/s) actually applied to the body
+const STEER_RATE_LOW := 6.0    # 10bg: steering speed (units of full lock per second) when slow
+const STEER_RATE_HIGH := 2.6   # ... and at top speed
+const STEER_RETURN := 8.0      # back toward centre
+const STEER_LOCK_TOP := 0.55   # share of full lock left at top speed (full up to 8 m/s)
+const YAW_EASE := 10.0
 var visual: Node3D
 var roll := 0.0
 
@@ -883,12 +889,22 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 			speed = maxf(speed - ACCEL * 0.6 * -throttle * delta, -REVERSE_SPEED)
 	else:
 		speed = move_toward(speed, 0.0, DRAG * delta)
-	steer = lerpf(steer, steer_in, clampf(delta * 9.0, 0.0, 1.0))   # 10al: quicker (was 6)
+	# Phase 10bg (owner: smoother, more predictable steering): the wheel turns at a speed-dependent rate
+	# (6/s parked down to 2.6/s at top speed; back to centre at 8/s), and the lock shrinks with speed
+	# (full up to 8 m/s, 55% at top speed), so a flick of the thumb at speed no longer snaps the car.
+	var spd_k := clampf(absf(speed) / MAX_SPEED, 0.0, 1.0)
+	var lock := lerpf(1.0, STEER_LOCK_TOP, clampf((absf(speed) - 8.0) / (MAX_SPEED - 8.0), 0.0, 1.0))
+	var want_steer := clampf(steer_in, -1.0, 1.0) * lock
+	var centring := absf(want_steer) < absf(steer) or signf(want_steer) * signf(steer) < 0.0
+	var srate: float = STEER_RETURN if centring else lerpf(STEER_RATE_LOW, STEER_RATE_HIGH, spd_k)
+	steer = move_toward(steer, want_steer, srate * delta)
 	# Phase 7: no tyre squeal from steering or braking at all (owner: it still whistled on turns).
 	# Only a crash knock (_knock) still plays a skid.
 	# Phase 10al (owner: cars turn too little): full turn rate from 4 m/s (was 6), 2.0 -> 0.95 rad/s (was 1.6 -> 0.7)
 	var turn := steer * clampf(absf(speed) / 4.0, 0.0, 1.0) * lerpf(2.0, 0.95, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0))
-	rotate_y(-turn * delta * signf(speed if absf(speed) > 0.01 else 1.0))
+	# 10bg: the yaw rate itself is eased too, so the body follows the wheels without a jerk
+	yaw_rate = lerpf(yaw_rate, turn * signf(speed if absf(speed) > 0.01 else 1.0), clampf(delta * YAW_EASE, 0.0, 1.0))
+	rotate_y(-yaw_rate * delta)
 	crash_cool = maxf(crash_cool - delta, 0.0)
 	rotate_y(knock_spin * delta)
 	_surface(delta)

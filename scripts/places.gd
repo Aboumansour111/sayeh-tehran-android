@@ -69,6 +69,8 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 	bs.name = "BookStalls"
 	all.add_child(bs)
 	_range(bs, 350.0)
+	all.add_child(MetroViaduct.new())   # Phase 10av: owner's pack image 16 (ranges set inside)
+	Streamer.clear_zones.append(MetroViaduct.clear_zone())
 	return all
 
 ## Phase 10at: book stalls on the north sidewalk of Enghelab Street by the University (owner's pack
@@ -217,6 +219,7 @@ static func _wall(body: StaticBody3D, size: Vector3, at: Vector3, yaw := 0.0) ->
 
 ## Lawn disc, a footpath ring and round crowns of trees (one MultiMesh, no shadows from far).
 const FerrisWheel := preload("res://scripts/ferris_wheel.gd")
+const MetroViaduct := preload("res://scripts/metro_viaduct.gd")
 const ERAM_WHEEL := Vector3(40.0, 0, -30.0)   # park-local, north-east part of the lawn
 const ERAM_LAKE := Vector3(-30.0, 0, 25.0)
 const ERAM_LAKE_R := 28.0

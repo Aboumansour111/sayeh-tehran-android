@@ -2589,7 +2589,7 @@ func _gate_b_test() -> String:
 			return "model %s has no LOD0/LOD1" % id
 		if not is_equal_approx(m.scale.x, 1.0):
 			return "model %s scale %.2f" % [id, m.scale.x]
-	if Streamer.clear_zones.size() != 5 + StoryProps.zones:   # the owner's three models, Enghelab Square (10h), the Science and Research campus (10ar) + the story props
+	if Streamer.clear_zones.size() != 6 + StoryProps.zones:   # the owner's three models, Enghelab Square (10h), the Science and Research campus (10ar), the Saeidi metro viaduct (10av) + the story props
 		return "clear zones %d" % Streamer.clear_zones.size()
 	if bicycles.size() < 8:
 		return "bicycles %d" % bicycles.size()
@@ -3263,6 +3263,16 @@ func _smoke() -> void:
 				if q2.distance_to(a3 + ab3 * t3) < float(rn[3]):
 					stalls_clear = false
 					print("STALL on road %s at %s" % [rn[0], q2])
+	# Phase 10av: the elevated metro by the Saeidi expressway (owner's pack image 16)
+	var mv := get_node_or_null("Places/MetroViaduct") as Node3D
+	var mv_tris := 0
+	if mv:
+		mv_tris = (mv.get_node("Deck") as MeshInstance3D).mesh.get_faces().size() / 3 + (mv.get_node("Train") as MeshInstance3D).mesh.get_faces().size() / 3
+	print("SMOKE METRO viaduct=%s tris=%d train_at=%s" % [mv != null, mv_tris, (mv.get_node("Train") as Node3D).global_position if mv else Vector3.ZERO])
+	if mv == null or mv_tris > 10000:
+		print("SMOKE FAIL: metro viaduct")
+		get_tree().quit(1)
+		return
 	print("SMOKE BOOKSTALLS stalls=%d signs=%s off_road=%s" % [Places.STALL_XS.size(), stalls != null and stalls.get_node_or_null("BookSign1") != null, stalls_clear])
 	if stalls == null or not stalls_clear:
 		print("SMOKE FAIL: book stalls")

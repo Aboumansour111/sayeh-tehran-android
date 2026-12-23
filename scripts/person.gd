@@ -574,6 +574,20 @@ func _grip_ik(right: Vector3) -> void:
 		_turn(fore, arm_g, q2, grip_w)
 
 ## World position of a bone (smoke test: nothing of the body may pass through a car's shell).
+## Phase 10am: leave the seated pose for good: weights to zero and every bone back on the idle clip
+## (the seated pose is written onto the bones by hand, so it must not linger after getting out).
+func clear_sit() -> void:
+	sit_w = 0.0
+	lean_w = 0.0
+	straddle = 0.0
+	grip_w = 0.0
+	if not ok:
+		return
+	skel.reset_bone_poses()
+	cur = ""
+	_play("idle")
+	player.seek(player.current_animation_position, true)
+
 func bone_world(name: String) -> Vector3:
 	var b := skel.find_bone(name)
 	if b < 0:

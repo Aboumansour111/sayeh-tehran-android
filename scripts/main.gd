@@ -2343,10 +2343,14 @@ func _queue_test() -> String:
 			fol.add_collision_exception_with(t)
 			lead.add_collision_exception_with(t)
 	var closest := 99.0
-	for i in 360:
+	# Phase 10am: up to 3 s more while the follower is still creeping in (with the 2 s shorter
+	# get-out the ring pair picked here changed and one still rolled at 0.6 m/s at frame 360)
+	for i in 540:
 		await get_tree().physics_frame
 		lead.speed = 0.0
 		closest = minf(closest, fol.global_position.distance_to(lead.global_position))
+		if i >= 359 and fol.speed <= 0.3:
+			break
 	var gap := fol.global_position.distance_to(lead.global_position)
 	print("QUEUE: follower stopped %.1f m behind (closest %.1f), speed %.1f m/s" % [gap, closest, fol.speed])
 	for t in others:
@@ -3041,6 +3045,25 @@ func _smoke() -> void:
 	print("EXIT: %d frames to get out, on foot at %.1f m from the car, joints through the shell %d" % [steps_out, player.global_position.distance_to(cars[0].global_position), through_out])
 	if player.car != null or steps_out < 30 or not player.body.visible or through_out > 0:
 		push_error("SMOKE FAIL: getting out")
+		get_tree().quit(1)
+		return
+	# Phase 10am: standing on the ground once out: the seated pose is gone (weights zero, thighs hang
+	# below the hips) and the feet are within 5 cm of the ground, right away and a few frames later
+	var fr0 := player.feet_report()
+	for i in 6:
+		await get_tree().physics_frame
+	var fr1 := player.feet_report()
+	print("EXIT FEET: %.2f s, at once root %.3f m toe %.3f m sit %.2f hip-knee %.2f; after 6 frames root %.3f m toe %.3f m sit %.2f air %.2f hip-knee %.2f floor %s" % [
+		steps_out / float(Engine.physics_ticks_per_second), fr0["root_gap"], fr0["toe_gap"], fr0["sit_w"], fr0["hip_over_knee"],
+		fr1["root_gap"], fr1["toe_gap"], fr1["sit_w"], fr1["air_w"], fr1["hip_over_knee"], fr1["on_floor"]])
+	for fr: Dictionary in [fr0, fr1]:
+		if fr["sit_w"] > 0.0 or fr["lean_w"] > 0.0 or fr["air_w"] > 0.01 or fr["hip_over_knee"] < 0.3 \
+				or absf(fr["root_gap"]) > 0.05 or (fr == fr1 and absf(fr["toe_gap"]) > 0.05):
+			push_error("SMOKE FAIL: getting out left Arash seated or off the ground %s" % [fr])
+			get_tree().quit(1)
+			return
+	if steps_out > int(1.0 * Engine.physics_ticks_per_second):
+		push_error("SMOKE FAIL: getting out took %d frames (about 0.6 s wanted)" % steps_out)
 		get_tree().quit(1)
 		return
 	var side_err: String = await _passenger_door_test()

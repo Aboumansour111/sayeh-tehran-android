@@ -320,6 +320,11 @@ const T_DOOR := 0.45
 const T_TURN := 0.35
 const T_SIT := 0.5
 const T_SLIDE := 0.7
+## Phase 10am: getting out of a car, about 0.6 s in all on the driver's side
+const EXIT_DOOR := 0.12
+const EXIT_SILL := 0.10
+const EXIT_RISE := 0.20
+const EXIT_STEP := 0.20
 ## Hip height of Arash standing (metres above his feet), measured from the skeleton at first use.
 var _hip_h := 0.0
 
@@ -556,29 +561,28 @@ func leave(instant := false) -> void:
 	if c.is_bike:
 		_leave_bike(c)
 		return
+	# Phase 10am: the old way out took about 2.7 s and slid Arash outside the shell still seated at seat
+	# height (owner's phone test: after getting out he kept the sitting pose, floating by the driver's
+	# door). Now, about 0.6 s on the driver's side: the door opens, he slides to the sill and rises out
+	# of the seat while stepping through the opening, stands on the ground, steps back clear of the
+	# door's swing while it shuts, and the seated pose is cleared and his feet snapped to the ground.
 	var side := door_side(c)
 	var d := _door(c, side)
 	var cy := c.global_rotation.y
 	var out_yaw := cy + (PI * 0.5 if side == "L" else -PI * 0.5)
 	var sink := _hip_height() - float(d["seat_h"])
 	var mid := Vector3(d["edge"] * 0.55, 0.0, d["seat_z"])
-	var away: Vector3 = c.global_transform.affine_inverse() * out
-	away.y = 0.0
-	if (away.x < 0.0) != (side == "L"):
-		away = d["wait"]
 	_steps = [
-		{"k": "door", "t": T_DOOR, "open": 1.0},
-		{"k": "slide", "t": 0.35 if side == "L" else 0.75, "a": d["seat"], "b": mid, "yaw0": cy, "yaw1": cy, "sink": sink},
-		{"k": "slide", "t": T_SLIDE, "a": mid, "b": d["stand"], "yaw0": cy, "yaw1": out_yaw, "sink": sink},
-		{"k": "stand", "t": T_SIT, "sink": sink, "at": d["stand"]},
-		{"k": "walk", "t": maxf((d["stand"] as Vector3).distance_to(d["wait"]) / 1.2, 0.3), "a": d["stand"], "b": d["wait"]},
-		{"k": "door", "t": T_DOOR * 0.8, "open": 0.0},
-		{"k": "walk", "t": maxf((d["wait"] as Vector3).distance_to(away) / WALK_SPEED, 0.05), "a": d["wait"], "b": away},
+		{"k": "door", "t": EXIT_DOOR, "open": 1.0},
+		{"k": "slide", "t": EXIT_SILL if side == "L" else EXIT_SILL + 0.25, "a": d["seat"], "b": mid, "yaw0": cy, "yaw1": lerp_angle(cy, out_yaw, 0.5), "sink": sink},
+		{"k": "rise", "t": EXIT_RISE, "a": mid, "b": d["stand"], "yaw0": lerp_angle(cy, out_yaw, 0.5), "yaw1": out_yaw, "sink": sink},
+		{"k": "walk", "t": EXIT_STEP, "a": d["stand"], "b": d["wait"], "close": true},
 	]
-	_tr = {"car": c, "kind": "out", "side": side, "i": 0, "t": 0.0, "door": 0.0}
+	_tr = {"car": c, "kind": "out", "side": side, "i": 0, "t": 0.0, "door": 0.0,
+		"gy": _ground_y(c.global_transform * (d["wait"] as Vector3), c, c.global_position.y)}
 	busy = 1.0
 	global_position = c.global_transform * d["seat"]
-	global_position.y = 0.0
+	global_position.y = c.global_position.y
 	body.visible = true
 	body.sit_w = 1.0
 	body.lean_w = 0.0
@@ -588,16 +592,42 @@ func leave(instant := false) -> void:
 
 func _free_from(c: Car) -> void:
 	body.visible = true
-	body.grip_w = 0.0
-	body.straddle = 0.0
 	body.rotation = Vector3(0, body.rotation.y, 0)
 	body.position = Vector3.ZERO
-	body.sit_w = 0.0
-	body.lean_w = 0.0
+	body.clear_sit()   # Phase 10am: the seated pose is stopped and the bones go back to the idle clip
+	air_w = 0.0
+	velocity = Vector3.ZERO
 	col.disabled = false
+	# Phase 10am: stand on the ground under him (kerb, podium or road), not at a fixed height
+	global_position.y = _ground_y(global_position, c, global_position.y)
+	apply_floor_snap()
 	arm.clear_excluded_objects()
 	CarModels.set_door(c.visual, "L", 0.0)
 	CarModels.set_door(c.visual, "R", 0.0)
+
+## Height of the ground (static world, layer 1) under `p`, or `fallback` when nothing is found.
+func _ground_y(p: Vector3, c: Car, fallback: float) -> float:
+	if not is_inside_tree():
+		return fallback
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 1.2, 0), p - Vector3(0, 3.0, 0))
+	q.collision_mask = 1
+	q.exclude = [get_rid()] if c == null else [get_rid(), c.get_rid()]
+	var r := get_world_3d().direct_space_state.intersect_ray(q)
+	return fallback if r.is_empty() else (r["position"] as Vector3).y
+
+## Phase 10am (smoke): how far the lower foot is above the ground and whether the seated pose is gone.
+func feet_report() -> Dictionary:
+	var g := _ground_y(global_position, null, 0.0)
+	var feet := INF
+	for b in ["LeftToeBase", "RightToeBase"]:
+		feet = minf(feet, body.bone_world(b).y)
+	var root := body.global_position.y
+	var knees := INF
+	var hips := body.bone_world("Hips").y
+	for b in ["LeftLeg", "RightLeg"]:
+		knees = minf(knees, hips - body.bone_world(b).y)
+	return {"ground": g, "root_gap": root - g, "toe_gap": feet - g, "sit_w": body.sit_w, "lean_w": body.lean_w,
+		"air_w": air_w, "hip_over_knee": knees, "on_floor": is_on_floor(), "busy": busy}
 
 ## One frame of the getting-in/out sequence: runs the current step, moves on when it is done.
 func _transition(delta: float) -> void:
@@ -614,11 +644,19 @@ func _transition(delta: float) -> void:
 			var a: Vector3 = st["a"]
 			var b: Vector3 = st["b"]
 			global_position = cx * a.lerp(b, k)
-			global_position.y = 0.0
+			global_position.y = lerpf(cx.origin.y, float(_tr["gy"]), s) if _tr.has("gy") else 0.0
+			if st.get("close", false):
+				# Phase 10am: the door swings shut while he steps back clear of it
+				CarModels.set_door(c.visual, _tr["side"], lerpf(float(_tr["door"]), 0.0, s))
+				if k >= 1.0:
+					_tr["door"] = 0.0
+					Sfx.play3d(c, Sfx.v3("door_close"), -4.0, 0.04, 8.0)
 			var dir := cx.basis * (b - a)
 			if dir.length() > 0.05:
 				body.rotation.y = lerp_angle(body.rotation.y, _yaw_of(dir), clampf(delta * 12.0, 0.0, 1.0))
 			anim = 1.0
+			if st.get("close", false) and k > 0.6:
+				anim = 0.0   # Phase 10am: feet come together for the stand at the end of the step out
 		"door":
 			var from: float = _tr["door"]
 			CarModels.set_door(c.visual, _tr["side"], lerpf(from, float(st["open"]), s))
@@ -637,6 +675,19 @@ func _transition(delta: float) -> void:
 			var sx := signf(at.x)
 			global_position = cx * (at + Vector3(-sx * 0.12 * w, 0.0, 0.0))
 			global_position.y = 0.0
+		"rise":
+			# Phase 10am: out of the seat and through the opening in one move: the hips come up from
+			# seat height to standing, the thighs drop, the head ducks under the frame at the sill
+			var a3: Vector3 = st["a"]
+			var b3: Vector3 = st["b"]
+			global_position = cx * a3.lerp(b3, s)
+			global_position.y = cx.origin.y
+			var w3 := 1.0 - s
+			body.sit_w = w3
+			body.position.y = -float(st["sink"]) * w3
+			body.rotation.y = lerp_angle(float(st["yaw0"]), float(st["yaw1"]), s)
+			body.lean_w = 0.6 * sin(PI * clampf(k * 1.4, 0.0, 1.0))
+			anim = 0.6 * k
 		"slide":
 			var a2: Vector3 = st["a"]
 			var b2: Vector3 = st["b"]

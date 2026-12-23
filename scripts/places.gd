@@ -25,13 +25,14 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 		match String(l["id"]):
 			"laleh_park": n = _park(80.0, 40)
 			"eram_park":   # Phase 10ap: the Ferris wheel and the lake of the owner's pack images
-				n = _park(105.0, 60, [[ERAM_WHEEL, 26.0], [ERAM_LAKE, ERAM_LAKE_R + 4.0]])
+				n = _park(105.0, 60, [[ERAM_WHEEL, 26.0], [ERAM_LAKE, ERAM_LAKE_R + 10.0], [ERAM_SIGN, 10.0]])
 				var fw: Node3D = FerrisWheel.new()
 				n.add_child(fw)
 				fw.position = ERAM_WHEEL
 				fw.rotation.y = 0.5
 				n.add_child(_lake(ERAM_LAKE_R))
 				(n.get_child(n.get_child_count() - 1) as Node3D).position = ERAM_LAKE
+				n.add_child(_eram_front())   # Phase 10au: name sign and food kiosks by the lake
 			# v9.5 gate B: the owner's models replace the code-built gate, stadium and terminal
 			"univ_tehran":   # Phase 10h (owner: "like the real one"): Farzami's two concrete wings, built in code
 				n = _ut_gate()
@@ -219,6 +220,75 @@ const FerrisWheel := preload("res://scripts/ferris_wheel.gd")
 const ERAM_WHEEL := Vector3(40.0, 0, -30.0)   # park-local, north-east part of the lawn
 const ERAM_LAKE := Vector3(-30.0, 0, 25.0)
 const ERAM_LAKE_R := 28.0
+
+## Phase 10au: Eram Park's front after the owner's pack images 05 and 14: a lit name sign «پارک ارم»
+## on two stone piers at the south edge of the lawn, and four food kiosks on the lake's south shore,
+## each with a lit sign strip and a name (آش، بستنی، چای، ذرت). Park-local; ~0.4k tris, about eight
+## draws in view (stone, kiosks, lit strips, five labels), to 350 m.
+const ERAM_SIGN := Vector3(0.0, 0, 98.0)
+const KIOSK_NAMES := ["آش", "بستنی", "چای", "ذرت"]
+
+static func _eram_front() -> Node3D:
+	var n := Node3D.new()
+	n.name = "EramFront"
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lit := SurfaceTool.new()
+	lit.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	var stone := Color(0.80, 0.76, 0.68)
+	# the name sign: two piers and a dark panel between them, a warm lit edge under the letters
+	var s0 := ERAM_SIGN
+	for sx in [-5.5, 5.5]:
+		MeshKit.box(st, s0 + Vector3(sx - 0.7, 0, -0.7), s0 + Vector3(sx + 0.7, 4.2, 0.7), stone)
+		_wall(body, Vector3(1.4, 4.2, 1.4), s0 + Vector3(sx, 2.1, 0))
+	MeshKit.box(st, s0 + Vector3(-4.8, 2.0, -0.25), s0 + Vector3(4.8, 3.9, 0.25), Color(0.12, 0.16, 0.14))
+	MeshKit.box(lit, s0 + Vector3(-4.6, 2.05, 0.26), s0 + Vector3(4.6, 2.15, 0.3), Color(1.0, 0.80, 0.45), false)
+	# kiosks on the lake's south shore, facing away from the water (+z)
+	for i in KIOSK_NAMES.size():
+		var c := ERAM_LAKE + Vector3(-18.0 + i * 12.0, 0, ERAM_LAKE_R + 6.0)
+		MeshKit.box(st, c + Vector3(-1.6, 0, -1.3), c + Vector3(1.6, 2.6, 1.3), Color(0.93, 0.91, 0.86))
+		MeshKit.box(st, c + Vector3(-1.8, 2.6, -1.5), c + Vector3(1.8, 2.85, 1.7), Color(0.55, 0.32, 0.20))
+		MeshKit.box(lit, c + Vector3(-1.4, 1.0, 1.3), c + Vector3(1.4, 2.0, 1.34), Color(1.0, 0.86, 0.6), false)   # lit window
+		MeshKit.box(lit, c + Vector3(-1.75, 2.85, 1.55), c + Vector3(1.75, 3.45, 1.7), Color(0.95, 0.42, 0.20) if i % 2 == 0 else Color(0.25, 0.60, 0.85), false)
+		_wall(body, Vector3(3.2, 2.6, 2.6), c + Vector3(0, 1.3, 0))
+	var stone_mi := MeshKit.mesh_instance(st, MeshKit.material(0.85))
+	n.add_child(stone_mi)
+	var lamp := StandardMaterial3D.new()
+	lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lamp.vertex_color_use_as_albedo = true
+	lamp.vertex_color_is_srgb = true
+	var lit_mi := MeshKit.mesh_instance(lit, lamp)
+	lit_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(lit_mi)
+	var font: Font = load("res://fonts/Vazirmatn-Bold.ttf")
+	var name_l := Label3D.new()
+	name_l.name = "EramName"
+	name_l.text = "پارک ارم"
+	name_l.font = font
+	name_l.font_size = 96
+	name_l.pixel_size = 0.014
+	name_l.modulate = Color(1.0, 0.86, 0.55)
+	name_l.outline_size = 0
+	name_l.double_sided = false
+	name_l.position = s0 + Vector3(0, 2.95, 0.3)
+	n.add_child(name_l)
+	for i in KIOSK_NAMES.size():
+		var l := Label3D.new()
+		l.text = KIOSK_NAMES[i]
+		l.font = font
+		l.font_size = 64
+		l.pixel_size = 0.009
+		l.modulate = Color(1, 1, 1)
+		l.outline_size = 0
+		l.double_sided = false
+		l.position = ERAM_LAKE + Vector3(-18.0 + i * 12.0, 3.15, ERAM_LAKE_R + 7.75)
+		n.add_child(l)
+	for c in n.get_children():
+		if c is GeometryInstance3D:
+			(c as GeometryInstance3D).visibility_range_end = 350.0
+	return n
 
 ## Phase 10ap: a still lake (a dark, glossy blue disc a little over the lawn) with a stone edge.
 static func _lake(r: float) -> Node3D:

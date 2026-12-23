@@ -3204,7 +3204,7 @@ func _smoke() -> void:
 		for part in ["Frame", "Wheel"]:
 			fw_tris += (fw.get_node(part) as MeshInstance3D).mesh.get_faces().size() / 3
 		fw_tris += (fw.get_node("Cabins") as MultiMeshInstance3D).multimesh.mesh.get_faces().size() / 3 * Places.FerrisWheel.CABINS
-	var lake_ok: bool = eram != null and eram.get_node_or_null("Lake") != null
+	var lake_ok: bool = eram != null and eram.get_node_or_null("Lake") != null and eram.get_node_or_null("EramFront/EramName") != null   # 10au: and the name sign
 	print("SMOKE ERAM wheel=%s tris=%d lake=%s" % [fw != null, fw_tris, lake_ok])
 	# Phase 10aq: Mehrabad's control tower (owner's pack image 05)
 	var tower := get_node_or_null("Places/Place_mehrabad_airport/ControlTower") as Node3D

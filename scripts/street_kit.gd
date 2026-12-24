@@ -24,13 +24,18 @@ const KINDS := {
 	                                          # in a few roundabouts where the island fits (scaled 0.5-1)
 	"mkt": ["market_street", 160.0],     # 10cc 06_market_street: one side's four shops (building, glass,
 	                                     # sign board, awning, windows, crates) along Sattarkhan
+	"old": ["south_street", 160.0],      # 10ce 07_south_tehran_street: one side's four old brick houses
+	                                     # (blue metal doors, couriers' motorbikes) on south side streets
 }
-const ORDER := ["rail", "pole", "ptree", "tlight", "bump", "hole", "bus", "fount", "mkt"]
+const ORDER := ["rail", "pole", "ptree", "tlight", "bump", "hole", "bus", "fount", "mkt", "old"]
+## 10ce: the house row of 07 the same way as the market row: its -x side, fronts on local x = 0 facing +x
+## (motorbikes out to x 1.0, houses back to x -6.05), the 28 m row centred on z = 0; no alley, no pole.
+const SIDE_ROWS := {"mkt": [["road", "dash", "sidewalk", "light_"], Vector3(6.5, 0.0, -16.0)],
+	"old": [["road", "utility_"], Vector3(2.95, 0.0, -14.0)]}
 ## 10cc: the market module's own road, paint, sidewalks and lamps are left out, and only its -x side is
 ## kept, moved so the shop fronts stand on local x = 0 facing +x (awnings and crates out to x 1.45, the
 ## buildings back to x -6.0) and the 32 m row is centred on z = 0.
-const MKT_DROP := ["road", "dash", "sidewalk", "light_"]
-const MKT_SHIFT := Vector3(6.5, 0.0, -16.0)
+
 ## 10bx: the fountain module's own asphalt and lane paint are left out (the map's roads are already there)
 const SKIP_MATS := {"fount": ["asphalt", "lane_line_white"]}
 
@@ -48,8 +53,8 @@ static func mesh(kind: String) -> ArrayMesh:
 	var ps: PackedScene = load(path) as PackedScene if ResourceLoader.exists(path) else null
 	if ps:
 		var root := ps.instantiate()
-		if kind == "mkt":
-			_market_side(root)
+		if SIDE_ROWS.has(kind):
+			_side_row(root, SIDE_ROWS[kind][0], SIDE_ROWS[kind][1])
 		# the traffic light's lamps are on its +z face: mirrored in z so they face the drivers while
 		# the arm (+x) reaches over the road from the right-hand kerb
 		am = _merge(root, Vector3(1, 1, -1) if kind == "tlight" else Vector3.ONE, SKIP_MATS.get(kind, []))
@@ -61,18 +66,18 @@ static func mesh(kind: String) -> ArrayMesh:
 	_meshes[kind] = am
 	return am
 
-## 10cc: keeps the market module's -x row of shops, minus its road pieces and lamps, moved by MKT_SHIFT.
-static func _market_side(root: Node) -> void:
+## 10cc: keeps a street module's -x row (market shops, old houses), minus its road pieces, moved by shift.
+static func _side_row(root: Node, drops: Array, shift: Vector3) -> void:
 	for c in root.get_children():
 		var drop := not (c is Node3D) or (c as Node3D).position.x > 0.0
-		for pre: String in MKT_DROP:
+		for pre: String in drops:
 			if String(c.name).begins_with(pre):
 				drop = true
 		if drop:
 			root.remove_child(c)
 			c.free()
 	if root is Node3D:
-		(root as Node3D).position += MKT_SHIFT
+		(root as Node3D).position += shift
 
 ## 10bx: the kit's Persian street-name sign (09_prop_persian_sign) for Streamer's street signs, scaled
 ## 0.8 so its board (2.0 x 0.96 m, centre 2.56 m) matches the old one; mirrored in z so the blue face is on
@@ -317,4 +322,6 @@ static func shape(kind: String, xf: Transform3D) -> Array:
 			return [xf.origin, 3.2 * xf.basis.get_scale().x]   # the basin
 		"mkt":
 			return ["box", xf * Transform3D(Basis(), Vector3(-3.0, 2.0, 0)), Vector3(6.0, 4.0, 31.0)]   # the buildings
+		"old":
+			return ["box", xf * Transform3D(Basis(), Vector3(-3.05, 2.0, 0)), Vector3(6.0, 4.0, 27.6)]   # the houses
 	return []

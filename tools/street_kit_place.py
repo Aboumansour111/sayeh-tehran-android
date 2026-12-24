@@ -285,6 +285,7 @@ def plan(tiles, ix):
                         add("tlight", x, z, yaw_x(-rx, -rz))
     print("KIT fountains", fountains(tiles, ix, add))
     print("KIT markets", markets(tiles, ix, add))
+    print("KIT old houses", old_rows(tiles, ix, add))
     return out
 
 
@@ -340,14 +341,14 @@ MKT_LEN = 32.0
 MKT_STEP = 34.0
 
 
-def mkt_points(x, z, yaw):
+def mkt_points(x, z, yaw, back=-6.0, front=1.65, half=16.0):
     """Footprint samples of a market row at (x, z, yaw): local x -6.0 .. 1.65, z -16 .. 16 (the
     shop fronts on x 0, the crates out to 1.65); the samples with x > 0 come last (17 of them)."""
     cy, sy = math.cos(yaw), math.sin(yaw)
     pts = []
-    for lx in (-6.0, -4.0, -2.0, 0.0, 1.65):
+    for lx in (back, back * 2.0 / 3.0, back / 3.0, 0.0, front):
         for k in range(17):
-            lz = -16.0 + 2.0 * k
+            lz = -half + half / 8.0 * k
             # Basis(UP, yaw): local x -> (cos, -sin), local z -> (sin, cos)
             pts.append((x + lx * cy + lz * sy, z - lx * sy + lz * cy))
     return pts
@@ -399,6 +400,77 @@ def markets(tiles, ix, add):
     return placed
 
 
+OLD_FRONT = 4.1       # 10ce: house fronts beyond the asphalt edge of a side street (sidewalk 3.5 m)
+OLD_MIN_Z = 700.0     # south Tehran: the map's +z is south; Abuzar and Beryanak lie at z 950 .. 1580
+OLD_CAP = 40
+OLD_PER_ROAD = 2
+
+
+def old_points(x, z, yaw):
+    return mkt_points(x, z, yaw, back=-6.05, front=1.0, half=14.0)
+
+
+def old_rows(tiles, ix, add):
+    """10ce: rows of the 07 house module on south side streets (class 3), both sides, the whole row
+    clear of every building (0.3 m) and every other road and its sidewalk (0.5 m); the houses behind
+    their own street's sidewalk, the motorbikes on it, 0.5 m off the asphalt. At most OLD_PER_ROAD
+    rows a street and OLD_CAP in all, the streets taken in order of a hash so they spread out."""
+    cands = []
+    rid = -1
+    for fn, t in tiles.items():
+        for r in t["roads"]:
+            rid += 1
+            if int(r[0]) != 3:
+                continue
+            pts = r[2]
+            if min(pts[1::2]) < OLD_MIN_Z:
+                continue
+            cands.append((hash_str(fn + str(rid)), rid, float(r[1]) * 0.5, pts))
+    cands.sort()
+    placed = 0
+    for _, rid, hw, pts in cands:
+        if placed >= OLD_CAP:
+            break
+        here = 0
+        for i in range(1, len(pts) // 2):
+            if here >= OLD_PER_ROAD or placed >= OLD_CAP:
+                break
+            ax, az, bx, bz = pts[i * 2 - 2], pts[i * 2 - 1], pts[i * 2], pts[i * 2 + 1]
+            L = math.hypot(bx - ax, bz - az)
+            if L < 36.0:
+                continue
+            dx, dz = (bx - ax) / L, (bz - az) / L
+            u = L * 0.5
+            for sgn in (1.0, -1.0):
+                if here >= OLD_PER_ROAD or placed >= OLD_CAP:
+                    break
+                nx, nz = -dz * sgn, dx * sgn
+                x = ax + dx * u + nx * (hw + OLD_FRONT)
+                z = az + dz * u + nz * (hw + OLD_FRONT)
+                yaw = yaw_x(-nx, -nz)
+                mp = old_points(x, z, yaw)
+                ok = True
+                for j, (px, pz) in enumerate(mp):
+                    own = WALK_EXTRA * 0.5 if j < len(mp) - 17 else ASPHALT_GAP
+                    if not kit_free(px, pz) or ix.building_gap(px, pz) < BUILDING_GAP \
+                            or ix.asphalt_gap(px, pz, skip_rid=rid, walk_cls=(2, 3)) < ASPHALT_GAP \
+                            or ix.asphalt_gap(px, pz) < own:
+                        ok = False
+                        break
+                if ok:
+                    add("old", x, z, yaw)
+                    placed += 1
+                    here += 1
+    return placed
+
+
+def hash_str(s):
+    h = 2166136261
+    for ch in s.encode():
+        h = ((h ^ ch) * 16777619) & 0xFFFFFFFF
+    return h
+
+
 def crossing(ix, x, z, rid, dx, dz):
     """True when (x, z) lies on the asphalt of another road crossing direction (dx, dz) at > 30 deg."""
     for si in ix.near_segs(x, z):
@@ -435,12 +507,14 @@ def verify(out, ix):
                     continue
                 elif kind == "mkt":
                     pts = mkt_points(x, z, yaw)
+                elif kind == "old":
+                    pts = old_points(x, z, yaw)
                 elif kind == "fount":
                     r7 = 7.0 * it[3]
                     pts = [(x + r7 * math.cos(a * math.pi / 8), z + r7 * math.sin(a * math.pi / 8)) for a in range(16)]
                 else:
                     pts = [(x, z)]
-                rad = {"rail": 0.06, "pole": 0.09, "ptree": 0.14, "tlight": 0.08, "bus": 0.0, "fount": 0.0, "mkt": 0.0}[kind]
+                rad = {"rail": 0.06, "pole": 0.09, "ptree": 0.14, "tlight": 0.08, "bus": 0.0, "fount": 0.0, "mkt": 0.0, "old": 0.0}[kind]
                 for (px, pz) in pts:
                     a = ix.asphalt_gap(px, pz) - rad
                     b = ix.building_gap(px, pz) - (1.68 if kind == "ptree" else rad)

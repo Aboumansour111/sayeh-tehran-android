@@ -42,11 +42,17 @@ static func frame() -> void:
 	_cur.clear()
 
 ## "cars 3.1  npc 1.2 ..." in ms per frame since the last call (ASCII digits), then the sums reset.
+## 10bw: the parts are averages per frame; their sum is shown as "game". Performance.TIME_PROCESS is the
+## slowest frame of each second (process + draw), so it is shown apart by the HUD and never subtracted here.
 static func part_line() -> String:
 	var n := maxi(_part_frames, 1)
 	var out := PackedStringArray()
+	var game := 0.0
 	for k in PARTS:
-		out.append("%s %.1f" % [k, _acc.get(k, 0) / 1000.0 / n])
+		var ms: float = _acc.get(k, 0) / 1000.0 / n
+		game += ms
+		out.append("%s %.1f" % [k, ms])
+	out.append("| game %.1f" % game)
 	var worst := "  | worst %.1f (%s)" % [_worst_us / 1000.0, _worst_part] if _worst_us > 0 else ""
 	_acc.clear()
 	_part_frames = 0

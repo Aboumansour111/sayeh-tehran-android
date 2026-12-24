@@ -16,6 +16,10 @@ var done := {}            # mission id -> times finished
 var flags := {}           # story flags ("office", "chapter1_done")
 var changed := true       # HUD redraws its line only when this is set
 
+## 10bw: the first game code that runs (autoloads load before the main scene): the boot trace starts here.
+func _enter_tree() -> void:
+	BootTrace.early()
+
 func reset() -> void:
 	money = START_MONEY
 	rep = START_REP

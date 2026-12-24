@@ -96,7 +96,14 @@ func _process_timed(delta: float) -> void:
 	# then every 2nd/4th frame, and beyond their 80 m visibility range every 30th frame (staggered) without
 	# animation. Skipped time is added up so they keep their pace.
 	if fixed:
-		body.animate(delta, 0.0)
+		# 10bw: a fixed (posed) figure idles every 2nd frame near the camera, not at all beyond 45 m
+		_acc += delta
+		_tick += 1
+		if _tick % 2 == 0 and global_position.distance_squared_to(focus) < 45.0 * 45.0:
+			body.animate(_acc, 0.0)
+			_acc = 0.0
+		elif _acc > 1.0:
+			_acc = 0.0
 		return
 	_acc += delta
 	_tick += 1

@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""Phase 10bw: places the owner's street-kit props (docs/design/streets_kit) on the map, offline.
+
+Reads assets/map/t_*.json (roads: [class, width, [x0, z0, x1, z1, ...], name]; bld: 7 floats per box:
+x, z, w, d, height, yaw, type) and writes, next to each tile t_X_Z.json, k_X_Z.json with the props
+to build there: {kind: [[x, z, yaw], ...]} (yaw about +Y in radians, Godot's Basis(Vector3.UP, yaw)).
+Streamer reads it on the tile-parse thread.
+
+  rail   09_prop_guardrail_8m  along the expressways (class 1), both sides, 8 m pieces end to end
+  pole   09_prop_light_pole    along the expressways, every 40 m, arm over the road
+  ptree  09_prop_plane_tree    along the expressways, every 40 m between the poles, on the verge
+  tlight 09_prop_traffic_light where a main street (class 2) runs into another road, on the right
+  bump   09_prop_speed_bump    across a side street (class 3), one in the middle of a long stretch
+  hole   09_prop_manhole       on side streets (class 3), every ~70 m, off the centre line
+  bus    09_prop_bus_stop      on a few named main streets, on the sidewalk, open side to the road
+
+Every standing prop is checked against every road of the map (asphalt at least 0.5 m away; the
+sidewalk strip of a main or side street, where the lamps and plane trees already stand, is kept clear
+too) and every building box (at least 0.3 m away; a plane tree's crown 0.3 m). Speed bumps and
+manholes lie on their own street's asphalt by design, away from any other road (no junction).
+Run from the repo root: python3 tools/street_kit_place.py  (prints the counts and the check).
+"""
+import glob
+import json
+import math
+import os
+
+MAP = "assets/map"
+WALK_EXTRA = 7.0          # Streamer.WALK_EXTRA: sidewalk strip beyond the asphalt, both sides together
+G = 32.0                  # grid cell for the road and building lookups
+ASPHALT_GAP = 0.5         # owner: props at least 0.5 m from asphalt
+BUILDING_GAP = 0.3        # owner: props at least 0.3 m from buildings
+# Gantries (places.gd EXPWY_GANTRIES, KhalijFarsGantry) and the procedural Azadi Square: no kit there
+GANTRIES = [(-591.49, -2259.66), (-1115.60, -1973.50), (1368.01, -1297.24), (-1813.5, 1885.93)]
+SHOP_STOPS = [(1185.3, 1512.0), (1278.0, 959.3), (825.3, 1214.7)]   # 10bv bus stops (their streets)
+BUS_STREETS = ["خیابان آزادی", "ستارخان", "کارگر شمالی", "خیابان قزوین", "بلوار معلم",
+               "بلوار آیت الله کاشانی", "بلوار الغدیر", "بلوار سیمون بولیوار"]
+
+
+def load():
+    tiles = {}
+    for f in sorted(glob.glob(os.path.join(MAP, "t_*.json"))):
+        tiles[os.path.basename(f)] = json.load(open(f))
+    return tiles
+
+
+class Index:
+    def __init__(self, tiles):
+        self.segs = []      # (ax, az, bx, bz, hw, cls, road id)
+        self.sg = {}
+        self.bl = []        # (cx, cz, hx, hz, yaw)
+        self.bg = {}
+        rid = 0
+        for fn, t in tiles.items():
+            for r in t["roads"]:
+                pts = r[2]
+                hw = float(r[1]) * 0.5
+                for i in range(1, len(pts) // 2):
+                    s = (pts[i * 2 - 2], pts[i * 2 - 1], pts[i * 2], pts[i * 2 + 1], hw, int(r[0]), rid)
+                    self._put(self.sg, len(self.segs), min(s[0], s[2]) - hw - 6, min(s[1], s[3]) - hw - 6,
+                              max(s[0], s[2]) + hw + 6, max(s[1], s[3]) + hw + 6)
+                    self.segs.append(s)
+                rid += 1
+            b = t["bld"]
+            for i in range(len(b) // 7):
+                x, z, w, d, h, yaw = b[i * 7:i * 7 + 6]
+                rad = 0.5 * math.hypot(w, d)
+                self._put(self.bg, len(self.bl), x - rad, z - rad, x + rad, z + rad)
+                self.bl.append((x, z, w * 0.5, d * 0.5, yaw))
+
+    @staticmethod
+    def _put(grid, idx, x0, z0, x1, z1):
+        for gx in range(math.floor(x0 / G), math.floor(x1 / G) + 1):
+            for gz in range(math.floor(z0 / G), math.floor(z1 / G) + 1):
+                grid.setdefault((gx, gz), []).append(idx)
+
+    def near_segs(self, x, z):
+        return self.sg.get((math.floor(x / G), math.floor(z / G)), [])
+
+    def asphalt_gap(self, x, z, skip_rid=-1, walk_cls=()):
+        """Distance from (x, z) to the nearest asphalt edge (negative inside); roads of a class in
+        walk_cls count their sidewalk strip as asphalt too."""
+        best = 1e9
+        for si in self.near_segs(x, z):
+            ax, az, bx, bz, hw, cls, rid = self.segs[si]
+            if rid == skip_rid:
+                continue
+            dx, dz = bx - ax, bz - az
+            l2 = dx * dx + dz * dz
+            t = 0.0 if l2 < 1e-6 else max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / l2))
+            d = math.hypot(x - ax - t * dx, z - az - t * dz) - hw
+            if cls in walk_cls:
+                d -= WALK_EXTRA * 0.5
+            best = min(best, d)
+        return best
+
+    def building_gap(self, x, z):
+        """Distance from (x, z) to the nearest building box (negative inside)."""
+        best = 1e9
+        for bi in self.bg.get((math.floor(x / G), math.floor(z / G)), []):
+            cx, cz, hx, hz, yaw = self.bl[bi]
+            dx, dz = x - cx, z - cz
+            # Basis(UP, yaw): local x axis = (cos, -sin), local z axis = (sin, cos)
+            lx = dx * math.cos(yaw) - dz * math.sin(yaw)
+            lz = dx * math.sin(yaw) + dz * math.cos(yaw)
+            ox, oz = abs(lx) - hx, abs(lz) - hz
+            if ox <= 0 and oz <= 0:
+                d = max(ox, oz)
+            else:
+                d = math.hypot(max(ox, 0.0), max(oz, 0.0))
+            best = min(best, d)
+        return best
+
+
+def yaw_x(ux, uz):
+    """yaw whose model +X axis points along (ux, uz)."""
+    return math.atan2(-uz, ux)
+
+
+def yaw_z(ux, uz):
+    """yaw whose model +Z axis points along (ux, uz)."""
+    return math.atan2(ux, uz)
+
+
+def kit_free(x, z):
+    for gx, gz in GANTRIES:
+        if math.hypot(x - gx, z - gz) < 30.0:
+            return False
+    # Azadi Square and its four avenues are built by city.gd, not from the map
+    if (x / 165.0) ** 2 + (z / 145.0) ** 2 < 1.0:
+        return False
+    if (abs(x) < 25.0 and abs(z) < 410.0) or (abs(z) < 25.0 and abs(x) < 410.0):
+        return False
+    return True
+
+
+def tile_of(x, z):
+    return "t_%d_%d.json" % (math.floor(x / 640.0), math.floor(z / 640.0))
+
+
+def plan(tiles, ix):
+    out = {}
+    fails = []
+
+    def add(kind, x, z, yaw):
+        out.setdefault(tile_of(x, z), {}).setdefault(kind, []).append([round(x, 2), round(z, 2), round(yaw, 4)])
+
+    def standing_ok(pts, own_rid, own_gap, crown=0.0, walk_cls=(2, 3), rad=0.15):
+        """Every sample point: own road's asphalt >= own_gap, every other road's asphalt (and the
+        sidewalks of walk_cls) >= 0.5 m, buildings >= 0.3 m (+ crown)."""
+        for (x, z) in pts:
+            if not kit_free(x, z):
+                return False
+            if ix.asphalt_gap(x, z, skip_rid=own_rid, walk_cls=walk_cls) - rad < ASPHALT_GAP:
+                return False
+            if own_rid >= 0 and own_gap is not None and ix.asphalt_gap(x, z) - rad < min(own_gap, ASPHALT_GAP):
+                return False
+            if ix.building_gap(x, z) - rad < BUILDING_GAP + crown:
+                return False
+        return True
+
+    rid = -1
+    bus_done = set()
+    for fn, t in tiles.items():
+        for r in t["roads"]:
+            rid += 1
+            cls = int(r[0])
+            hw = float(r[1]) * 0.5
+            pts = r[2]
+            name = r[3] if len(r) > 3 else ""
+            n = len(pts) // 2
+            total = 0.0
+            for i in range(1, n):
+                ax, az, bx, bz = pts[i * 2 - 2], pts[i * 2 - 1], pts[i * 2], pts[i * 2 + 1]
+                L = math.hypot(bx - ax, bz - az)
+                if L < 1.0:
+                    continue
+                dx, dz = (bx - ax) / L, (bz - az) / L
+                sx, sz = -dz, dx   # left normal
+                if cls == 1:
+                    # guardrail pieces, 8 m each, centred on the segment, 2 m clear of its ends
+                    npc = int((L - 4.0) // 8.0)
+                    st = (L - npc * 8.0) * 0.5
+                    for k in range(npc):
+                        for sgn in (-1.0, 1.0):
+                            off = hw + 0.7
+                            x0 = ax + dx * (st + k * 8.0) + sx * off * sgn
+                            z0 = az + dz * (st + k * 8.0) + sz * off * sgn
+                            samp = [(x0 + dx * u, z0 + dz * u) for u in (0.0, 2.0, 4.0, 6.0, 8.0)]
+                            if standing_ok(samp, rid, ASPHALT_GAP, walk_cls=(2, 3)):
+                                add("rail", x0, z0, yaw_z(dx, dz))
+                    # light poles every 40 m and plane trees between them
+                    u = 20.0 - (total % 40.0)
+                    while u < L - 3.0:
+                        if u > 3.0:
+                            for sgn in (-1.0, 1.0):
+                                off = hw + 1.6
+                                x = ax + dx * u + sx * off * sgn
+                                z = az + dz * u + sz * off * sgn
+                                if standing_ok([(x, z)], rid, ASPHALT_GAP):
+                                    add("pole", x, z, yaw_x(-sx * sgn, -sz * sgn))
+                        ut = u + 20.0
+                        if 3.0 < ut < L - 3.0:
+                            for sgn in (-1.0, 1.0):
+                                off = hw + 3.2
+                                x = ax + dx * ut + sx * off * sgn
+                                z = az + dz * ut + sz * off * sgn
+                                # trunk 0.5 m off asphalt, crown (r 1.68) 0.3 m off buildings
+                                if standing_ok([(x, z)], rid, ASPHALT_GAP, crown=1.7):
+                                    add("ptree", x, z, ((int(x * 7 + z * 3)) % 628) / 100.0)
+                        u += 40.0
+                elif cls == 3:
+                    # manholes every ~70 m (alternating 1.8 m either side of the centre line)
+                    u = 35.0 - (total % 70.0)
+                    while u < L - 12.0:
+                        if u > 12.0:
+                            sgn = 1.0 if int((total + u) / 70.0) % 2 == 0 else -1.0
+                            x = ax + dx * u + sx * 1.8 * sgn
+                            z = az + dz * u + sz * 1.8 * sgn
+                            if kit_free(x, z) and ix.asphalt_gap(x, z, skip_rid=rid, walk_cls=(1, 2, 3)) > 6.0:
+                                add("hole", x, z, yaw_z(dx, dz))
+                        u += 70.0
+                    # one speed bump in the middle of a long straight stretch
+                    if L >= 90.0:
+                        x = ax + dx * L * 0.5
+                        z = az + dz * L * 0.5
+                        ok = kit_free(x, z)
+                        for v in (-3.5, 0.0, 3.5):
+                            if ix.asphalt_gap(x + sx * v, z + sz * v, skip_rid=rid, walk_cls=(1, 2, 3)) < 15.0:
+                                ok = False
+                        if ok:
+                            add("bump", x, z, yaw_x(sx, sz))
+                elif cls == 2 and name in BUS_STREETS and name not in bus_done and L >= 70.0:
+                    # the kit bus stop, sidewalk on the right side, open side (+x) to the road
+                    for sgn in (-1.0, 1.0):
+                        if name in bus_done:
+                            break
+                        off = hw + 2.3
+                        x = ax + dx * L * 0.5 + sx * off * sgn
+                        z = az + dz * L * 0.5 + sz * off * sgn
+                        if min(math.hypot(x - a, z - b) for a, b in SHOP_STOPS) < 60.0:
+                            continue
+                        ox, oz = -sx * sgn, -sz * sgn            # model +x: toward the road
+                        lx, lz = dz * -1.0, dx                   # unused, kept for clarity
+                        yaw = yaw_x(ox, oz)
+                        # footprint: x -1.1..1.1, z -3.24..3.1 in the model frame
+                        cy, sy = math.cos(yaw), math.sin(yaw)
+                        foot = []
+                        for mx in (-1.1, 0.0, 1.1):
+                            for mz in (-3.24, -1.6, 0.0, 1.6, 3.1):
+                                foot.append((x + mx * cy + mz * sy, z - mx * sy + mz * cy))
+                        if standing_ok(foot, rid, ASPHALT_GAP, walk_cls=(3,)):
+                            add("bus", x, z, yaw)
+                            bus_done.add(name)
+                total += L
+            # traffic lights where a main street runs into another road
+            if cls == 2 and n >= 2:
+                for e in (0, 1):
+                    i0, i1 = (0, 1) if e == 0 else (n - 1, n - 2)
+                    px, pz = pts[i0 * 2], pts[i0 * 2 + 1]
+                    qx, qz = pts[i1 * 2], pts[i1 * 2 + 1]
+                    L = math.hypot(qx - px, qz - pz)
+                    if L < 25.0:
+                        continue
+                    dx, dz = (qx - px) / L, (qz - pz) / L   # inward
+                    if not crossing(ix, px, pz, rid, dx, dz):
+                        continue
+                    s = 1.0
+                    while s < 30.0 and crossing(ix, px + dx * s, pz + dz * s, rid, dx, dz):
+                        s += 1.0
+                    if s >= L - 10.0:
+                        continue
+                    tx, tz = -dx, -dz                      # travel toward the junction
+                    rx, rz = -tz, tx                       # driver's right
+                    x = px + dx * (s + 2.0) + rx * (hw + 1.2)
+                    z = pz + dz * (s + 2.0) + rz * (hw + 1.2)
+                    if standing_ok([(x, z)], rid, ASPHALT_GAP, walk_cls=()):
+                        # arm (+x) over the road; the heads (on +z, z-mirrored mesh) face the drivers
+                        add("tlight", x, z, yaw_x(-rx, -rz))
+    return out
+
+
+def crossing(ix, x, z, rid, dx, dz):
+    """True when (x, z) lies on the asphalt of another road crossing direction (dx, dz) at > 30 deg."""
+    for si in ix.near_segs(x, z):
+        ax, az, bx, bz, hw, cls, r2 = ix.segs[si]
+        if r2 == rid:
+            continue
+        ux, uz = bx - ax, bz - az
+        l2 = ux * ux + uz * uz
+        if l2 < 0.01:
+            continue
+        t = max(0.0, min(1.0, ((x - ax) * ux + (z - az) * uz) / l2))
+        if math.hypot(x - ax - t * ux, z - az - t * uz) < hw - 0.3:
+            ln = math.sqrt(l2)
+            if abs((ux * dx + uz * dz) / ln) < 0.87:
+                return True
+    return False
+
+
+def verify(out, ix):
+    """Independent re-check of every standing prop (sample points of its footprint, its radius off;
+    for a plane tree the crown radius against the buildings)."""
+    bad = []
+    worst = {}
+    for fn, kinds in out.items():
+        for kind, items in kinds.items():
+            for x, z, yaw in items:
+                cy, sy = math.cos(yaw), math.sin(yaw)
+                if kind == "rail":
+                    pts = [(x + sy * u, z + cy * u) for u in (0.0, 4.0, 8.0)]
+                elif kind == "bus":
+                    pts = [(x + mx * cy + mz * sy, z - mx * sy + mz * cy) for mx in (-1.1, 1.1) for mz in (-3.24, 3.1)]
+                elif kind in ("bump", "hole"):
+                    continue
+                else:
+                    pts = [(x, z)]
+                rad = {"rail": 0.06, "pole": 0.09, "ptree": 0.14, "tlight": 0.08, "bus": 0.0}[kind]
+                for (px, pz) in pts:
+                    a = ix.asphalt_gap(px, pz) - rad
+                    b = ix.building_gap(px, pz) - (1.68 if kind == "ptree" else rad)
+                    w = worst.setdefault(kind, [1e9, 1e9])
+                    w[0] = min(w[0], a)
+                    w[1] = min(w[1], b)
+                    if a < ASPHALT_GAP - 1e-3 or b < BUILDING_GAP - 1e-3:
+                        bad.append((kind, px, pz, a, b))
+    return bad, worst
+
+
+def main():
+    tiles = load()
+    ix = Index(tiles)
+    out = plan(tiles, ix)
+    bad, worst = verify(out, ix)
+    counts = {}
+    for kinds in out.values():
+        for k, v in kinds.items():
+            counts[k] = counts.get(k, 0) + len(v)
+    size = 0
+    for fn, kinds in sorted(out.items()):
+        kp = os.path.join(MAP, "k_" + fn[2:])
+        json.dump(kinds, open(kp, "w"), separators=(",", ":"), sort_keys=True)
+        size += os.path.getsize(kp)
+    print("KIT counts", json.dumps(counts, sort_keys=True))
+    print("KIT tiles", len(out), "bytes", size)
+    for k, (a, b) in sorted(worst.items()):
+        print("KIT check %-6s nearest asphalt %.2f m, nearest building %.2f m" % (k, a, b))
+    print("KIT violations", len(bad))
+    for b in bad[:10]:
+        print("  ", b)
+
+
+if __name__ == "__main__":
+    main()

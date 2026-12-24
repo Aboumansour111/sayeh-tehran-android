@@ -107,3 +107,8 @@ tools/dev/make_chenar_far.py (leaf colour bled into the clear pixels for mipmaps
 سردر دانشگاه تهران، ترمینال مهرآباد، ورزشگاه آزادی، موتور ۱۲۵ و دوچرخه (assets/models_v2، مجوز CC0؛ متن کامل در assets/models_v2/LICENSE.txt).
 
 - assets/models_v2/props/bus_stop.glb: the owner's own street kit «tehran-streets-models» (09_prop_bus_stop), made for this project.
+- assets/models_v2/props/guardrail_8m.glb, light_pole.glb, plane_tree.glb, traffic_light.glb, speed_bump.glb,
+  manhole.glb (Phase 10bw): the owner's own street kit «tehran-streets-models» (09_prop_guardrail_8m,
+  09_prop_light_pole, 09_prop_plane_tree, 09_prop_traffic_light, 09_prop_speed_bump, 09_prop_manhole), made for
+  this project. Their places (assets/map/k_*.json) are computed from the OpenStreetMap-derived map tiles by
+  tools/street_kit_place.py.

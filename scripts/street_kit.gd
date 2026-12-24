@@ -1,0 +1,240 @@
+class_name StreetKit
+extends RefCounted
+## Phase 10bw: the owner's street kit (docs/design/streets_kit, tehran-streets-models) in the streamed city.
+## tools/street_kit_place.py places the props offline from assets/map/t_*.json (0.5 m off every asphalt,
+## 0.3 m off every building; side-street sidewalks with their lamps and plane trees kept clear) and writes
+## assets/map/k_X_Z.json beside each tile; Streamer reads it on the tile-parse thread and draws each kind
+## as one MultiMesh per 80 m furniture cell, near the camera only, no shadows.
+## Every model is merged on the loading screen into ONE surface (material colours baked into vertex
+## colours, one shared material). On the parse thread all the kit props of an 80 m furniture cell are
+## then baked into one mesh (bake_cells): one draw call per cell for every kind together, no
+## per-instance work on the main thread.
+
+const DIR := "res://assets/models_v2/props/"
+## kind -> [file, its own visibility range (m); since the per-cell bake all kinds share RANGE]
+const KINDS := {
+	"rail": ["guardrail_8m", 130.0],     # 09_prop_guardrail_8m: expressways (class 1), both sides
+	"pole": ["light_pole", 170.0],       # 09_prop_light_pole: expressways, every 40 m
+	"ptree": ["plane_tree", 150.0],      # 09_prop_plane_tree: expressway verges, between the poles
+	"tlight": ["traffic_light", 140.0],  # 09_prop_traffic_light: main streets into a junction
+	"bump": ["speed_bump", 70.0],        # 09_prop_speed_bump: side streets (class 3)
+	"hole": ["manhole", 45.0],           # 09_prop_manhole: side streets
+	"bus": ["bus_stop", 160.0],          # 09_prop_bus_stop: a few more main streets
+}
+const ORDER := ["rail", "pole", "ptree", "tlight", "bump", "hole", "bus"]
+
+static var _meshes := {}
+static var _arrs := {}   # kind -> [verts, normals, colours, indices] of its merged mesh (read by the parse thread)
+static var _mat: StandardMaterial3D
+static var loaded := 0   # smoke test: kinds whose mesh was made
+
+## One merged, vertex-coloured mesh of a kind (null when its file is missing).
+static func mesh(kind: String) -> ArrayMesh:
+	if _meshes.has(kind):
+		return _meshes[kind]
+	var am: ArrayMesh = null
+	var path: String = DIR + str(KINDS[kind][0]) + ".glb"
+	var ps: PackedScene = load(path) as PackedScene if ResourceLoader.exists(path) else null
+	if ps:
+		var root := ps.instantiate()
+		# the traffic light's lamps are on its +z face: mirrored in z so they face the drivers while
+		# the arm (+x) reaches over the road from the right-hand kerb
+		am = _merge(root, Vector3(1, 1, -1) if kind == "tlight" else Vector3.ONE)
+		root.free()
+		if am.get_surface_count() > 0:
+			var a := am.surface_get_arrays(0)
+			_arrs[kind] = [a[Mesh.ARRAY_VERTEX], a[Mesh.ARRAY_NORMAL], a[Mesh.ARRAY_COLOR], a[Mesh.ARRAY_INDEX]]
+		loaded += 1
+	_meshes[kind] = am
+	return am
+
+static func material() -> StandardMaterial3D:
+	if _mat == null:
+		_mat = StandardMaterial3D.new()
+		_mat.vertex_color_use_as_albedo = true
+		_mat.vertex_color_is_srgb = true
+		_mat.roughness = 0.8
+		_mat.albedo_color = Color(1, 1, 1)
+	return _mat
+
+static func _merge(root: Node, mirror: Vector3) -> ArrayMesh:
+	var parts: Array = []
+	_collect(root, Transform3D.IDENTITY, parts)
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var flip := mirror.x * mirror.y * mirror.z < 0.0
+	var mx := Basis.from_scale(mirror)
+	for it in parts:
+		var m: Mesh = it[0]
+		var xf: Transform3D = it[1]
+		var mi: MeshInstance3D = it[2]
+		for s in m.get_surface_count():
+			var arr := m.surface_get_arrays(s)
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var nrm = arr[Mesh.ARRAY_NORMAL]
+			var ind = arr[Mesh.ARRAY_INDEX]
+			var col := Color(0.6, 0.6, 0.6)
+			var mat := mi.get_active_material(s)
+			if mat is BaseMaterial3D:
+				col = (mat as BaseMaterial3D).albedo_color
+				if (mat as BaseMaterial3D).emission_enabled:
+					col = col.lerp((mat as BaseMaterial3D).emission, 0.5)
+			col.a = 1.0
+			var base := verts.size()
+			var nb := xf.basis.inverse().transposed()
+			for k in v.size():
+				verts.append(mx * (xf * v[k]))
+				var n := Vector3.UP
+				if nrm is PackedVector3Array and k < (nrm as PackedVector3Array).size():
+					n = (mx * (nb * (nrm as PackedVector3Array)[k])).normalized()
+				norms.append(n)
+				cols.append(col)
+			if ind is PackedInt32Array and (ind as PackedInt32Array).size() > 0:
+				var ii: PackedInt32Array = ind
+				for t in range(0, ii.size() - 2, 3):
+					if flip:
+						idx.append_array([base + ii[t], base + ii[t + 2], base + ii[t + 1]])
+					else:
+						idx.append_array([base + ii[t], base + ii[t + 1], base + ii[t + 2]])
+			else:
+				for t in range(0, v.size() - 2, 3):
+					if flip:
+						idx.append_array([base + t, base + t + 2, base + t + 1])
+					else:
+						idx.append_array([base + t, base + t + 1, base + t + 2])
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = verts
+	a[Mesh.ARRAY_NORMAL] = norms
+	a[Mesh.ARRAY_COLOR] = cols
+	a[Mesh.ARRAY_INDEX] = idx
+	var am := ArrayMesh.new()
+	if verts.is_empty():
+		return am
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	am.surface_set_material(0, material())
+	return am
+
+static func _collect(n: Node, xf: Transform3D, out: Array) -> void:
+	var here := xf
+	if n is Node3D:
+		here = xf * (n as Node3D).transform
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+		out.append([(n as MeshInstance3D).mesh, here, n])
+	for c in n.get_children():
+		_collect(c, here, out)
+
+## Every kind's mesh, made on the loading screen (Streamer._init_fx), before any tile is parsed.
+static var warmed := false
+static func warm() -> void:
+	for k in ORDER:
+		mesh(k)
+	warmed = true
+
+const CELL := 80.0       # Streamer.FURN_CELL
+const RANGE := 160.0     # one range for the cell's whole kit mesh
+
+## Parse thread: the tile's props, minus those in a clear zone (Streamer.clear_zones, set on the loading
+## screen), baked per 80 m cell: {Vector2i: {"v", "n", "c", "i": arrays, "count": props, "shapes": [...]}}.
+static func bake_cells(kit: Dictionary, zones: Array) -> Dictionary:
+	var out := {}
+	if not warmed:
+		return out
+	for kind in ORDER:
+		if not kit.has(kind) or not _arrs.has(kind):
+			continue
+		var src: Array = _arrs[kind]
+		var sv: PackedVector3Array = src[0]
+		var sn: PackedVector3Array = src[1]
+		var sc: PackedColorArray = src[2]
+		var si: PackedInt32Array = src[3]
+		for it in kit[kind]:
+			var xf := xform(kind, it)
+			var p2 := Vector2(xf.origin.x, xf.origin.z)
+			if _in_zone(zones, p2, 4.0):
+				continue
+			var key := Vector2i(floori(p2.x / CELL), floori(p2.y / CELL))
+			if not out.has(key):
+				out[key] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(),
+					"i": PackedInt32Array(), "count": 0, "shapes": [], "kinds": {}}
+			var c: Dictionary = out[key]
+			var v: PackedVector3Array = c["v"]
+			var n: PackedVector3Array = c["n"]
+			var base := v.size()
+			for k in sv.size():
+				v.append(xf * sv[k])
+				n.append(xf.basis * sn[k])
+			var col: PackedColorArray = c["c"]
+			col.append_array(sc)
+			var ind: PackedInt32Array = c["i"]
+			for k in si.size():
+				ind.append(base + si[k])
+			c["v"] = v
+			c["n"] = n
+			c["c"] = col
+			c["i"] = ind
+			c["count"] = int(c["count"]) + 1
+			c["kinds"][kind] = int(c["kinds"].get(kind, 0)) + 1
+			var sh := shape(kind, xf)
+			if not sh.is_empty():
+				(c["shapes"] as Array).append(sh)
+	return out
+
+static func _in_zone(zones: Array, p: Vector2, r: float) -> bool:
+	for z in zones:
+		var q: Vector2 = (p - (z[0] as Vector2)).rotated(float(z[2]))
+		var h: Vector2 = z[1]
+		if absf(q.x) < h.x + r and absf(q.y) < h.y + r:
+			return true
+	return false
+
+## Main thread: the baked cell as one MeshInstance3D (one draw), drawn to RANGE, no shadows.
+static func cell_node(c: Dictionary) -> MeshInstance3D:
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = c["v"]
+	a[Mesh.ARRAY_NORMAL] = c["n"]
+	a[Mesh.ARRAY_COLOR] = c["c"]
+	a[Mesh.ARRAY_INDEX] = c["i"]
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	am.surface_set_material(0, material())
+	var mi := MeshInstance3D.new()
+	mi.name = "StreetKit"
+	mi.mesh = am
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = RANGE
+	mi.visibility_range_end_margin = 10.0
+	mi.set_meta("kit_count", int(c["count"]))
+	mi.add_to_group("street_kit")
+	return mi
+
+## The props of one tile (parse thread): {kind: [[x, z, yaw], ...]} from k_X_Z.json, or {}.
+static func read_tile(tile_path: String) -> Dictionary:
+	var kp := tile_path.get_base_dir().path_join("k_" + tile_path.get_file().trim_prefix("t_"))
+	if not FileAccess.file_exists(kp):
+		return {}
+	var d = JSON.parse_string(FileAccess.get_file_as_string(kp))
+	return d if d is Dictionary else {}
+
+## The transform of one placed prop: the kit's models stand on y = 0; the road props sit on the asphalt.
+static func xform(kind: String, it: Array) -> Transform3D:
+	var y := 0.0
+	if kind == "bump" or kind == "hole":
+		y = 0.012   # just above the asphalt and its paint
+	return Transform3D(Basis(Vector3.UP, float(it[2])), Vector3(float(it[0]), y, float(it[1])))
+
+## Collision for the standing props (the extra shapes of the tile), in Streamer's format.
+static func shape(kind: String, xf: Transform3D) -> Array:
+	match kind:
+		"rail":
+			return ["box", xf * Transform3D(Basis(), Vector3(0, 0.35, 4.0)), Vector3(0.14, 0.7, 8.0)]
+		"pole", "tlight":
+			return [xf.origin, 0.12]
+		"ptree":
+			return [xf.origin, 0.2]
+		"bus":
+			return ["box", xf * Transform3D(Basis(), Vector3(-0.9, 1.3, 0)), Vector3(0.3, 2.6, 6.3)]
+	return []

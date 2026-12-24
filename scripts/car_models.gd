@@ -245,9 +245,16 @@ const HIDDEN := ["Collision", "ShadowCaster"]
 ## Interior parts never seen (opaque windows, the in-car view is a bonnet camera): not drawn.
 const DROP := ["Dash"]
 
+## 10cb (owner: more varied car colours): white still the most common, as on Tehran streets, then
+## silver, grey and black, then a spread of the colours Iranian cars come in. Index 1 stays white (main.gd).
 const PAINTS := [
-	Color(0.94, 0.94, 0.93), Color(0.94, 0.94, 0.93), Color(0.94, 0.94, 0.93), Color(0.70, 0.72, 0.74),
-	Color(0.10, 0.10, 0.11), Color(0.45, 0.47, 0.50), Color(0.55, 0.12, 0.12), Color(0.16, 0.24, 0.40),
+	Color(0.94, 0.94, 0.93), Color(0.94, 0.94, 0.93), Color(0.94, 0.94, 0.93), Color(0.92, 0.92, 0.90),
+	Color(0.70, 0.72, 0.74), Color(0.62, 0.64, 0.66), Color(0.45, 0.47, 0.50), Color(0.30, 0.31, 0.33),
+	Color(0.10, 0.10, 0.11), Color(0.08, 0.08, 0.10),
+	Color(0.55, 0.12, 0.12), Color(0.38, 0.08, 0.10), Color(0.16, 0.24, 0.40), Color(0.10, 0.14, 0.28),
+	Color(0.42, 0.58, 0.72), Color(0.14, 0.30, 0.22), Color(0.36, 0.40, 0.26), Color(0.76, 0.70, 0.58),
+	Color(0.62, 0.52, 0.40), Color(0.40, 0.28, 0.20), Color(0.80, 0.44, 0.14), Color(0.56, 0.66, 0.42),
+	Color(0.48, 0.20, 0.36), Color(0.22, 0.46, 0.48),
 ]
 const TAXI_YELLOW := Color(0.96, 0.77, 0.12)
 

@@ -15,6 +15,7 @@ var paused := false           # tests and shots
 var shadows_allowed := true   # Phase 10o: the low graphics level turns the sun's shadow pass off
 var _env: Environment
 var _sky: PanoramaSkyMaterial
+static var dome_mat: StandardMaterial3D   # 10bz: the sky dome of render safe "skybg" (phones)
 var _sun: DirectionalLight3D
 var _fill: DirectionalLight3D
 var _acc := 0.0
@@ -85,6 +86,9 @@ func _apply() -> void:
 	Progress.flags["hour"] = snappedf(hour, 0.01)
 	var n := night
 	_sky.energy_multiplier = lerpf(_day["sky"], 0.09, n)
+	if dome_mat:
+		var e := minf(_sky.energy_multiplier, 1.0)
+		dome_mat.albedo_color = Color(e, e, e)
 	_env.ambient_light_energy = lerpf(_day["amb"], 0.30, n)
 	_env.fog_light_color = (_day["fog"] as Color).lerp(Color(0.09, 0.11, 0.18), n)
 	_sun.light_energy = lerpf(_day["sun"], 0.16, n)
@@ -98,7 +102,7 @@ func _apply() -> void:
 		_sun.rotation_degrees.x = -clampf(lerpf(14.0, 4.0, (hour - 16.0) / 3.0), 4.0, 14.0)
 	else:
 		_sun.rotation_degrees.x = -14.0
-	_sun.shadow_enabled = shadows_allowed and n < 0.6 and rain < 0.5
+	_sun.shadow_enabled = shadows_allowed and n < 0.6 and rain < 0.5 and not BootTrace.render_is_off("shadow")
 	if rain > 0.0:   # 10bt: a grey, dimmer sky in the rain
 		_sky.energy_multiplier *= lerpf(1.0, 0.55, rain)
 		_sun.light_energy *= lerpf(1.0, 0.35, rain)

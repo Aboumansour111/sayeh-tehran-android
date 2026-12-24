@@ -178,8 +178,11 @@ static func mark(step: String) -> void:
 ## r3 starts the test afresh with every feature on.
 ## 10bw: "msaa" (3D MSAA off) added; RENDER_BUILD r4 / SAFE_BUILD s3: the first Godot 4.8 build starts both
 ## tests afresh (the flags the 4.8 crash of build 271 left were made by a different engine).
-const RENDER_KEYS := ["adjust", "sky", "fog", "tex", "msaa"]
-const RENDER_BUILD := "r4"
+## 10bz: r5 adds "skybg" (no sky in the renderer, a textured dome instead), "scale" again (3D at full
+## resolution, no upscale copy) and "shadow" (no sun shadows): builds 274/276 died in the first 3D frame
+## even with the r4 keys all off.
+const RENDER_KEYS := ["adjust", "sky", "fog", "tex", "msaa", "skybg", "scale", "shadow"]
+const RENDER_BUILD := "r5"
 ## Phase 5f: a new build clears every safe-mode flag of the builds before it (their traces were not this code).
 const SAFE_BUILD := "s3"
 static var safe_warm := false

@@ -221,6 +221,7 @@ func _ready() -> void:
 	player.thrown.connect(func(): say("محکم خوردی و از موتور پرت شدی!", 2.5))
 	BootTrace.mark("ui and player")
 	await _load_step(0.52)
+	BootTrace.mark("first 3D frame drawn")   # 10bz: the phone crashes of builds 274 and 276 came in this frame
 	player.global_position = START_POS
 	player.yaw = _yaw_to(START_POS, MILAD_POS)
 	_spawn_cars()
@@ -603,6 +604,35 @@ func _environment() -> void:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = Color(0.72, 0.68, 0.68)   # about the panorama's average
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	# 10bz: "skybg" (phones): no sky in the renderer at all (no sky pass, no radiance filtering, the
+	# GLES copy/cubemap shaders the 4.8 driver failed to link); the panorama is drawn on a plain unshaded
+	# dome instead, so the picture stays close to the sky. DayNight tints it in place of the sky energy.
+	if BootTrace.render_is_off("skybg"):
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color(0.55, 0.52, 0.60)
+		env.sky = null
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.72, 0.68, 0.68)
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		var dome := MeshInstance3D.new()
+		dome.name = "SkyDome"
+		var sph := SphereMesh.new()
+		sph.radius = 24000.0
+		sph.height = 48000.0
+		sph.radial_segments = 32
+		sph.rings = 16
+		dome.mesh = sph
+		var dm := StandardMaterial3D.new()
+		dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dm.cull_mode = BaseMaterial3D.CULL_FRONT
+		dm.disable_fog = true
+		dm.albedo_texture = sm.panorama
+		dm.uv1_scale = Vector3(-1, 1, 1)   # seen from inside: not mirrored
+		dome.material_override = dm
+		dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		dome.extra_cull_margin = 16384.0
+		add_child(dome)
+		DayNight.dome_mat = dm
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -611,7 +641,7 @@ func _environment() -> void:
 	sun.rotation_degrees = Vector3(-10, -90, 0)  # from the west, about 10 degrees up
 	sun.light_energy = 1.6
 	sun.light_color = Color(1.0, 0.75, 0.50)   # 10ao: more orange (was 1.0, 0.80, 0.58); DayNight warms it further toward sunset
-	sun.shadow_enabled = true
+	sun.shadow_enabled = not BootTrace.render_is_off("shadow")   # 10bz: phone render test key
 	sun.shadow_blur = 3.0
 	# Phone test (2026-12-18): 17-23 FPS. One shadow pass over 80 m instead of two splits over 160 m.
 	sun.directional_shadow_max_distance = 80.0

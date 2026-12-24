@@ -13,6 +13,9 @@ Streamer reads it on the tile-parse thread.
   bump   09_prop_speed_bump    across a side street (class 3), one in the middle of a long stretch
   hole   09_prop_manhole       on side streets (class 3), every ~70 m, off the centre line
   bus    09_prop_bus_stop      on a few named main streets, on the sidewalk, open side to the road
+  mkt    06_market_street (10cc) one side's row of four shops (32 m) along Sattarkhan, shop fronts
+         facing the street, set back behind the sidewalk and its plane trees; the whole footprint
+         (x -6.0 .. 1.45, z -16 .. 16 in the piece) clears every asphalt, sidewalk and building
   fount  08_roundabout_fountain (10bx) island, basin and trees only, in the named roundabouts (میدان)
          where the island fits: [x, z, yaw, scale], island radius 7 m x scale, scale 0.45..1
 
@@ -281,6 +284,7 @@ def plan(tiles, ix):
                         # arm (+x) over the road; the heads (on +z, z-mirrored mesh) face the drivers
                         add("tlight", x, z, yaw_x(-rx, -rz))
     print("KIT fountains", fountains(tiles, ix, add))
+    print("KIT markets", markets(tiles, ix, add))
     return out
 
 
@@ -330,6 +334,71 @@ def fountains(tiles, ix, add):
     return done
 
 
+MKT_STREETS = ["ستارخان"]     # 10cc: the kit's market street (راستهٔ بازار ستارخان)
+MKT_FRONT = 5.0                # shop fronts this far beyond the asphalt edge (sidewalk 3.5 m + trees)
+MKT_LEN = 32.0
+MKT_STEP = 34.0
+
+
+def mkt_points(x, z, yaw):
+    """Footprint samples of a market row at (x, z, yaw): local x -6.0 .. 1.65, z -16 .. 16 (the
+    shop fronts on x 0, the crates out to 1.65); the samples with x > 0 come last (17 of them)."""
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    pts = []
+    for lx in (-6.0, -4.0, -2.0, 0.0, 1.65):
+        for k in range(17):
+            lz = -16.0 + 2.0 * k
+            # Basis(UP, yaw): local x -> (cos, -sin), local z -> (sin, cos)
+            pts.append((x + lx * cy + lz * sy, z - lx * sy + lz * cy))
+    return pts
+
+
+def markets(tiles, ix, add):
+    """10cc: rows of the market module along MKT_STREETS, both sides, where the whole row is clear of
+    every building (0.3 m) and every other road (0.5 m; side and main street sidewalks too); on its own
+    street the buildings stay behind the sidewalk strip and the crates and awnings, over the sidewalk,
+    0.5 m off the asphalt."""
+    placed = 0
+    rid = -1
+    for fn, t in tiles.items():
+        for r in t["roads"]:
+            rid += 1
+            name = r[3] if len(r) > 3 else ""
+            if name not in MKT_STREETS:
+                continue
+            hw = float(r[1]) * 0.5
+            pts = r[2]
+            for i in range(1, len(pts) // 2):
+                ax, az, bx, bz = pts[i * 2 - 2], pts[i * 2 - 1], pts[i * 2], pts[i * 2 + 1]
+                L = math.hypot(bx - ax, bz - az)
+                if L < MKT_LEN + 8.0:
+                    continue
+                dx, dz = (bx - ax) / L, (bz - az) / L
+                n = int((L - 8.0) // MKT_STEP)
+                st = (L - n * MKT_STEP) * 0.5 + MKT_STEP * 0.5
+                for k in range(n):
+                    u = st + k * MKT_STEP
+                    for sgn in (-1.0, 1.0):
+                        nx, nz = -dz * sgn, dx * sgn          # out of the road
+                        off = hw + MKT_FRONT
+                        x = ax + dx * u + nx * off
+                        z = az + dz * u + nz * off
+                        yaw = yaw_x(-nx, -nz)                  # local +x (the shop fronts) to the road
+                        ok = True
+                        mp = mkt_points(x, z, yaw)
+                        for j, (px, pz) in enumerate(mp):
+                            own = WALK_EXTRA * 0.5 if j < len(mp) - 17 else ASPHALT_GAP
+                            if not kit_free(px, pz) or ix.building_gap(px, pz) < BUILDING_GAP \
+                                    or ix.asphalt_gap(px, pz, skip_rid=rid, walk_cls=(2, 3)) < ASPHALT_GAP \
+                                    or ix.asphalt_gap(px, pz) < own:
+                                ok = False
+                                break
+                        if ok:
+                            add("mkt", x, z, yaw)
+                            placed += 1
+    return placed
+
+
 def crossing(ix, x, z, rid, dx, dz):
     """True when (x, z) lies on the asphalt of another road crossing direction (dx, dz) at > 30 deg."""
     for si in ix.near_segs(x, z):
@@ -364,12 +433,14 @@ def verify(out, ix):
                     pts = [(x + mx * cy + mz * sy, z - mx * sy + mz * cy) for mx in (-1.1, 1.1) for mz in (-3.24, 3.1)]
                 elif kind in ("bump", "hole"):
                     continue
+                elif kind == "mkt":
+                    pts = mkt_points(x, z, yaw)
                 elif kind == "fount":
                     r7 = 7.0 * it[3]
                     pts = [(x + r7 * math.cos(a * math.pi / 8), z + r7 * math.sin(a * math.pi / 8)) for a in range(16)]
                 else:
                     pts = [(x, z)]
-                rad = {"rail": 0.06, "pole": 0.09, "ptree": 0.14, "tlight": 0.08, "bus": 0.0, "fount": 0.0}[kind]
+                rad = {"rail": 0.06, "pole": 0.09, "ptree": 0.14, "tlight": 0.08, "bus": 0.0, "fount": 0.0, "mkt": 0.0}[kind]
                 for (px, pz) in pts:
                     a = ix.asphalt_gap(px, pz) - rad
                     b = ix.building_gap(px, pz) - (1.68 if kind == "ptree" else rad)

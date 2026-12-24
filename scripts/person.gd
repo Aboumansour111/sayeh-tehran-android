@@ -91,7 +91,9 @@ func build(look: Dictionary) -> void:
 	# 10bw (lag): every Skeleton3D has an internal (inactive) PhysicalBoneSimulator3D, which made each of
 	# the ~70 skeletons queue a deferred update every frame even when its animation was not advanced.
 	# Manual mode: the skeleton updates only when its pose changes (Godot 4.4+).
-	skel.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
+	# 10ca: back on Godot 4.3, which has no MANUAL mode (the constant 2 is only set on 4.4+)
+	if Engine.get_version_info().hex >= 0x040400:
+		skel.set("modifier_callback_mode_process", 2)   # Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
 	_arm_bone = skel.find_bone("RightArm")
 	_hand_bone = skel.find_bone("RightHand")
 	_play("idle")

@@ -134,7 +134,7 @@ static func start() -> void:
 		_f = FileAccess.open(PATH, FileAccess.WRITE)
 	mark("start " + OS.get_model_name() + " " + RenderingServer.get_video_adapter_name() + " / "
 		+ RenderingServer.get_video_adapter_vendor() + " / " + RenderingServer.get_video_adapter_api_version())
-	mark("renderer " + RenderingServer.get_current_rendering_method())   # 10by: Vulkan "mobile" on phones, GL fallback
+	mark("renderer " + str(RenderingServer.call("get_current_rendering_method")) if RenderingServer.has_method("get_current_rendering_method") else "renderer " + str(ProjectSettings.get_setting("rendering/renderer/rendering_method.mobile", "?")))   # 10by: Vulkan "mobile" on phones, GL fallback
 	# Phase 5e: Godot 4.3 compiles every CopyShaderGLES3 variant when the renderer starts, before any game
 	# script runs. If this run's log already holds the link error here, it comes from engine start (every
 	# build), not from a step of ours.
@@ -182,9 +182,9 @@ static func mark(step: String) -> void:
 ## resolution, no upscale copy) and "shadow" (no sun shadows): builds 274/276 died in the first 3D frame
 ## even with the r4 keys all off.
 const RENDER_KEYS := ["adjust", "sky", "fog", "tex", "msaa", "skybg", "scale", "shadow"]
-const RENDER_BUILD := "r5"
+const RENDER_BUILD := "r6"   # 10ca: back on 4.3, start the test afresh
 ## Phase 5f: a new build clears every safe-mode flag of the builds before it (their traces were not this code).
-const SAFE_BUILD := "s3"
+const SAFE_BUILD := "s4"   # 10ca: the 4.8 crash flags were made by another engine
 static var safe_warm := false
 static var render_off: Array = []
 static var render_testing := ""

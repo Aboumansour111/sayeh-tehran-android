@@ -6,6 +6,11 @@ here was tested by anyone else. Newest first.
 ## Phone info, 2026-12-24
 - Owner's phone: Android 15, arm64.
 
+## Build 277 (commit d600a1c, Godot 4.8 GL, render test r5), 2026-12-24
+- Did not open on ALI-NX1 / Adreno 710 in any of 3 starts, even with every render key off (adjust, sky, fog, tex, msaa, skybg, scale, shadow).
+- Trace: renderer gl_compatibility, copy shader link error before boot: no; last step "ui and player" at 4148 ms (100 MB, gpu 291 MB), before "first 3D frame drawn".
+- Owner: back to Godot 4.3 -> 10ca (build 278).
+
 ## Build 274 (commit 8803117, Godot 4.8), 2026-12-24
 - Phone ALI-NX1, Adreno 710, OpenGL ES 3.2 V@0615.98, Android 15. The game did not open.
 - Previous run's trace: "copy shader link error before boot: yes" (engine's CopyShaderGLES3 at renderer start);

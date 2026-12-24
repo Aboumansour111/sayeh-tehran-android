@@ -2455,6 +2455,7 @@ func _steer_test() -> String:
 	c.damage_level = 0   # a bent wheel from the crash test would pull and shake the steering
 	var keep_mode := c.mode
 	c.mode = Car.Mode.PLAYER   # a parked or traffic car's wheels follow its turn rate instead
+	c.no_tip = true
 	var dt := 1.0 / 60.0
 	var out := ""
 	# slow: full lock reached within about a sixth of a second
@@ -2510,6 +2511,7 @@ func _steer_test() -> String:
 	c.velocity = Vector3.ZERO
 	c.damage_level = keep_dmg
 	c.mode = keep_mode
+	c.no_tip = false
 	return out
 
 func _crash_test() -> String:
@@ -3265,6 +3267,11 @@ func _smoke() -> void:
 		push_error("SMOKE FAIL: " + crash_err)
 		get_tree().quit(1)
 		return
+	var roll_err := _rollover_test()
+	if roll_err != "":
+		push_error("SMOKE FAIL: " + roll_err)
+		get_tree().quit(1)
+		return
 	var steer_err := _steer_test()
 	if steer_err != "":
 		push_error("SMOKE FAIL: " + steer_err)
@@ -3664,6 +3671,31 @@ func _parked_lamps_test() -> String:
 
 ## Phase 10f smoke: each new car's GLB is in the build, has its four wheel_* nodes, stands in the parked
 ## row, can be driven, and is in the traffic pool.
+## Phase 10ch: a Pride at 100 km/h with the wheel hard over rolls over; a Classic 190 does not.
+## Traffic never rolls over.
+func _rollover_test() -> String:
+	var got := {}
+	for m in ["pride", "benz190", "traffic"]:
+		var c := Car.new()
+		add_child(c)
+		c.setup("pride" if m == "traffic" else m, Color(0.8, 0.8, 0.8), false)
+		c.world = self
+		c.global_transform = Transform3D(Basis(), Vector3(9000, 0, 9000))
+		if m != "traffic":
+			c.mode = Car.Mode.PLAYER
+		c.speed = 100.0 / 3.6
+		var was := false
+		for i in 90:
+			c.drive(0.3, 1.0, 1.0 / 60.0)
+			was = was or c.flipped
+		got[m] = was
+		var hd: Dictionary = CarModels.handling(c.model)
+		print("SMOKE ROLLOVER %s flipped=%s speed_after=%.1f grip=%.1f flip=%.1f" % [m, was, c.speed, hd["grip"], hd["flip"]])
+		c.queue_free()
+	if not got["pride"] or got["benz190"] or got["traffic"]:
+		return "rollover: pride=%s benz190=%s traffic=%s" % [got["pride"], got["benz190"], got["traffic"]]
+	return ""
+
 func _new_cars_test() -> String:
 	var pool := CarModels.model_names()
 	for m: String in CarModels.NEW_CARS:

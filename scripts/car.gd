@@ -388,6 +388,8 @@ func reset_to_road() -> void:
 	p.y = (r["position"] as Vector3).y + 0.05 if not r.is_empty() else maxf(p.y, 0.0)
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), p)
 	fallen = false
+	flipped = false
+	_tip_t = 0.0
 	speed = 0.0
 	knock = Vector3.ZERO
 	knock_spin = 0.0
@@ -870,6 +872,9 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 	if _start_t > 0.0:
 		_start_t -= delta
 		throttle = minf(throttle, 0.0)   # starter still turning
+	if flipped:
+		_flip_step(delta)
+		return
 	_thr = throttle
 	var sp: Dictionary = CarModels.spec(model)   # Phase 9j: per-model top speed and pull
 	var acc_k: float = [1.0, 1.0, 1.0, 0.55, 0.4][damage_level] * float(sp.get("accel", 1.0))
@@ -917,6 +922,16 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 	var turn := steer * clampf(absf(speed) / 4.0, 0.0, 1.0) * lerpf(2.4, 1.35, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0))
 	if handbrake and absf(speed) > 5.0:
 		turn *= HANDBRAKE_TURN
+	# Phase 10ch: the tyres hold only so much sideways pull at speed (per model, CarModels.HANDLING);
+	# in town (under ~15 m/s) the limit opens up so slow corners keep the 10bl turn rate. A cheap car
+	# asked for more than its tipping pull above its tipping speed rolls over (player only).
+	if not is_bike and absf(speed) > 1.0:
+		var hd: Dictionary = CarModels.handling(model)
+		var want_lat := absf(turn * speed)
+		var lat_cap: float = float(hd["grip"]) * (1.0 + maxf(15.0 - absf(speed), 0.0) / 5.0)
+		if want_lat > lat_cap:
+			turn *= lat_cap / want_lat
+		_tip_check(minf(want_lat, maxf(lat_cap, float(hd["flip"]) + 1.0)), turn, hd, delta)
 	# 10bg: the yaw rate itself is eased too, so the body follows the wheels without a jerk
 	yaw_rate = lerpf(yaw_rate, turn * signf(speed if absf(speed) > 0.01 else 1.0), clampf(delta * YAW_EASE, 0.0, 1.0))
 	# a standing car cannot keep yawing (a teleported or stopped car kept its old rate: CI 250 crash test)
@@ -1115,10 +1130,71 @@ func _body_motion(delta: float) -> void:
 	_speed_last = speed
 	_acc_f = lerpf(_acc_f, a, clampf(delta * 5.0, 0.0, 1.0))
 	var lat := clampf(absf(speed) * yr, -9.0, 9.0)
-	_body_target = Vector2(clampf(_acc_f * PITCH_PER_ACC, -0.035, 0.03), clampf(-lat * ROLL_PER_LAT, -0.045, 0.045))
+	var rk := ROLL_PER_LAT
+	var lift := 0.0
+	if mode == Mode.PLAYER:
+		# Phase 10ch: the player's car rolls per model, and past its lift pull the inside wheels come up
+		var hd: Dictionary = CarModels.handling(model)
+		rk = float(hd["roll"])
+		lift = maxf(absf(lat) - float(hd["lift"]), 0.0) * 0.035
+	lat = clampf(absf(speed) * yr, -14.0, 14.0)
+	var rl := clampf(-lat * rk - signf(lat) * lift, -0.16, 0.16)
+	_body_target = Vector2(clampf(_acc_f * PITCH_PER_ACC, -0.035, 0.03), rl)
 	if mode != Mode.PLAYER and absf(speed) > 0.5:
 		var wb := half_l * 1.2
 		steer = lerpf(steer, clampf(atan(wb * yr / absf(speed)) / 0.45, -1.0, 1.0), clampf(delta * 6.0, 0.0, 1.0))
+
+## Phase 10ch: rolling over. Asked for more sideways pull than its tipping pull for 0.3 s above its
+## tipping speed, the player's car tips onto its side (or its roof past 1.5 times that pull), slides to
+## a stop, and after 3.5 s puts itself back on its wheels (or at once with the «برگرداندن ماشین» button).
+var flipped := false
+var no_tip := false   # the smoke steering test measures the wheel alone
+var _tip_t := 0.0
+var _flip_t := 0.0
+var _flip_side := 1.0
+var _flip_to := PI * 0.5
+signal rolled_over
+
+func _tip_check(lat: float, turn: float, hd: Dictionary, delta: float) -> void:
+	if no_tip or mode != Mode.PLAYER or float(hd["flip_kmh"]) <= 0.0 or absf(speed) * 3.6 < float(hd["flip_kmh"]):
+		_tip_t = maxf(_tip_t - delta * 2.0, 0.0)
+		return
+	if lat > float(hd["flip"]):
+		_tip_t += delta
+		if _tip_t >= 0.3:
+			flipped = true
+			_flip_t = 0.0
+			_tip_t = 0.0
+			_flip_side = signf(turn) if turn != 0.0 else 1.0
+			_flip_to = PI if lat > float(hd["flip"]) * 1.5 else PI * 0.5
+			_jolt = Vector2.ZERO
+			_jolt_v = Vector2.ZERO
+			rolled_over.emit()
+			_impact_sound(10.0)
+	else:
+		_tip_t = maxf(_tip_t - delta, 0.0)
+
+func _flip_step(delta: float) -> void:
+	_flip_t += delta
+	speed = move_toward(speed, 0.0, 9.0 * delta)
+	yaw_rate = 0.0
+	steer = 0.0
+	_thr = 0.0
+	velocity = -global_transform.basis.z * speed
+	velocity.y = 0.0
+	move_and_slide()
+	global_position.y = 0.0
+	if visual:
+		var a := minf(_flip_t / 0.6, 1.0)
+		var ang := _flip_to * (1.0 - pow(1.0 - a, 3.0))
+		visual.rotation.x = 0.0
+		visual.rotation.z = ang * _flip_side
+		# lifted so the body turns about its lower edge instead of sinking into the road
+		visual.position.y = half_w * absf(sin(ang)) + 1.35 * clampf((ang - PI * 0.5) / (PI * 0.5), 0.0, 1.0)
+	if _flip_t >= 3.5:
+		reset_to_road()
+		if visual:
+			visual.rotation = Vector3.ZERO
 
 ## Phase 9f: the body rocks on its springs after a hit (pitch for front/rear, roll for side hits).
 var _jolt := Vector2.ZERO     # x pitch, y roll (rad)
@@ -1127,6 +1203,8 @@ const JOLT_K := 90.0
 const JOLT_C := 7.0
 
 func _jolt_step(delta: float) -> void:
+	if flipped:
+		return
 	if mode == Mode.PARKED:
 		_body_target = Vector2.ZERO
 	elif _body_target != Vector2.ZERO:
@@ -1138,7 +1216,7 @@ func _jolt_step(delta: float) -> void:
 		return
 	_jolt_v += (-JOLT_K * (_jolt - _body_target) - JOLT_C * _jolt_v) * delta
 	_jolt += _jolt_v * delta
-	_jolt = _jolt.clamp(Vector2(-0.12, -0.12), Vector2(0.12, 0.12))
+	_jolt = _jolt.clamp(Vector2(-0.12, -0.18), Vector2(0.12, 0.18))
 	if _body_target == Vector2.ZERO and _jolt.length() < 0.0005 and _jolt_v.length() < 0.005:
 		_jolt = Vector2.ZERO
 		_jolt_v = Vector2.ZERO

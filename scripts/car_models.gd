@@ -60,6 +60,31 @@ static var no_vans := false
 const BIKE_LOD0_END := 35.0
 const BIKE_LOD1_END := 250.0
 
+## Phase 10ch (owner: handling too unnatural; cheap cars should roll over on a hard turn at speed,
+## dear cars handle best). Per model: grip = the most sideways pull in m/s2 the tyres hold above town
+## speed (more = turns tighter at speed); roll = body roll per m/s2 of sideways pull (rad); lift = the
+## pull at which the inside wheels come up; flip = the pull that tips the car over; flip_kmh = it can
+## only tip over above this speed (0 = never). Grip above flip means the car tips before it slides.
+const HANDLING := {
+	"pride":      {"grip": 8.2, "roll": 0.0105, "lift": 5.0, "flip": 7.0, "flip_kmh": 60},
+	"zamyad":     {"grip": 7.8, "roll": 0.0120, "lift": 4.5, "flip": 6.5, "flip_kmh": 55},
+	"van_pickup": {"grip": 7.8, "roll": 0.0120, "lift": 4.5, "flip": 6.5, "flip_kmh": 55},
+	"tondar":     {"grip": 8.6, "roll": 0.0090, "lift": 5.6, "flip": 7.8, "flip_kmh": 70},
+	"206":        {"grip": 8.8, "roll": 0.0085, "lift": 5.8, "flip": 8.0, "flip_kmh": 75},
+	"206sd":      {"grip": 8.8, "roll": 0.0085, "lift": 5.8, "flip": 8.0, "flip_kmh": 75},
+	"405":        {"grip": 9.0, "roll": 0.0080, "lift": 6.2, "flip": 8.4, "flip_kmh": 85},
+	"pars":       {"grip": 9.0, "roll": 0.0080, "lift": 6.2, "flip": 8.4, "flip_kmh": 85},
+	"samand":     {"grip": 9.0, "roll": 0.0080, "lift": 6.2, "flip": 8.4, "flip_kmh": 85},
+	"dena":       {"grip": 9.2, "roll": 0.0075, "lift": 6.4, "flip": 8.6, "flip_kmh": 90},
+	"tara":       {"grip": 9.3, "roll": 0.0072, "lift": 6.5, "flip": 8.8, "flip_kmh": 90},
+	"xantia":     {"grip": 9.3, "roll": 0.0070, "lift": 6.5, "flip": 8.8, "flip_kmh": 90},
+	"benz190":    {"grip": 11.5, "roll": 0.0045, "lift": 9.5, "flip": 99.0, "flip_kmh": 0},
+	"porsche930": {"grip": 12.5, "roll": 0.0040, "lift": 10.5, "flip": 99.0, "flip_kmh": 0},
+}
+const HANDLING_DEFAULT := {"grip": 9.0, "roll": 0.0080, "lift": 6.2, "flip": 8.4, "flip_kmh": 85}
+static func handling(model: String) -> Dictionary:
+	return HANDLING.get(model, HANDLING_DEFAULT)
+
 static func spec(model: String) -> Dictionary:
 	if VANS.has(model):
 		return VANS[model]

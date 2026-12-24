@@ -286,6 +286,7 @@ def plan(tiles, ix):
     print("KIT fountains", fountains(tiles, ix, add))
     print("KIT markets", markets(tiles, ix, add))
     print("KIT old houses", old_rows(tiles, ix, add))
+    print("KIT boulevard rows", blv_rows(tiles, ix, add))
     return out
 
 
@@ -464,6 +465,57 @@ def old_rows(tiles, ix, add):
     return placed
 
 
+BLV_STREETS = ["بلوار مرزداران"]   # 10cf: the kit's boulevard (05)
+BLV_FRONT = 4.1
+BLV_STEP = 40.0
+
+
+def blv_points(x, z, yaw):
+    return mkt_points(x, z, yaw, back=-6.03, front=1.4, half=19.0)
+
+
+def blv_rows(tiles, ix, add):
+    """10cf: rows of the 05 boulevard's shop buildings along Marzdaran, every 40 m, on whichever side
+    the whole row is clear (the boulevard's other carriageway rules out the inner side by itself)."""
+    placed = 0
+    rid = -1
+    for fn, t in tiles.items():
+        for r in t["roads"]:
+            rid += 1
+            if (r[3] if len(r) > 3 else "") not in BLV_STREETS:
+                continue
+            hw = float(r[1]) * 0.5
+            pts = r[2]
+            for i in range(1, len(pts) // 2):
+                ax, az, bx, bz = pts[i * 2 - 2], pts[i * 2 - 1], pts[i * 2], pts[i * 2 + 1]
+                L = math.hypot(bx - ax, bz - az)
+                if L < 46.0:
+                    continue
+                dx, dz = (bx - ax) / L, (bz - az) / L
+                n = int((L - 6.0) // BLV_STEP)
+                st = (L - n * BLV_STEP) * 0.5 + BLV_STEP * 0.5
+                for k in range(n):
+                    u = st + k * BLV_STEP
+                    for sgn in (-1.0, 1.0):
+                        nx, nz = -dz * sgn, dx * sgn
+                        x = ax + dx * u + nx * (hw + BLV_FRONT)
+                        z = az + dz * u + nz * (hw + BLV_FRONT)
+                        yaw = yaw_x(-nx, -nz)
+                        mp = blv_points(x, z, yaw)
+                        ok = True
+                        for j, (px, pz) in enumerate(mp):
+                            own = WALK_EXTRA * 0.5 if j < len(mp) - 17 else ASPHALT_GAP
+                            if not kit_free(px, pz) or ix.building_gap(px, pz) < BUILDING_GAP \
+                                    or ix.asphalt_gap(px, pz, skip_rid=rid, walk_cls=(2, 3)) < ASPHALT_GAP \
+                                    or ix.asphalt_gap(px, pz) < own:
+                                ok = False
+                                break
+                        if ok:
+                            add("blv", x, z, yaw)
+                            placed += 1
+    return placed
+
+
 def hash_str(s):
     h = 2166136261
     for ch in s.encode():
@@ -509,12 +561,14 @@ def verify(out, ix):
                     pts = mkt_points(x, z, yaw)
                 elif kind == "old":
                     pts = old_points(x, z, yaw)
+                elif kind == "blv":
+                    pts = blv_points(x, z, yaw)
                 elif kind == "fount":
                     r7 = 7.0 * it[3]
                     pts = [(x + r7 * math.cos(a * math.pi / 8), z + r7 * math.sin(a * math.pi / 8)) for a in range(16)]
                 else:
                     pts = [(x, z)]
-                rad = {"rail": 0.06, "pole": 0.09, "ptree": 0.14, "tlight": 0.08, "bus": 0.0, "fount": 0.0, "mkt": 0.0, "old": 0.0}[kind]
+                rad = {"rail": 0.06, "pole": 0.09, "ptree": 0.14, "tlight": 0.08, "bus": 0.0, "fount": 0.0, "mkt": 0.0, "old": 0.0, "blv": 0.0}[kind]
                 for (px, pz) in pts:
                     a = ix.asphalt_gap(px, pz) - rad
                     b = ix.building_gap(px, pz) - (1.68 if kind == "ptree" else rad)

@@ -26,12 +26,15 @@ const KINDS := {
 	                                     # sign board, awning, windows, crates) along Sattarkhan
 	"old": ["south_street", 160.0],      # 10ce 07_south_tehran_street: one side's four old brick houses
 	                                     # (blue metal doors, couriers' motorbikes) on south side streets
+	"blv": ["boulevard_marzdaran", 160.0],  # 10cf 05_boulevard_marzdaran: one side's three tall shop
+	                                        # buildings (awnings, sign boards) along Marzdaran Boulevard
 }
-const ORDER := ["rail", "pole", "ptree", "tlight", "bump", "hole", "bus", "fount", "mkt", "old"]
+const ORDER := ["rail", "pole", "ptree", "tlight", "bump", "hole", "bus", "fount", "mkt", "old", "blv"]
 ## 10ce: the house row of 07 the same way as the market row: its -x side, fronts on local x = 0 facing +x
 ## (motorbikes out to x 1.0, houses back to x -6.05), the 28 m row centred on z = 0; no alley, no pole.
 const SIDE_ROWS := {"mkt": [["road", "dash", "sidewalk", "light_"], Vector3(6.5, 0.0, -16.0)],
-	"old": [["road", "utility_"], Vector3(2.95, 0.0, -14.0)]}
+	"old": [["road", "utility_"], Vector3(2.95, 0.0, -14.0)],
+	"blv": [["road", "dash", "sidewalk", "light_", "tree_"], Vector3(11.97, 0.0, -20.0)]}
 ## 10cc: the market module's own road, paint, sidewalks and lamps are left out, and only its -x side is
 ## kept, moved so the shop fronts stand on local x = 0 facing +x (awnings and crates out to x 1.45, the
 ## buildings back to x -6.0) and the 32 m row is centred on z = 0.
@@ -228,12 +231,14 @@ static func bake_cells(kit: Dictionary, zones: Array) -> Dictionary:
 			var sh := shape(kind, xf)
 			if not sh.is_empty():
 				(c["shapes"] as Array).append(sh)
-			if kind == "mkt":   # 10cd: a Persian name on each of the row's four sign boards
+			if kind == "mkt" or kind == "blv":   # 10cd: a Persian name on each of the row's sign boards
 				if not c.has("signs"):
 					c["signs"] = []
 				var h := absi(hash(Vector2i(roundi(p2.x), roundi(p2.y))))
-				for b in 4:
-					var bxf := xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.11, 2.7, -12.0 + 8.0 * b))
+				var nb := 4 if kind == "mkt" else 3
+				for b in nb:
+					var bz := -12.0 + 8.0 * b if kind == "mkt" else -13.0 + 13.0 * b
+					var bxf := xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.11, 2.7, bz))
 					(c["signs"] as Array).append([bxf, MKT_NAMES[(h + b * 5) % MKT_NAMES.size()]])
 	return out
 
@@ -322,6 +327,8 @@ static func shape(kind: String, xf: Transform3D) -> Array:
 			return [xf.origin, 3.2 * xf.basis.get_scale().x]   # the basin
 		"mkt":
 			return ["box", xf * Transform3D(Basis(), Vector3(-3.0, 2.0, 0)), Vector3(6.0, 4.0, 31.0)]   # the buildings
+		"blv":
+			return ["box", xf * Transform3D(Basis(), Vector3(-3.03, 2.0, 0)), Vector3(6.0, 4.0, 37.6)]   # the buildings
 		"old":
 			return ["box", xf * Transform3D(Basis(), Vector3(-3.05, 2.0, 0)), Vector3(6.0, 4.0, 27.6)]   # the houses
 	return []

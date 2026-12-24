@@ -223,7 +223,20 @@ static func bake_cells(kit: Dictionary, zones: Array) -> Dictionary:
 			var sh := shape(kind, xf)
 			if not sh.is_empty():
 				(c["shapes"] as Array).append(sh)
+			if kind == "mkt":   # 10cd: a Persian name on each of the row's four sign boards
+				if not c.has("signs"):
+					c["signs"] = []
+				var h := absi(hash(Vector2i(roundi(p2.x), roundi(p2.y))))
+				for b in 4:
+					var bxf := xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.11, 2.7, -12.0 + 8.0 * b))
+					(c["signs"] as Array).append([bxf, MKT_NAMES[(h + b * 5) % MKT_NAMES.size()]])
 	return out
+
+## 10cd: shop names for the market rows' sign boards (goods only)
+const MKT_NAMES := ["خشکبار", "پارچه‌فروشی", "ظروف مسی", "ادویه‌جات", "کیف و کفش", "لوازم‌التحریر",
+	"عطاری", "قنادی", "کاموا و نخ", "اسباب‌بازی", "پوشاک", "چای و قهوه", "فرش و گلیم", "ساعت‌فروشی"]
+const SIGN_RANGE := 70.0
+static var _font: Font
 
 static func _in_zone(zones: Array, p: Vector2, r: float) -> bool:
 	for z in zones:
@@ -251,6 +264,23 @@ static func cell_node(c: Dictionary) -> MeshInstance3D:
 	mi.visibility_range_end = RANGE
 	mi.visibility_range_end_margin = 10.0
 	mi.set_meta("kit_count", int(c["count"]))
+	if c.has("signs"):   # 10cd: the market boards' names, white on the blue board, near only
+		if _font == null:
+			_font = load("res://fonts/Vazirmatn-Bold.ttf")
+		for sg in c["signs"]:
+			var l := Label3D.new()
+			l.name = "MarketSign"
+			l.text = sg[1]
+			l.font = _font
+			l.font_size = 48
+			l.pixel_size = 0.009
+			l.modulate = Color(1.0, 0.98, 0.92)
+			l.outline_size = 0
+			l.double_sided = false
+			l.transform = sg[0]
+			l.visibility_range_end = SIGN_RANGE
+			l.add_to_group("market_signs")
+			mi.add_child(l)
 	mi.add_to_group("street_kit")
 	return mi
 

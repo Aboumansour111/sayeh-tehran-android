@@ -134,6 +134,7 @@ static func start() -> void:
 		_f = FileAccess.open(PATH, FileAccess.WRITE)
 	mark("start " + OS.get_model_name() + " " + RenderingServer.get_video_adapter_name() + " / "
 		+ RenderingServer.get_video_adapter_vendor() + " / " + RenderingServer.get_video_adapter_api_version())
+	mark("renderer " + RenderingServer.get_current_rendering_method())   # 10by: Vulkan "mobile" on phones, GL fallback
 	# Phase 5e: Godot 4.3 compiles every CopyShaderGLES3 variant when the renderer starts, before any game
 	# script runs. If this run's log already holds the link error here, it comes from engine start (every
 	# build), not from a step of ours.

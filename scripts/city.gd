@@ -522,7 +522,7 @@ static func _trees(root: Node3D) -> void:
 	root.add_child(crowns)
 	for k in pts.size():
 		var t := mm.get_instance_transform(k)
-		var sc := t.basis.get_scale().y
+		var sc := absf(t.basis.get_scale().y)   # 10by: a mirrored tree gave a negative radius (phone log)
 		var cs := CollisionShape3D.new()
 		var cyl := CylinderShape3D.new()
 		cyl.radius = 0.42 * sc

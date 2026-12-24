@@ -6,6 +6,11 @@ here was tested by anyone else. Newest first.
 ## Phone info, 2026-12-24
 - Owner's phone: Android 15, arm64.
 
+## Build 291? (commit 263c7e0, park and neighbourhood pack), 2026-12-24 (owner screenshots, build number not stated)
+- Eram Park (by the lake, Ferris wheel): FPS 30 (low quality cap 30), 33.3 ms, draw 170 (3D+shadow 77, HUD 22), tris 83k, res 0.60; cpu worst frame 21.0 ms, physics 5.6, render 4.2.
+- Ekbatan (playground between towers): FPS 30, draw 204 (3D+shadow 119, HUD 21), tris 172k, res 0.60; cpu worst 19.1 ms, physics 7.8, render 4.6.
+- FPS sits on the 30 cap, so it hides headroom; HUD 21-22 draws is over the 20 rule. Before-numbers (283) not yet given.
+
 ## Build 278 (commit a931efc, Godot 4.3 GL, render test r6), 2026-12-24
 - Opens on ALI-NX1 / Adreno 710. Owner: a little lag, but OK.
 

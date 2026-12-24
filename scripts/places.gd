@@ -23,9 +23,12 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 		var p := Vector3(l["x"], 0, l["z"])
 		var n: Node3D = null
 		match String(l["id"]):
-			"laleh_park": n = _park(80.0, 40)
+			"laleh_park":
+				n = _park(80.0, 40, ParkModels.keep("laleh_park"))
+				ParkModels.add_park(n, "laleh_park")   # 10cg: the owner's park pack on the lawn
 			"eram_park":   # Phase 10ap: the Ferris wheel and the lake of the owner's pack images
-				n = _park(105.0, 60, [[ERAM_WHEEL, 26.0], [ERAM_LAKE, ERAM_LAKE_R + 10.0], [ERAM_SIGN, 10.0]])
+				n = _park(105.0, 60, [[ERAM_WHEEL, 26.0], [ERAM_LAKE, ERAM_LAKE_R + 10.0], [ERAM_SIGN, 10.0]] + ParkModels.keep("eram_park"))
+				ParkModels.add_park(n, "eram_park")
 				var fw: Node3D = FerrisWheel.new()
 				n.add_child(fw)
 				fw.position = ERAM_WHEEL
@@ -117,6 +120,7 @@ static func build(root: Node3D, index: Dictionary) -> Node3D:
 	_range(ep, 300.0)
 	all.add_child(MetroViaduct.new())   # Phase 10av: owner's pack image 16 (ranges set inside)
 	Streamer.clear_zones.append(MetroViaduct.clear_zone())
+	ParkModels.add_blocks(all)   # 10cg: the owner's neighbourhood blocks, after every clear zone is known
 	return all
 
 ## Phase 10at: book stalls on the north sidewalk of Enghelab Street by the University (owner's pack

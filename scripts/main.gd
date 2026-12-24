@@ -3616,6 +3616,7 @@ func _street_swap_test() -> String:
 	print("SMOKE STREETKIT meshes=%d/%d planned=%d %s cell_meshes=%d props_in_them=%d tile_0_-1=%s" % [kit_meshes,
 		StreetKit.ORDER.size(), Streamer.kit_total, str(Streamer.kit_kinds), kit_mm, kit_inst,
 		str(kt.keys())])
+	print("SMOKE PARKMODELS placed=%d in_tree=%d parks=%s blocks=%d" % [ParkModels.placed, get_tree().get_nodes_in_group("park_models").size(), str(ParkModels.data().get("parks", {}).keys()), (ParkModels.data().get("blocks", []) as Array).size()])
 	print("SMOKE MARKET signs_loaded=%d rows_planned=%d" % [get_tree().get_nodes_in_group("market_signs").size(), int(Streamer.kit_kinds.get("mkt", 0))])
 	if kit_meshes != StreetKit.ORDER.size() or kt.get("rail", []).is_empty() or Streamer.kit_total == 0 or kit_mm == 0:
 		return "street kit: meshes %d, planned %d" % [kit_meshes, Streamer.kit_total]

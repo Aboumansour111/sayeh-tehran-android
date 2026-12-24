@@ -6,6 +6,9 @@ here was tested by anyone else. Newest first.
 ## Phone info, 2026-12-24
 - Owner's phone: Android 15, arm64.
 
+## Build 278 (commit a931efc, Godot 4.3 GL, render test r6), 2026-12-24
+- Opens on ALI-NX1 / Adreno 710. Owner: a little lag, but OK.
+
 ## Build 277 (commit d600a1c, Godot 4.8 GL, render test r5), 2026-12-24
 - Did not open on ALI-NX1 / Adreno 710 in any of 3 starts, even with every render key off (adjust, sky, fog, tex, msaa, skybg, scale, shadow).
 - Trace: renderer gl_compatibility, copy shader link error before boot: no; last step "ui and player" at 4148 ms (100 MB, gpu 291 MB), before "first 3D frame drawn".

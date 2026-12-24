@@ -86,9 +86,6 @@ func _apply() -> void:
 	Progress.flags["hour"] = snappedf(hour, 0.01)
 	var n := night
 	_sky.energy_multiplier = lerpf(_day["sky"], 0.09, n)
-	if dome_mat:
-		var e := minf(_sky.energy_multiplier, 1.0)
-		dome_mat.albedo_color = Color(e, e, e)
 	_env.ambient_light_energy = lerpf(_day["amb"], 0.30, n)
 	_env.fog_light_color = (_day["fog"] as Color).lerp(Color(0.09, 0.11, 0.18), n)
 	_sun.light_energy = lerpf(_day["sun"], 0.16, n)
@@ -107,6 +104,9 @@ func _apply() -> void:
 		_sky.energy_multiplier *= lerpf(1.0, 0.55, rain)
 		_sun.light_energy *= lerpf(1.0, 0.35, rain)
 		_env.fog_light_color = _env.fog_light_color.lerp(Color(0.55, 0.57, 0.60) * lerpf(1.0, 0.25, n), rain * 0.6)
+	if dome_mat:   # 10bz: after the rain dimming, so the dome greys with the sky
+		var e := minf(_sky.energy_multiplier, 1.0)
+		dome_mat.albedo_color = Color(e, e, e)
 	_fill.light_energy = lerpf(_day["fill"], 0.10, n)
 	# the city's baked and unshaded surfaces do not follow the lights: the night is also a darker grade
 	if _env.adjustment_enabled:

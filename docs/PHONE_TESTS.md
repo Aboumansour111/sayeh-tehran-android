@@ -6,6 +6,14 @@ here was tested by anyone else. Newest first.
 ## Phone info, 2026-12-24
 - Owner's phone: Android 15, arm64.
 
+## Build 274 (commit 8803117, Godot 4.8), 2026-12-24
+- Phone ALI-NX1, Adreno 710, OpenGL ES 3.2 V@0615.98, Android 15. The game did not open.
+- Previous run's trace: "copy shader link error before boot: yes" (engine's CopyShaderGLES3 at renderer start);
+  last step 4575 ms "tex mehrabad_glass_base.png" (108 MB, gpu 299 MB), then nothing: died while putting
+  the Mehrabad terminal's glass material on, not out of memory.
+- Log: CylinderShape3D radius/height and SphereShape3D radius negative (twice each).
+- Second run started in safe mode (models off, render r4 off: adjust,sky,fog,tex,msaa); loading at ~40% in the photo.
+
 ## Builds 271 and 272, 2026-12-24
 - Build 271 (6c92725, Godot 4.8): the app closed right at launch. -> 272 went back to 4.3; 10bw returns to
   4.8 with an earlier boot trace (shown on the next start's loading screen), safer sky-reflection and

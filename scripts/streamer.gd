@@ -137,6 +137,16 @@ static var _road_mat: Material
 static var _walk_mat: Material
 static var _paint_mat: Material
 
+## 10bx: wet asphalt and sidewalk while it rains (DayNight._weather), like the kit's 01b asphalt_wet:
+## darker and glossy so the lamps reflect. Two shared materials: no per-tile work.
+static var wet_now := 0.0
+static func set_wet(r: float) -> void:
+	if _road_mat == null or absf(r - wet_now) < 0.01 and not (r == 0.0 and wet_now > 0.0):
+		return
+	wet_now = r
+	(_road_mat as ShaderMaterial).set_shader_parameter("wet", r)
+	(_walk_mat as ShaderMaterial).set_shader_parameter("wet", r * 0.6)
+
 func _ready() -> void:
 	name = "Streamer"
 	var f := FileAccess.open(DIR + "index.json", FileAccess.READ)
@@ -795,6 +805,12 @@ static func _init_fx() -> void:
 	_fx["bench"] = _bench_mesh()
 	_fx["stop"] = _stop_mesh()
 	_fx["sign"] = _sign_mesh()
+	var kit_sign := StreetKit.sign_mesh()   # 10bx: the owner's kit sign when it loads
+	if kit_sign:
+		_fx["sign"] = kit_sign
+		sign_text_y = 3.2 * StreetKit.SIGN_SCALE
+		sign_text_off = 0.06
+		kit_sign_on = true
 	StreetKit.warm()   # 10bw: the street kit's merged meshes (loading screen)
 	# Phase 10m: the Muse pack's street pieces (loaded here, on the loading screen)
 	for nm in [JOUB, KIOSK, BOOTH]:
@@ -1211,6 +1227,9 @@ func _furniture_cell(j: Dictionary) -> bool:
 ## Phase 9d: Tehran's blue street-name signs (white border, white Persian name, on a grey pole):
 ## pole and panel in one MultiMesh, the name a Label3D on each face, all drawn to 70 m.
 const SIGN_RANGE := 70.0
+static var sign_text_y := 2.40     # 10bx: board centre and text offset of the sign mesh in use
+static var sign_text_off := 0.035
+static var kit_sign_on := false
 static var _sign_font: Font
 
 func _street_signs(node: Node3D, list: Array) -> void:
@@ -1241,10 +1260,11 @@ func _street_signs(node: Node3D, list: Array) -> void:
 			l.pixel_size = px
 			l.double_sided = false
 			l.outline_size = 0
-			l.modulate = Color(1, 1, 1)
+			# 10bx: the kit sign's back is its white plate, so the back text is dark blue there
+			l.modulate = Color(0.07, 0.24, 0.62) if back and sign_text_off > 0.05 else Color(1, 1, 1)
 			l.visibility_range_end = SIGN_RANGE
 			var b := xf.basis if not back else xf.basis * Basis(Vector3.UP, PI)
-			l.transform = Transform3D(b, xf.origin + b.z * 0.035 + Vector3(0, 2.40, 0))
+			l.transform = Transform3D(b, xf.origin + b.z * sign_text_off + Vector3(0, sign_text_y, 0))
 			node.add_child(l)
 
 static func _sign_mesh() -> ArrayMesh:

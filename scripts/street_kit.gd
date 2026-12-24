@@ -20,8 +20,12 @@ const KINDS := {
 	"bump": ["speed_bump", 70.0],        # 09_prop_speed_bump: side streets (class 3)
 	"hole": ["manhole", 45.0],           # 09_prop_manhole: side streets
 	"bus": ["bus_stop", 160.0],          # 09_prop_bus_stop: a few more main streets
+	"fount": ["roundabout_fountain", 160.0],  # 10bx 08_roundabout_fountain: island, basin and trees only,
+	                                          # in a few roundabouts where the island fits (scaled 0.5-1)
 }
-const ORDER := ["rail", "pole", "ptree", "tlight", "bump", "hole", "bus"]
+const ORDER := ["rail", "pole", "ptree", "tlight", "bump", "hole", "bus", "fount"]
+## 10bx: the fountain module's own asphalt and lane paint are left out (the map's roads are already there)
+const SKIP_MATS := {"fount": ["asphalt", "lane_line_white"]}
 
 static var _meshes := {}
 static var _arrs := {}   # kind -> [verts, normals, colours, indices] of its merged mesh (read by the parse thread)
@@ -39,7 +43,7 @@ static func mesh(kind: String) -> ArrayMesh:
 		var root := ps.instantiate()
 		# the traffic light's lamps are on its +z face: mirrored in z so they face the drivers while
 		# the arm (+x) reaches over the road from the right-hand kerb
-		am = _merge(root, Vector3(1, 1, -1) if kind == "tlight" else Vector3.ONE)
+		am = _merge(root, Vector3(1, 1, -1) if kind == "tlight" else Vector3.ONE, SKIP_MATS.get(kind, []))
 		root.free()
 		if am.get_surface_count() > 0:
 			var a := am.surface_get_arrays(0)
@@ -47,6 +51,20 @@ static func mesh(kind: String) -> ArrayMesh:
 		loaded += 1
 	_meshes[kind] = am
 	return am
+
+## 10bx: the kit's Persian street-name sign (09_prop_persian_sign) for Streamer's street signs, scaled
+## 0.8 so its board (2.0 x 0.96 m, centre 2.56 m) matches the old one; mirrored in z so the blue face is on
+## +z (the white backing plate behind it). null when the file is missing (Streamer keeps its own box sign).
+const SIGN_SCALE := 0.8
+static func sign_mesh() -> ArrayMesh:
+	var path := DIR + "persian_sign.glb"
+	var ps: PackedScene = load(path) as PackedScene if ResourceLoader.exists(path) else null
+	if ps == null:
+		return null
+	var root := ps.instantiate()
+	var am := _merge(root, Vector3(SIGN_SCALE, SIGN_SCALE, -SIGN_SCALE))
+	root.free()
+	return am if am.get_surface_count() > 0 else null
 
 static func material() -> StandardMaterial3D:
 	if _mat == null:
@@ -57,7 +75,7 @@ static func material() -> StandardMaterial3D:
 		_mat.albedo_color = Color(1, 1, 1)
 	return _mat
 
-static func _merge(root: Node, mirror: Vector3) -> ArrayMesh:
+static func _merge(root: Node, mirror: Vector3, skip: Array = []) -> ArrayMesh:
 	var parts: Array = []
 	_collect(root, Transform3D.IDENTITY, parts)
 	var verts := PackedVector3Array()
@@ -77,6 +95,8 @@ static func _merge(root: Node, mirror: Vector3) -> ArrayMesh:
 			var ind = arr[Mesh.ARRAY_INDEX]
 			var col := Color(0.6, 0.6, 0.6)
 			var mat := mi.get_active_material(s)
+			if mat and not skip.is_empty() and (mat.resource_name in skip):
+				continue
 			if mat is BaseMaterial3D:
 				col = (mat as BaseMaterial3D).albedo_color
 				if (mat as BaseMaterial3D).emission_enabled:
@@ -163,9 +183,10 @@ static func bake_cells(kit: Dictionary, zones: Array) -> Dictionary:
 			var v: PackedVector3Array = c["v"]
 			var n: PackedVector3Array = c["n"]
 			var base := v.size()
+			var scaled: bool = (it as Array).size() > 3
 			for k in sv.size():
 				v.append(xf * sv[k])
-				n.append(xf.basis * sn[k])
+				n.append((xf.basis * sn[k]).normalized() if scaled else xf.basis * sn[k])
 			var col: PackedColorArray = c["c"]
 			col.append_array(sc)
 			var ind: PackedInt32Array = c["i"]
@@ -224,7 +245,10 @@ static func xform(kind: String, it: Array) -> Transform3D:
 	var y := 0.0
 	if kind == "bump" or kind == "hole":
 		y = 0.012   # just above the asphalt and its paint
-	return Transform3D(Basis(Vector3.UP, float(it[2])), Vector3(float(it[0]), y, float(it[1])))
+	var b := Basis(Vector3.UP, float(it[2]))
+	if (it as Array).size() > 3:   # 10bx: a scaled prop (the fountain island)
+		b = b.scaled(Vector3.ONE * float(it[3]))
+	return Transform3D(b, Vector3(float(it[0]), y, float(it[1])))
 
 ## Collision for the standing props (the extra shapes of the tile), in Streamer's format.
 static func shape(kind: String, xf: Transform3D) -> Array:
@@ -237,4 +261,6 @@ static func shape(kind: String, xf: Transform3D) -> Array:
 			return [xf.origin, 0.2]
 		"bus":
 			return ["box", xf * Transform3D(Basis(), Vector3(-0.9, 1.3, 0)), Vector3(0.3, 2.6, 6.3)]
+		"fount":
+			return [xf.origin, 3.2 * xf.basis.get_scale().x]   # the basin
 	return []

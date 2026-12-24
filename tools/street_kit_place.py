@@ -13,6 +13,8 @@ Streamer reads it on the tile-parse thread.
   bump   09_prop_speed_bump    across a side street (class 3), one in the middle of a long stretch
   hole   09_prop_manhole       on side streets (class 3), every ~70 m, off the centre line
   bus    09_prop_bus_stop      on a few named main streets, on the sidewalk, open side to the road
+  fount  08_roundabout_fountain (10bx) island, basin and trees only, in the named roundabouts (میدان)
+         where the island fits: [x, z, yaw, scale], island radius 7 m x scale, scale 0.45..1
 
 Every standing prop is checked against every road of the map (asphalt at least 0.5 m away; the
 sidewalk strip of a main or side street, where the lamps and plane trees already stand, is kept clear
@@ -142,8 +144,9 @@ def plan(tiles, ix):
     out = {}
     fails = []
 
-    def add(kind, x, z, yaw):
-        out.setdefault(tile_of(x, z), {}).setdefault(kind, []).append([round(x, 2), round(z, 2), round(yaw, 4)])
+    def add(kind, x, z, yaw, scale=None):
+        it = [round(x, 2), round(z, 2), round(yaw, 4)] + ([scale] if scale is not None else [])
+        out.setdefault(tile_of(x, z), {}).setdefault(kind, []).append(it)
 
     def standing_ok(pts, own_rid, own_gap, crown=0.0, walk_cls=(2, 3), rad=0.15):
         """Every sample point: own road's asphalt >= own_gap, every other road's asphalt (and the
@@ -277,7 +280,54 @@ def plan(tiles, ix):
                     if standing_ok([(x, z)], rid, ASPHALT_GAP, walk_cls=()):
                         # arm (+x) over the road; the heads (on +z, z-mirrored mesh) face the drivers
                         add("tlight", x, z, yaw_x(-rx, -rz))
+    print("KIT fountains", fountains(tiles, ix, add))
     return out
+
+
+FOUNT_SKIP = ["میدان ۹ دی"]   # 10bx: no fountain there (a date-named square)
+
+
+def fountains(tiles, ix, add):
+    """10bx: the kit fountain island in a roundabout: near the ring's centroid, the spot farthest from
+    every asphalt (0.5 m) and building (0.3 m); the island (radius 7 m x scale) must clear both."""
+    rings = {}
+    for t in tiles.values():
+        for r in t["roads"]:
+            if len(r) > 3 and "میدان" in str(r[3]) and r[3] not in FOUNT_SKIP:
+                p = r[2]
+                rings.setdefault(r[3], []).extend([(p[i], p[i + 1]) for i in range(0, len(p), 2)])
+    done = []
+    for name, pts in sorted(rings.items()):
+        cx = sum(a for a, b in pts) / len(pts)
+        cz = sum(b for a, b in pts) / len(pts)
+        R = sum(math.hypot(a - cx, b - cz) for a, b in pts) / len(pts)
+        best = None
+        for i in range(-20, 21):
+            for j in range(-20, 21):
+                x, z = cx + i * R / 25.0, cz + j * R / 25.0
+                if math.hypot(x - cx, z - cz) > 0.7 * R or not kit_free(x, z):
+                    continue
+                g = min(ix.asphalt_gap(x, z) - ASPHALT_GAP, ix.building_gap(x, z) - BUILDING_GAP)
+                if best is None or g > best[0]:
+                    best = (g, x, z)
+        if best is None:
+            continue
+        sc = min(1.0, best[0] / 7.0)
+        if sc < 0.45:
+            continue
+        # enclosed by asphalt all round (a real roundabout island, not a verge)
+        enc = 0
+        for d in range(8):
+            an = d * math.pi / 4.0
+            for st in range(1, int(1.5 * R) + 3):
+                if ix.asphalt_gap(best[1] + math.cos(an) * st, best[2] + math.sin(an) * st) < 0.0:
+                    enc += 1
+                    break
+        if enc < 8:
+            continue
+        add("fount", best[1], best[2], 0.0, round(sc, 3))
+        done.append((name, round(sc, 2)))
+    return done
 
 
 def crossing(ix, x, z, rid, dx, dz):
@@ -305,7 +355,8 @@ def verify(out, ix):
     worst = {}
     for fn, kinds in out.items():
         for kind, items in kinds.items():
-            for x, z, yaw in items:
+            for it in items:
+                x, z, yaw = it[0], it[1], it[2]
                 cy, sy = math.cos(yaw), math.sin(yaw)
                 if kind == "rail":
                     pts = [(x + sy * u, z + cy * u) for u in (0.0, 4.0, 8.0)]
@@ -313,9 +364,12 @@ def verify(out, ix):
                     pts = [(x + mx * cy + mz * sy, z - mx * sy + mz * cy) for mx in (-1.1, 1.1) for mz in (-3.24, 3.1)]
                 elif kind in ("bump", "hole"):
                     continue
+                elif kind == "fount":
+                    r7 = 7.0 * it[3]
+                    pts = [(x + r7 * math.cos(a * math.pi / 8), z + r7 * math.sin(a * math.pi / 8)) for a in range(16)]
                 else:
                     pts = [(x, z)]
-                rad = {"rail": 0.06, "pole": 0.09, "ptree": 0.14, "tlight": 0.08, "bus": 0.0}[kind]
+                rad = {"rail": 0.06, "pole": 0.09, "ptree": 0.14, "tlight": 0.08, "bus": 0.0, "fount": 0.0}[kind]
                 for (px, pz) in pts:
                     a = ix.asphalt_gap(px, pz) - rad
                     b = ix.building_gap(px, pz) - (1.68 if kind == "ptree" else rad)

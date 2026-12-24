@@ -9,6 +9,8 @@ uniform float rough = 0.9;
 // sunlit and darker patches (only where patchy is on).
 uniform bool patchy = false;
 uniform float lift = 1.0;
+// 10bx: rain (kit 01b asphalt_wet idea): darker and glossy while wet, 0 dry .. 1 soaked
+uniform float wet = 0.0;
 varying vec2 wuv;
 void vertex() {
 	wuv = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz / metres;
@@ -33,5 +35,6 @@ void fragment() {
 		ALBEDO = mix(ALBEDO, ALBEDO * dry * 1.25, smoothstep(0.62, 0.85, n));
 	}
 	if (use_normal) { NORMAL_MAP = texture(normal_tex, wuv).rgb; NORMAL_MAP_DEPTH = 0.8; }
-	ROUGHNESS = rough;
+	ALBEDO *= 1.0 - 0.38 * wet;
+	ROUGHNESS = mix(rough, 0.22, wet);
 }

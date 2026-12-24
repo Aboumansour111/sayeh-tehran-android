@@ -3617,6 +3617,14 @@ func _parked_lamps_test() -> String:
 	print("SMOKE RAIN ok=%s stopped=%s" % [rain_ok, not day_night._rain_fx.emitting if day_night._rain_fx else false])
 	if not rain_ok:
 		push_error("SMOKE FAIL: rain")
+	# 10bx: wet streets in the rain and the owner's kit sign for the street names
+	Streamer.set_wet(1.0)
+	var wet_ok := is_equal_approx(float((Streamer._road_mat as ShaderMaterial).get_shader_parameter("wet")), 1.0)
+	Streamer.set_wet(0.0)
+	var dry_ok := is_equal_approx(float((Streamer._road_mat as ShaderMaterial).get_shader_parameter("wet")), 0.0)
+	print("SMOKE KIT10BX wet=%s dry=%s kit_sign=%s" % [wet_ok, dry_ok, Streamer.kit_sign_on])
+	if not (wet_ok and dry_ok and Streamer.kit_sign_on):
+		push_error("SMOKE FAIL: wet streets or kit sign")
 	print("SMOKE PARKEDLAMPS parked=%s driven=%s left=%s traffic=%s dark_glass=%d" % [parked_on, driven_on, left_on, traffic_on, dark_glass])
 	if parked_on or not driven_on or left_on or not traffic_on:
 		return "parked lamps: parked=%s driven=%s left=%s traffic=%s" % [parked_on, driven_on, left_on, traffic_on]

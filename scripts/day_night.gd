@@ -25,6 +25,7 @@ var _day := {}
 ## draw, follows the camera, no collisions).
 var rain := 0.0            # 0 dry .. 1 full rain, eased toward rain_target
 var rain_target := 0.0
+var _wet := 0.0            # 10bx: street wetness, follows rain
 var _rain_left := 0.0      # game hours of rain left
 var _last_h := -1
 var _rain_fx: CPUParticles3D
@@ -122,6 +123,9 @@ func _weather(dt: float) -> void:
 		_last_h = h
 	rain_target = 1.0 if _rain_left > 0.0 else 0.0
 	rain = move_toward(rain, rain_target, dt / 20.0)
+	# 10bx: the streets get wet with the rain and dry more slowly after it
+	_wet = move_toward(_wet, rain, dt / (20.0 if rain > _wet else 90.0))
+	Streamer.set_wet(_wet)
 	_rain_follow()
 
 func _rain_follow() -> void:

@@ -1963,24 +1963,19 @@ func _railing_test() -> String:
 	var root := get_node_or_null("MedianBarriers")
 	if root == null:
 		return "railing: no MedianBarriers node"
-	for mmi in root.get_children():
-		if not (mmi is MultiMeshInstance3D):
-			continue
-		var mm := (mmi as MultiMeshInstance3D).multimesh
-		for k in mm.instance_count:
-			var o := mm.get_instance_transform(k).origin
-			var ok := false
-			for deg in RAILING_AVENUES:
-				var a := deg_to_rad(deg)
-				var dir := Vector3(cos(a), 0, -sin(a))
-				var side := Vector3(-dir.z, 0, dir.x)
-				var rel := o - Geo.ring_point(a, Geo.ROAD_W - 2.0)
-				if absf(rel.dot(side)) < Geo.AVENUE_W * 0.5 and rel.dot(dir) > 0.0 and rel.dot(dir) < Geo.AVENUE_LEN:
-					ok = true
-			if ok:
-				good += 1
-			else:
-				bad += 1
+	for o in railing_panels:
+		var ok := false
+		for deg in RAILING_AVENUES:
+			var a := deg_to_rad(deg)
+			var dir := Vector3(cos(a), 0, -sin(a))
+			var side := Vector3(-dir.z, 0, dir.x)
+			var rel := o - Geo.ring_point(a, Geo.ROAD_W - 2.0)
+			if absf(rel.dot(side)) < Geo.AVENUE_W * 0.5 and rel.dot(dir) > 0.0 and rel.dot(dir) < Geo.AVENUE_LEN:
+				ok = true
+		if ok:
+			good += 1
+		else:
+			bad += 1
 	var body := root.get_node_or_null("RailingBody") as StaticBody3D
 	var shapes := body.get_child_count() if body else 0
 	# street-traffic lanes against every solid piece

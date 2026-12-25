@@ -802,6 +802,7 @@ const RAILING_SIDE := 1.0           # metres right of the centre line, as before
 const RAILING_THICK := 0.5
 var barrier_count := 0
 var railing_segs: Array = []        # [a, b] of each solid piece (smoke test)
+var railing_panels := PackedVector3Array()   # every panel's place (smoke test; the dummy renderer keeps no MultiMesh data)
 func _median_barriers() -> void:
 	var ps := load(BARRIER_GLB) as PackedScene
 	if ps == null:
@@ -864,6 +865,7 @@ func _median_barriers() -> void:
 			mm.instance_count = n
 			for j in n:
 				mm.set_instance_transform(j, xs[i + j])
+				railing_panels.append(xs[i + j].origin)
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

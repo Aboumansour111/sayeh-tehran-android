@@ -1212,6 +1212,16 @@ func _quality_table_test() -> String:
 		return "quality levels"
 	return ""
 
+## E1: the haze and grade values are the GRADE table's, on passes that were already on; no glow.
+func _grade_test() -> String:
+	var e := env_ref
+	var ok := e != null and not e.glow_enabled and e.tonemap_mode == Environment.TONE_MAPPER_ACES and e.fog_enabled \
+		and is_equal_approx(e.fog_density, GRADE["fog_density"]) and is_equal_approx(e.fog_sun_scatter, GRADE["fog_sun_scatter"]) \
+		and is_equal_approx(e.adjustment_saturation, GRADE["saturation"]) and e.adjustment_saturation < 1.12 \
+		and e.volumetric_fog_enabled == false and e.ssao_enabled == false and e.sdfgi_enabled == false
+	print("SMOKE GRADE fog=%.5f scatter=%.2f sat=%.2f contrast=%.2f glow=%s ok=%s" % [e.fog_density, e.fog_sun_scatter, e.adjustment_saturation, e.adjustment_contrast, e.glow_enabled, ok])
+	return "" if ok else "grade/fog values"
+
 ## B3: a long road segment is cut into pieces of at most Streamer.ROAD_PIECE_M; the original points are
 ## kept, in order, and only they get a round cap (flag 0).
 func _road_piece_test() -> String:
@@ -1439,6 +1449,8 @@ func _smoke() -> void:
 			eco_err = _tilt_test()   # D1
 		if eco_err == "":
 			eco_err = _quality_table_test()   # D2
+		if eco_err == "":
+			eco_err = _grade_test()   # E1
 		if eco_err != "":
 			push_error("SMOKE FAIL: " + eco_err)
 			get_tree().quit(1)

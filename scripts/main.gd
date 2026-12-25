@@ -612,8 +612,15 @@ func _warm_up() -> void:
 		await get_tree().process_frame
 	hold.queue_free()
 
+## E1 (graphics stage): distance haze and a mild grade for the golden hour, values only on passes that
+## were already on at every level (fog, adjustments, ACES): no new pass, no glow (owner rule), same cost.
+## Phase 10ao values were fog 0.00008, scatter 0.5, saturation 1.0.
+const GRADE := {"fog_density": 0.00012, "fog_sun_scatter": 0.6, "saturation": 1.03, "contrast": 1.06, "exposure": 0.95, "white": 6.0}
+var env_ref: Environment
+
 func _environment() -> void:
 	var env := Environment.new()
+	env_ref = env
 	var sky := Sky.new()
 	# Golden hour over Tehran: deep blue overhead fading to peach and pink at the horizon.
 	# Owner's Muse golden-hour panorama. Unrotated, its sun lands in the west (with PI it was east).
@@ -630,22 +637,23 @@ func _environment() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# Light addendum: ACES with balanced exposure so the white travertine and facades do not burn out.
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.95   # 1.05 left ACES ~12% brighter than Filmic and paled the sidewalks and white cars
-	env.tonemap_white = 6.0
+	env.tonemap_exposure = GRADE["exposure"]   # 1.05 left ACES ~12% brighter than Filmic and paled the sidewalks and white cars
+	env.tonemap_white = GRADE["white"]
+	env.glow_enabled = false   # owner rule: no glow
 	# Light warm haze that thickens toward the Alborz and glows around the sun
 	env.fog_enabled = true
 	# Phase 10ao (owner's pack images): warmer, more orange haze toward the sun and a little more of it
 	# in the distance (same fog pass, only values: nothing new for the GL Compatibility renderer)
 	env.fog_light_color = Color(0.92, 0.72, 0.58)   # was 0.86, 0.74, 0.67 (the panorama's horizon row)
 	env.fog_light_energy = 1.0
-	env.fog_sun_scatter = 0.5
-	env.fog_density = 0.00008
+	env.fog_sun_scatter = GRADE["fog_sun_scatter"]
+	env.fog_density = GRADE["fog_density"]   # E1: a little more haze in the distance (softens the far streaming edge)
 	env.fog_sky_affect = 0.15
 	env.fog_height = 250.0
 	env.fog_height_density = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.06   # 10ao: a little deeper shade under the low sun (was 1.03)
-	env.adjustment_saturation = 1.0   # 10ao: 0.95 -> 1.0 for the sunset colours; still under the old 1.12 the owner found too strong
+	env.adjustment_contrast = GRADE["contrast"]   # 10ao: a little deeper shade under the low sun (was 1.03)
+	env.adjustment_saturation = GRADE["saturation"]   # E1: 1.03; 10ao: 0.95 -> 1.0 for the sunset colours; still under the old 1.12 the owner found too strong
 	# Phase 5e render safe mode (phones only, see BootTrace.RENDER_KEYS)
 	if BootTrace.render_is_off("adjust"):
 		env.adjustment_enabled = false

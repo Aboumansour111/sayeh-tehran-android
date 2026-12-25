@@ -459,10 +459,13 @@ func apply_quality(q: int) -> void:
 ## multiplier on the phone's base render scale and "cap" the most the 3D scale may be at that level
 ## (AUDIT_FA.md, Android: economy 0.6, mid-range 0.75), so no level renders more pixels than before;
 ## "shadow_px" is the sun's shadow map size (high keeps the project's 2048). The high level is unchanged.
+## D2 fix (owner, phone at Azadi: high 45 FPS, low 30): low had a 30 FPS cap and medium a 45 cap (Phase 10y
+## "steadier frames"), so low could never pass 30. Every level now has the same cap as high (60, the
+## screen's own rate); the lower levels only do less work.
 const QUALITY_LEVELS := [
 	{},
-	{"mult": 0.8, "cap": 0.6, "shadows": false, "shadow_px": 512, "shadow_m": 50.0, "msaa": false, "lod": 4.0, "range": 0.7, "fps": 30, "low_density": true},
-	{"mult": 0.9, "cap": 0.75, "shadows": true, "shadow_px": 1024, "shadow_m": 50.0, "msaa": false, "lod": 2.0, "range": 0.85, "fps": 45, "low_density": false},
+	{"mult": 0.8, "cap": 0.6, "shadows": false, "shadow_px": 512, "shadow_m": 50.0, "msaa": false, "lod": 4.0, "range": 0.7, "fps": 60, "low_density": true},
+	{"mult": 0.9, "cap": 0.75, "shadows": true, "shadow_px": 1024, "shadow_m": 50.0, "msaa": false, "lod": 2.0, "range": 0.85, "fps": 60, "low_density": false},
 	{"mult": 1.0, "cap": 1.0, "shadows": true, "shadow_px": 2048, "shadow_m": 80.0, "msaa": true, "lod": 1.0, "range": 1.0, "fps": 60, "low_density": false},
 ]
 var _tier := 3

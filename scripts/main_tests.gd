@@ -1186,6 +1186,20 @@ func _quality_table_test() -> String:
 				never_more = false
 	var h: Dictionary = QUALITY_LEVELS[3]
 	var high_same: bool = h["mult"] == 1.0 and h["shadows"] and h["shadow_px"] == 2048 and h["shadow_m"] == 80.0 and h["msaa"] and h["lod"] == 1.0 and h["range"] == 1.0 and h["fps"] == 60 and not h["low_density"]
+	# D2 fix: no lower level caps the frame rate below high, and each is strictly cheaper than high
+	var lo: Dictionary = QUALITY_LEVELS[1]
+	var md: Dictionary = QUALITY_LEVELS[2]
+	var no_cap: bool = lo["fps"] >= h["fps"] and md["fps"] >= h["fps"]
+	var cheaper: bool = true
+	for q in [lo, md]:
+		if not (q["cap"] < h["cap"] and q["mult"] < h["mult"] and q["shadow_px"] < h["shadow_px"] and q["shadow_m"] <= h["shadow_m"] \
+				and not q["msaa"] and q["lod"] > h["lod"] and q["range"] < h["range"]):
+			cheaper = false
+	if not (lo["cap"] <= md["cap"] and not lo["shadows"] and lo["lod"] >= md["lod"] and lo["range"] <= md["range"] and lo["low_density"]):
+		cheaper = false
+	print("SMOKE QUALITYCAP low_fps=%d mid_fps=%d high_fps=%d no_cap_below_high=%s low<=mid<high_cost=%s" % [lo["fps"], md["fps"], h["fps"], no_cap, cheaper])
+	if not (no_cap and cheaper):
+		return "quality levels: a lower level is capped or not cheaper than high"
 	var t0 := _tier
 	apply_quality(2)
 	var mid_ok := _tier == 2 and get_viewport().mesh_lod_threshold == 2.0

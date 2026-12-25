@@ -1284,6 +1284,19 @@ func _smoke() -> void:
 			push_error("SMOKE FAIL: getting out left Arash seated or off the ground %s" % [fr])
 			get_tree().quit(1)
 			return
+	# B4: once out, the seated pose and any sit clip are off, the feet are on the ground and both doors are shut
+	var doors_shut := true
+	for dn in ["DoorL", "DoorR"]:
+		var dh := cars[0].visual.get_node_or_null(dn) as Node3D
+		if dh and absf(dh.rotation.y) > 0.02:
+			doors_shut = false
+	var anim: String = String(player.body.player.current_animation) if player.body.ok else ""
+	var sit_off: bool = fr1["sit_w"] == 0.0 and fr1["lean_w"] == 0.0 and not ("sit" in anim.to_lower())
+	print("SMOKE EXITCAR sit_off=%s anim=%s toe_gap=%.3f m doors_shut=%s busy=%.1f" % [sit_off, anim, fr1["toe_gap"], doors_shut, player.busy])
+	if not sit_off or absf(fr1["toe_gap"]) >= 0.05 or not doors_shut or player.busy > 0.0:
+		push_error("SMOKE FAIL: EXITCAR")
+		get_tree().quit(1)
+		return
 	if steps_out > int(1.0 * Engine.physics_ticks_per_second):
 		push_error("SMOKE FAIL: getting out took %d frames (about 0.6 s wanted)" % steps_out)
 		get_tree().quit(1)

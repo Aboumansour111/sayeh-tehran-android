@@ -1086,7 +1086,7 @@ func _garage_test() -> String:
 	Progress.money = 1000
 	Progress.rep = 30
 	var rows := garage_rows()
-	var rows_ok := rows.size() == Progress.GARAGE_CARS.size() and rows[0][2] == true and rows[1][2] == false
+	var rows_ok: bool = rows.size() == Progress.GARAGE_CARS.size() and rows[0][2] == true and rows[1][2] == false
 	var rep_block := Progress.buy_car("405") == "rep" and not Progress.owns("405")
 	var bought := Progress.buy_car("pride") == "" and Progress.owns("pride") and Progress.money == 1000 - int(Progress.garage_row("pride")["price"])
 	var twice := Progress.buy_car("pride") == "owned"

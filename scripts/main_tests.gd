@@ -1919,8 +1919,15 @@ func _smoke() -> void:
 	# 10cj step 7: the median barriers and the owner's Pars
 	var pars_ok: bool = CarModels.spec("pars").get("file", "") == "car_pars" and ResourceLoader.exists("res://assets/models_sk/car_pars.glb")
 	print("SMOKE STEP7 barriers=%d pars=%s" % [barrier_count, pars_ok])
-	if barrier_count < 100 or not pars_ok:
+	# F1: the railing now stands on the BRT avenue only (was four avenues, >= 100 panels); the count on
+	# that avenue, zero elsewhere, a solid body and clear traffic lanes are checked in _railing_test
+	if barrier_count < 80 or not pars_ok:
 		print("SMOKE FAIL: step 7 barriers or pars")
+		get_tree().quit(1)
+		return
+	var rail_err := await _railing_test()
+	if rail_err != "":
+		print("SMOKE FAIL: " + rail_err)
 		get_tree().quit(1)
 		return
 	print("SMOKE METRO viaduct=%s tris=%d train_at=%s tangara=%s" % [mv != null, mv_tris, (mv.get_node("Train") as Node3D).global_position if mv else Vector3.ZERO, tangara])
@@ -1947,6 +1954,96 @@ func _smoke() -> void:
 
 ## Task 12 smoke: the car button by a moving traffic car asks to borrow it: the car stops, Arash asks,
 ## the driver agrees, gets out and walks off (more than 2 m from the car), and Arash ends up driving it.
+## F1: the green-and-yellow median railing only on qualifying avenues (Azadi Street BRT, wide roads),
+## none elsewhere; it is solid (a car driven at it full throttle stops short), and no street-traffic lane
+## (graph.json edges, Car.LANE_OFF to the right) passes within a car's half width of it.
+func _railing_test() -> String:
+	var bad := 0
+	var good := 0
+	var root := get_node_or_null("MedianBarriers")
+	if root == null:
+		return "railing: no MedianBarriers node"
+	for mmi in root.get_children():
+		if not (mmi is MultiMeshInstance3D):
+			continue
+		var mm := (mmi as MultiMeshInstance3D).multimesh
+		for k in mm.instance_count:
+			var o := mm.get_instance_transform(k).origin
+			var ok := false
+			for deg in RAILING_AVENUES:
+				var a := deg_to_rad(deg)
+				var dir := Vector3(cos(a), 0, -sin(a))
+				var side := Vector3(-dir.z, 0, dir.x)
+				var rel := o - Geo.ring_point(a, Geo.ROAD_W - 2.0)
+				if absf(rel.dot(side)) < Geo.AVENUE_W * 0.5 and rel.dot(dir) > 0.0 and rel.dot(dir) < Geo.AVENUE_LEN:
+					ok = true
+			if ok:
+				good += 1
+			else:
+				bad += 1
+	var body := root.get_node_or_null("RailingBody") as StaticBody3D
+	var shapes := body.get_child_count() if body else 0
+	# street-traffic lanes against every solid piece
+	var g: Dictionary = JSON.parse_string(FileAccess.open("res://assets/map/graph.json", FileAccess.READ).get_as_text())
+	var pts: Array = g["points"]
+	var crossing := 0
+	for e: Array in g["edges"]:
+		for pair in [[int(e[0]), int(e[1])], [int(e[1]), int(e[0])]]:
+			var a2 := Vector2(pts[pair[0]][0], pts[pair[0]][1])
+			var b2 := Vector2(pts[pair[1]][0], pts[pair[1]][1])
+			var dv := b2 - a2
+			if dv.length() < 0.01:
+				continue
+			var r := Vector2(-dv.y, dv.x).normalized() * Car.LANE_OFF
+			for k in 21:
+				var q := a2 + dv * (k / 20.0) + r
+				for sg: Array in railing_segs:
+					var pa := Vector2((sg[0] as Vector3).x, (sg[0] as Vector3).z)
+					var pb := Vector2((sg[1] as Vector3).x, (sg[1] as Vector3).z)
+					var cp := Geometry2D.get_closest_point_to_segment(q, pa, pb)
+					if cp.distance_to(q) < 0.85 + RAILING_THICK * 0.5 + 0.1:
+						crossing += 1
+	# a car at full throttle straight at the railing from 6 m
+	var c := cars[3]
+	var sg0: Array = railing_segs[0] if railing_segs.size() > 0 else [Vector3.ZERO, Vector3.ZERO]
+	var mid: Vector3 = ((sg0[0] as Vector3) + (sg0[1] as Vector3)) * 0.5
+	var along := ((sg0[1] as Vector3) - (sg0[0] as Vector3)).normalized()
+	var across := Vector3(-along.z, 0, along.x)   # from the railing toward the eastbound lane
+	c.global_transform = Transform3D(Basis.looking_at(-across, Vector3.UP), mid + across * 6.0 + Vector3(0, 0.1, 0))
+	c.speed = 0.0
+	c.knock = Vector3.ZERO
+	c.knock_spin = 0.0
+	c.steer = 0.0
+	c.yaw_rate = 0.0
+	c.velocity = Vector3.ZERO
+	var others: Array[Car] = []
+	others.append_array(traffic)
+	others.append_array(street_cars)
+	others.append_array(cars)
+	others.erase(c)
+	for t0 in others:
+		c.add_collision_exception_with(t0)
+	c.add_collision_exception_with(player)
+	var max_v := 0.0
+	for i in 150:
+		c.drive(1.0, 0.0, 1.0 / 60.0)
+		max_v = maxf(max_v, absf(c.speed))
+		await get_tree().physics_frame
+	for t0 in others:
+		c.remove_collision_exception_with(t0)
+	c.remove_collision_exception_with(player)
+	var side_now := (c.global_position - mid).dot(across)
+	print("SMOKE RAILING on_qualifying=%d elsewhere=%d shapes=%d lane_hits=%d car_side=%.2f m (max %.1f m/s)" % [good, bad, shapes, crossing, side_now, max_v])
+	if bad != 0 or good < 80:
+		return "railing: %d panels off the qualifying avenues (%d on)" % [bad, good]
+	if shapes < 1 or shapes > 8:
+		return "railing: %d collision shapes" % shapes
+	if crossing != 0:
+		return "railing: %d traffic lane points within a car of the railing" % crossing
+	if side_now < RAILING_THICK * 0.5 + 0.8 or max_v < 3.0:
+		return "railing: the car went through it (%.2f m on its side, max %.1f m/s)" % [side_now, max_v]
+	return ""
+
 func _borrow_test() -> String:
 	if player.car:
 		player.leave(true)

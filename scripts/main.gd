@@ -780,11 +780,28 @@ func _spawn_cars() -> void:
 			_set_range(c, 160.0)
 
 ## Phase 10cj step 7: the owner's road centre barrier («Urban Road Center Barrier», Graphend, Sketchfab
-## Standard, 544 tris) down the four avenue medians, 1 m off the centre line (clear of the median trees),
+## Standard, 544 tris) down the avenue median, 1 m off the centre line (clear of the median trees),
 ## at half size (2.2 m panels, 1.25 m high). MultiMesh chunks of 16 panels, each drawn within 170 m.
+## F1 (owner, 2026-12-26): the green-and-yellow railing stood on all four avenues of the square, which
+## lead into ordinary streets, and cars drove through it. It now stands only where Tehran has one: along
+## Azadi Street (the BRT line, east avenue) and on avenues that continue a wide road with a real median.
+## The rule, read offline from assets/map/t_*.json at each avenue's far end: the road it runs into must
+## be the Azadi Street BRT line, or a class <= 2 street at least RAILING_MIN_W m wide in total (both
+## carriageways). East -> «خیابان آزادی» (BRT): yes. West -> «بزرگراه لشگری» (class 1 expressway, kit
+## guardrails, no planted median): no. North and south -> class 4 local streets (11 m): no.
+## Each straight piece is one BoxShape on one StaticBody3D (cars only, like the kerbs), so cars stop at
+## it; it leaves a gap at the ring and RAILING_END_GAP m before the avenue end, where traffic and the
+## player turn into the real streets.
 const BARRIER_GLB := "res://assets/models_sk/road_barrier.glb"
 const BARRIER_K := 0.5
+const RAILING_MIN_W := 24.0
+const RAILING_AVENUES := [0.0]      # degrees of Geo.AVENUES that qualify (see above)
+const RAILING_START := 20.0         # metres from the avenue mouth (ring traffic stays clear)
+const RAILING_END_GAP := 40.0       # open before the avenue end (turns onto Azadi Street)
+const RAILING_SIDE := 1.0           # metres right of the centre line, as before
+const RAILING_THICK := 0.5
 var barrier_count := 0
+var railing_segs: Array = []        # [a, b] of each solid piece (smoke test)
 func _median_barriers() -> void:
 	var ps := load(BARRIER_GLB) as PackedScene
 	if ps == null:
@@ -812,17 +829,32 @@ func _median_barriers() -> void:
 	var root := Node3D.new()
 	root.name = "MedianBarriers"
 	add_child(root)
-	for deg in Geo.AVENUES:
+	var body := StaticBody3D.new()
+	body.name = "RailingBody"
+	body.collision_layer = City.LAYER_KERB   # cars only: Arash on foot walks round the ends
+	body.collision_mask = 0
+	root.add_child(body)
+	for deg in RAILING_AVENUES:
 		var a := deg_to_rad(deg)
 		var dir := Vector3(cos(a), 0, -sin(a))
 		var side := Vector3(-dir.z, 0, dir.x)
-		var start := Geo.ring_point(a, Geo.ROAD_W - 2.0) + side * 1.0
+		var start := Geo.ring_point(a, Geo.ROAD_W - 2.0) + side * RAILING_SIDE
 		var xs: Array[Transform3D] = []
-		var d := 16.0
-		while d < Geo.AVENUE_LEN - 4.0:
+		var d := RAILING_START
+		while d + step < Geo.AVENUE_LEN - RAILING_END_GAP:
 			# the model's panel runs along its x: turn x onto the avenue
 			xs.append(Transform3D(Basis(dir, Vector3.UP, dir.cross(Vector3.UP)), start + dir * (d + step * 0.5) + Vector3(0, 0.12, 0)))
 			d += step
+		# the avenue is straight: one box for the whole run (no per-panel bodies)
+		var pa := start + dir * RAILING_START
+		var pb := start + dir * d
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(RAILING_THICK, 1.2, pa.distance_to(pb))
+		cs.shape = box
+		cs.transform = Transform3D(Basis.looking_at(dir, Vector3.UP), (pa + pb) * 0.5 + Vector3(0, 0.6, 0))
+		body.add_child(cs)
+		railing_segs.append([pa, pb])
 		var i := 0
 		while i < xs.size():
 			var mm := MultiMesh.new()

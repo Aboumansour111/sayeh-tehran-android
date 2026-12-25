@@ -1985,6 +1985,11 @@ func _smoke() -> void:
 		print("SMOKE FAIL: " + eram_err)
 		get_tree().quit(1)
 		return
+	var rel_err := _release_cfg_test()
+	if rel_err != "":
+		print("SMOKE FAIL: " + rel_err)
+		get_tree().quit(1)
+		return
 	var lamp_err := _roof_light_test()
 	if lamp_err != "":
 		print("SMOKE FAIL: " + lamp_err)
@@ -2019,6 +2024,38 @@ func _smoke() -> void:
 
 ## Task 12 smoke: the car button by a moving traffic car asks to borrow it: the car stops, Arash asks,
 ## the driver agrees, gets out and walks off (more than 2 m from the car), and Arash ends up driving it.
+## F5: Cafe Bazaar release readiness: a separate "Android Release" preset (same package, Persian name
+## «سایه‌های تهران», arm64), no keystore path or password in the repo (CI takes them from secrets), no file
+## log in release, and the debug preset untouched.
+func _release_cfg_test() -> String:
+	var cf := ConfigFile.new()
+	if cf.load("res://export_presets.cfg") != OK:
+		return "release: export_presets.cfg not readable"
+	var rel := ""
+	var dbg := ""
+	for sec in cf.get_sections():
+		if sec.ends_with(".options") or not sec.begins_with("preset."):
+			continue
+		if cf.get_value(sec, "name", "") == "Android Release":
+			rel = sec
+		elif cf.get_value(sec, "name", "") == "Android":
+			dbg = sec
+	if rel == "" or dbg == "":
+		return "release: presets missing (release=%s debug=%s)" % [rel, dbg]
+	var ro := rel + ".options"
+	var name_ok: bool = cf.get_value(ro, "package/name", "") == "سایه‌های تهران" and cf.get_value(ro, "package/unique_name", "") == cf.get_value(dbg + ".options", "package/unique_name", "x")
+	var secret_free := true
+	for sec in cf.get_sections():
+		for k in cf.get_section_keys(sec):
+			if String(k).contains("keystore") and String(cf.get_value(sec, k, "")) != "":
+				secret_free = false
+	var log_off: bool = ProjectSettings.get_setting("debug/file_logging/enable_file_logging.release", true) == false
+	var dbg_path: bool = cf.get_value(dbg, "export_path", "") == "build/sayeh-debug.apk"
+	print("SMOKE RELEASECFG preset=%s persian_name=%s no_keystore_in_repo=%s release_log_off=%s debug_preset=%s" % [rel, name_ok, secret_free, log_off, dbg_path])
+	if not (name_ok and secret_free and log_off and dbg_path):
+		return "release config"
+	return ""
+
 ## F3: the «پارک ارم» sign stands at the park's entrance by «بلوار پرویز دهداری», off its asphalt and
 ## facing it; and no kit plane trees on the expressways (the tile data still has them, the reader drops them).
 func _eram_sign_trees_test() -> String:

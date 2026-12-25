@@ -13,6 +13,9 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       GODOT: /home/runner/godot/godot
+      # F5: a signed release APK for Cafe Bazaar is made only when the owner has added the release keystore
+      # secrets (docs/BAZAAR_LISTING_FA.md); without them this job is exactly as before
+      HAS_RELEASE_KEY: ${{ secrets.RELEASE_KEYSTORE_B64 != '' }}
       TPL: /home/runner/.local/share/godot/export_templates/4.3.stable
     steps:
       - uses: actions/checkout@v4
@@ -107,3 +110,23 @@ jobs:
         with:
           name: sayeh-debug-apk
           path: build/sayeh-debug.apk
+
+      - name: Export signed release APK (F5; only when the release keystore secrets exist)
+        if: env.HAS_RELEASE_KEY == 'true'
+        env:
+          KS_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.RELEASE_KEYSTORE_USER }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/release.keystore"
+          $GODOT --headless --path . --export-release "Android Release" $PWD/build/sayeh-release.apk 2>&1 | tee export_release.log
+          rm -f "$RUNNER_TEMP/release.keystore"
+          test -s build/sayeh-release.apk
+          ls -la build/sayeh-release.apk
+
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_RELEASE_KEY == 'true'
+        with:
+          name: sayeh-release-apk
+          path: build/sayeh-release.apk

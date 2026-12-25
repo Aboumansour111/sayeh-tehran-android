@@ -679,7 +679,8 @@ func _pose_sit() -> void:
 	if straddle > 0.0 and grip_w > 0.0:
 		_grip_ik(right)
 	# Phase 7: on a motorbike or bicycle both hands reach forward to the handlebar (the arms hung down).
-	elif straddle > 0.0:
+	elif straddle > 0.0 or reach_w > 0.0:   # B5: reach_w, a car driver's hands forward to the wheel
+		var arm_w := maxf(straddle, reach_w) * sit_w
 		skel.force_update_all_bone_transforms()
 		for side in ["Left", "Right"]:
 			var arm := skel.find_bone(side + "Arm")
@@ -693,17 +694,19 @@ func _pose_sit() -> void:
 			var fore_g := arm_g * skel.get_bone_pose(fore)
 			var cur := (fore_g.origin - arm_g.origin).normalized()
 			var q1 := Quaternion(cur, (fwd * 0.70 + down * 0.62 + right * (0.16 * sgn)).normalized())
-			arm_g = _turn(arm, par_g, q1, straddle * sit_w)
+			arm_g = _turn(arm, par_g, q1, arm_w)
 			fore_g = arm_g * skel.get_bone_pose(fore)
 			var hand_g := fore_g * skel.get_bone_pose(hand)
 			var cur2 := (hand_g.origin - fore_g.origin).normalized()
 			var q2 := Quaternion(cur2, (fwd * 0.92 + down * 0.30 - right * (0.12 * sgn)).normalized())
-			_turn(fore, arm_g, q2, straddle * sit_w)
+			_turn(fore, arm_g, q2, arm_w)
 
 ## Phase 9a: world positions of the left and right handlebar grips; grip_w 0 = old pose.
 var grip_l := Vector3.ZERO
 var grip_r := Vector3.ZERO
 var grip_w := 0.0
+## B5: a seated car driver's hands reach forward to the steering wheel (they hung down by the seat)
+var reach_w := 0.0
 
 ## Two-bone IK, shoulder -> elbow -> hand, in skeleton space. The elbow bends down and out.
 func _grip_ik(right: Vector3) -> void:
@@ -753,6 +756,7 @@ func clear_sit() -> void:
 	lean_w = 0.0
 	straddle = 0.0
 	grip_w = 0.0
+	reach_w = 0.0
 	if not ok:
 		return
 	skel.reset_bone_poses()

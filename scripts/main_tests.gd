@@ -1700,6 +1700,8 @@ func _borrow_test() -> String:
 	while not _borrow.is_empty() and n < 3000:
 		await get_tree().physics_frame
 		n += 1
+		if player.car == c and player.busy <= 0.0:   # B5: Arash drives off, as a player would
+			c.drive(0.5, 0.0, 1.0 / 60.0)
 	while player.busy > 0.0 and n < 3200:
 		await get_tree().physics_frame
 		n += 1
@@ -1709,6 +1711,22 @@ func _borrow_test() -> String:
 	print("SMOKE BORROW seated_driver=%s v0=%.1f stopped=%s said=%s driver_out=%.1f m in_car=%s left_traffic=%s traffic=%d frames=%d" % [
 		had_driver, v0, borrow_log.get("stopped", false), said, out_d, in_car, not traffic.has(c) and cars.has(c), traffic.size(), n])
 	var ok: bool = borrow_log.get("stopped", false) and said == ["ask", "yes"] and out_d > 2.0 and in_car and not traffic.has(c) and had_driver
+	# B5: the driver's hands reached for the wheel while seated, he joined the walkers on the sidewalk,
+	# his feet were kept on the ground while getting out, and the ring car that replaced him came in unseen
+	var joined: bool = borrow_log.get("joined", false)
+	var in_walkers := false
+	for w: Dictionary in street_walkers.walkers:
+		if (w["body"] as Person).reach_w == 0.0 and w["body"] == borrow_log.get("drv_body"):
+			in_walkers = true
+	# on Azadi Square there is no street-walker sidewalk line: there he walks on along the pavement and
+	# fades only out of the camera's view or 45 m away
+	var strolled: float = borrow_log.get("strolled", 0.0)
+	var fade_seen: bool = borrow_log.get("fade_seen", false)
+	print("SMOKE LENDER reach=%s joined=%s in_walkers=%s strolled=%.0f m fade_seen=%s sink_fixed=%.2f m ring_unseen=%s walkers=%d note=%s" % [borrow_log.get("reach", false), joined, in_walkers,
+		strolled, fade_seen, float(borrow_log.get("sink_fixed", 0.0)), borrow_log.get("ring_unseen", "n/a"), street_walkers.walkers.size(), street_walkers.adopt_note])
+	var gone_ok := (joined and in_walkers) or (not joined and not fade_seen and borrow_log.has("fade_seen"))
+	ok = ok and borrow_log.get("reach", false) and gone_ok and street_walkers.walkers.size() == street_walkers.COUNT \
+		and borrow_log.get("ring_unseen", true) != false
 	if player.car:
 		player.leave(true)
 	if not ok:

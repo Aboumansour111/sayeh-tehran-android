@@ -1623,6 +1623,28 @@ var borrow_log := {}        # smoke test: what the last borrow did
 func _can_borrow(c: Car) -> bool:
 	return c != null and c.mode == Car.Mode.TRAFFIC and not c.is_bike and traffic.has(c)
 
+## B5: height of the static ground under p (kerb, podium, road), or fallback.
+func _ground_under(p: Vector3, c: Car, fallback: float) -> float:
+	return player._ground_y(p, c, fallback)
+
+## B5: lifts a body whose lower toe is under the ground back onto it (getting out of a seat).
+func _feet_on_ground(b: Person, c: Car, fallback: float) -> void:
+	if not b.ok:
+		return
+	var g := _ground_under(b.global_position, c, fallback)
+	var toe := minf(b.bone_world("LeftToeBase").y, b.bone_world("RightToeBase").y)
+	if toe < g:
+		b.global_position.y += g - toe
+	borrow_log["sink_fixed"] = maxf(float(borrow_log.get("sink_fixed", 0.0)), g - toe)   # smoke: how deep he would have been
+
+func _hip_of(b: Person) -> float:
+	var hip := 0.9
+	if b.ok and b.skel.find_bone("Hips") >= 0:
+		var y := b.bone_world("Hips").y - b.global_position.y
+		if y > 0.5 and y < 1.3:
+			hip = y
+	return hip
+
 func _make_drivers() -> void:
 	for look: Dictionary in DRIVER_LOOKS:
 		var b := Person.new()
@@ -1650,6 +1672,7 @@ func _seat_driver(d: Dictionary, c: Car) -> void:
 	if b.ok:
 		b.clear_sit()
 		b.sit_w = 1.0
+		b.reach_w = 1.0   # B5: hands forward to the wheel, not hanging by the seat
 		b.animate(0.0, 0.0)   # the seated pose, set once (the skeleton keeps it)
 	b.visible = true
 	d["car"] = c
@@ -1724,7 +1747,7 @@ func _start_borrow(c: Car) -> void:
 	var p0 := c.global_transform.affine_inverse() * player.global_position
 	var a_side := "L" if p0.x < 0.0 else "R"   # the window Arash talks at
 	_borrow = {"car": c, "d": drv, "stage": "stop", "t": 0.0, "a_side": a_side, "side": "R" if a_side == "L" else "L", "entered": false}
-	borrow_log = {"car": c, "stopped": false, "said": [], "driver_d": 0.0}
+	borrow_log = {"car": c, "stopped": false, "said": [], "driver_d": 0.0, "reach": (drv["body"] as Person).reach_w > 0.0, "drv_body": drv["body"]}
 	player.talking = true
 	player.walk_goal = Vector3.INF
 	player.face_to = Vector3.INF
@@ -1755,7 +1778,9 @@ func _take_from_traffic(c: Car) -> void:
 			r.speed = r.cruise
 			r.global_position = Vector3(0, -50, 0)   # the street update gives it a route ahead
 		else:
-			r.lane_angle = c.lane_angle + PI   # ring car: the far side of the square
+			# ring car: the far side of the square, B5: at an angle the camera does not see (it popped
+			# into view across the square)
+			r.lane_angle = _unseen_ring_angle(c.lane_angle, r.lane_grow)
 			r.global_transform = Transform3D(Basis.looking_at(Geo.ring_tangent(r.lane_angle, r.lane_grow), Vector3.UP), Geo.ring_point(r.lane_angle, r.lane_grow))
 			r.speed = r.cruise
 	traffic[traffic.find(c)] = r
@@ -1768,6 +1793,17 @@ func _take_from_traffic(c: Car) -> void:
 	c.path_i = 0
 	c.path_s = 0.0
 	cars.append(c)
+
+func _unseen_ring_angle(from: float, grow: float) -> float:
+	var cam := get_viewport().get_camera_3d()
+	for off in [PI, PI * 0.75, PI * 1.25, PI * 0.5, PI * 1.5, PI * 0.25, PI * 1.75]:
+		var a: float = from + off
+		var p := Geo.ring_point(a, grow) + Vector3(0, 1.0, 0)
+		if cam == null or not cam.is_position_in_frustum(p):
+			borrow_log["ring_unseen"] = true
+			return a
+	borrow_log["ring_unseen"] = false
+	return from + PI
 
 func _end_borrow() -> void:
 	var c = _borrow.get("car")
@@ -1836,10 +1872,12 @@ func _driver_step(delta: float) -> bool:
 			b.animate(delta, 0.0)
 			if k >= 1.0:
 				b.clear_sit()
+			_feet_on_ground(b, c, cx.origin.y)   # B5: he sank into the road for the 0.35 s of this step
 		"walk":
 			var a: Vector3 = st["a"]
 			var p: Vector3 = st["b"]
 			b.global_position = cx * a.lerp(p, k)
+			b.global_position.y = _ground_under(b.global_position, c, cx.origin.y)   # B5: on the kerb or road, not at the car's height
 			var dir := cx.basis * (p - a)
 			if dir.length() > 0.05:
 				b.global_rotation.y = lerp_angle(b.global_rotation.y, atan2(-dir.x, -dir.z), clampf(delta * 8.0, 0.0, 1.0))
@@ -1849,6 +1887,53 @@ func _driver_step(delta: float) -> bool:
 				if k >= 1.0:
 					Sfx.play3d(c, Sfx.v3("door_close"), -6.0, 0.04, 8.0)
 		"fade":
+			# B5: he joins the walkers on the nearest sidewalk instead of fading out (a walker far from
+			# the player gives up his body to the driver pool); fades only with no sidewalk near
+			if k == 0.0 or float(_borrow["st"]) <= delta:
+				# first a walk to the nearest sidewalk point within 40 m (on the square that is the pavement
+				# round it), then he takes a walker's place there
+				if street_walkers and not _borrow.has("to_walk"):
+					var q := street_walkers.nearest_walk(b.global_position, 40.0)
+					_borrow["to_walk"] = true
+					if q != Vector3.INF and Vector2(q.x - b.global_position.x, q.z - b.global_position.z).length() > 1.5:
+						var inv := cx.affine_inverse()
+						var a0 := inv * b.global_position
+						var q0 := inv * q
+						a0.y = 0.0
+						q0.y = 0.0
+						steps.insert(i, {"k": "walk", "t": a0.distance_to(q0) / DRIVER_WALK, "a": a0, "b": q0})
+						_borrow["st"] = 0.0
+						return false
+				var freed: Person = street_walkers.adopt(b, b.global_position) if street_walkers else null
+				if freed != null:
+					var d: Dictionary = _borrow["d"]
+					d["body"] = freed
+					d["hip"] = _hip_of(freed)
+					if freed.get_parent() != self:
+						freed.get_parent().remove_child(freed)
+						add_child(freed)
+					freed.visible = false
+					borrow_log["joined"] = true
+					_borrow["si"] = steps.size()
+					return true
+			# B5: no sidewalk line near (on Azadi Square the ring walkers are another system): he walks
+			# on along the pavement, parallel to the traffic, and fades only once the camera does not see
+			# him or he is 45 m away (at most 60 m of walking)
+			var cam := get_viewport().get_camera_3d()
+			var seen := cam != null and cam.is_position_in_frustum(b.global_position + Vector3(0, 1.0, 0)) \
+				and cam.global_position.distance_to(b.global_position) < 45.0
+			if seen and float(_borrow.get("stroll", 0.0)) < 60.0 and float(_borrow["st"]) <= delta:
+				var inv := cx.affine_inverse()
+				var a0 := inv * b.global_position
+				a0.y = 0.0
+				var q0 := a0 + Vector3(0, 0, -10.0)
+				steps.insert(i, {"k": "walk", "t": 10.0 / DRIVER_WALK, "a": a0, "b": q0})
+				_borrow["stroll"] = float(_borrow.get("stroll", 0.0)) + 10.0
+				borrow_log["strolled"] = _borrow["stroll"]
+				_borrow["st"] = 0.0
+				return false
+			if float(_borrow["st"]) <= delta:
+				borrow_log["fade_seen"] = seen
 			b.animate(delta, 0.0)
 			for mi in b.meshes:
 				mi.transparency = s
@@ -1912,8 +1997,8 @@ func _update_borrow(delta: float) -> void:
 				_borrow["stage"] = "out"
 				_borrow["t"] = 0.0
 		"out":
-			var done := _driver_step(delta)
 			var b: Person = (_borrow["d"] as Dictionary)["body"]
+			var done := _driver_step(delta)
 			var dist := Vector2(b.global_position.x - car.global_position.x, b.global_position.z - car.global_position.z).length()
 			borrow_log["driver_d"] = maxf(float(borrow_log["driver_d"]), dist)
 			if not _borrow["entered"] and dist > 2.5 and player.busy <= 0.0:
@@ -1922,7 +2007,7 @@ func _update_borrow(delta: float) -> void:
 				player.face_to = Vector3.INF
 				player.enter(car)
 				_enter_msg = "سوار " + car.model_fa + " شدی."
-			if done or t > 20.0:
+			if done or t > (75.0 if _borrow.has("to_walk") else 20.0):
 				if not _borrow["entered"]:
 					player.talking = false
 					player.enter(car)

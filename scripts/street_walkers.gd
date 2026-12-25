@@ -111,6 +111,76 @@ func _pick(p: Vector3, lo: float, hi: float) -> Array:
 			spare = [line, i, cls[li] if li < cls.size() else 1]
 	return spare
 
+## B5: a lending driver who walked to the sidewalk joins the walkers: his body takes the place of the
+## walker farthest from the player (not shopping or talking), on the sidewalk line nearest to him, and
+## that walker's body is handed back for the driver pool. The walker count does not change. Returns the
+## freed body, or null when there is no sidewalk line within 2 m (the driver then fades as before).
+var adopted := 0   # smoke test
+var adopt_note := ""   # smoke test: why the last adopt did not happen
+
+## B5: the nearest sidewalk point of the ready tiles within r metres of pos, or Vector3.INF.
+func nearest_walk(pos: Vector3, r: float) -> Vector3:
+	_gather()
+	var best := r * r
+	var out := Vector3.INF
+	for line: PackedVector3Array in _lines:
+		for q in line:
+			var d2 := Vector2(q.x - pos.x, q.z - pos.z).length_squared()
+			if d2 < best:
+				best = d2
+				out = q
+	return out
+
+func adopt(body: Person, pos: Vector3) -> Person:
+	_gather()
+	var best := 4.0
+	var bl := PackedVector3Array()
+	var bi := -1
+	var bc := 1
+	for li in _lines.size():
+		var line: PackedVector3Array = _lines[li]
+		for i in line.size():
+			var d2 := Vector2(line[i].x - pos.x, line[i].z - pos.z).length_squared()
+			if d2 < best:
+				best = d2
+				bl = line
+				bi = i
+				bc = _cls[li] if li < _cls.size() else 1
+	if bi < 0 or bl.size() < 2:
+		adopt_note = "no sidewalk within 2 m (lines %d)" % _lines.size()
+		return null
+	var w: Dictionary = {}
+	var far := -1.0
+	for k: Dictionary in walkers:
+		if int(k["st"]) != WALK:
+			continue
+		var kb: Person = k["body"]
+		var d := 1e6 if not kb.visible else kb.global_position.distance_to(focus)
+		if d > far:
+			far = d
+			w = k
+	if w.is_empty():
+		adopt_note = "no walker free to swap"
+		return null
+	var old: Person = w["body"]
+	old.visible = false
+	var gx := body.global_transform
+	if body.get_parent() != self:
+		body.get_parent().remove_child(body)
+		add_child(body)
+	body.global_transform = gx
+	w["body"] = body
+	w["line"] = bl
+	w["i"] = mini(bi, bl.size() - 2)
+	w["s"] = 0.0
+	w["dir"] = 1
+	w["st"] = WALK
+	w["sg"] = 1 if bc >= 0 else -1
+	w["acc"] = 0.0
+	w["off"] = Vector3.ZERO
+	adopted += 1
+	return old
+
 func _place(w: Dictionary) -> bool:
 	var pk := _pick(focus, 30.0, 140.0)
 	if pk.is_empty():

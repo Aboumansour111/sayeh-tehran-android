@@ -1011,11 +1011,26 @@ func _progress_test() -> String:
 	var back_err := _backbtn_test()
 	if back_err != "":
 		return back_err
+	var log_err := _filelog_test()
+	if log_err != "":
+		return log_err
 	# put the played game back for the rest of the test
 	Progress.money = m
 	Progress.rep = r
 	Progress.done = d
 	print("PROGRESS save/load ok (v%d)" % Progress.VERSION)
+	return ""
+
+## A3: Godot's file log stays on in debug builds (the boot trace reads it after a crash) and is off in
+## release exports (the ".release" feature-tag override in project.godot).
+func _filelog_test() -> String:
+	var key := "debug/file_logging/enable_file_logging"
+	var dbg: bool = ProjectSettings.get_setting(key, false)
+	var has_rel := ProjectSettings.has_setting(key + ".release")
+	var rel: bool = ProjectSettings.get_setting(key + ".release", true)
+	print("SMOKE FILELOG debug=%s release_override=%s release=%s" % [dbg, has_rel, rel])
+	if not dbg or not has_rel or rel:
+		return "filelog: file logging must be on in debug and off in release"
 	return ""
 
 ## A2: back opens the pause menu (time stopped), again shows the exit hint, a third press soon after

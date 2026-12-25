@@ -138,6 +138,55 @@ static var clear_zones: Array = []
 ## v9.5 gate B: other work in the same build budget (ModelsV2.step: 0 waiting, 1 worked, 2 done).
 var extra_steps: Array = []
 
+## E4 (graphics stage): road detail in the road paint mesh of each cell (same surface, same material, no
+## new draw): worn lane marks (each dash or edge piece faded toward the asphalt by up to WEAR_MAX), dark
+## asphalt patches and round manhole covers on some road pieces. Placement is a hash of the position, so a
+## tile always looks the same; nothing on a crossing or on another road's asphalt. Same at every level.
+const WEAR_MAX := 0.45
+const ASPHALT_TONE := Color(0.24, 0.24, 0.25)
+const PATCH_COL := Color(0.15, 0.15, 0.16)
+const MANHOLE_COL := Color(0.21, 0.20, 0.19)
+const PATCH_P := 0.18
+const MANHOLE_P := 0.10
+static var decals_built := 0   # smoke
+
+static func hash01(p: Vector3, salt: int) -> float:
+	return fposmod(sin(p.x * 12.9898 + p.z * 78.233 + salt * 37.719) * 43758.5453, 1.0)
+
+static func worn(col: Color, p: Vector3) -> Color:
+	return col.lerp(ASPHALT_TONE, hash01(p, 1) * WEAR_MAX)
+
+## [kind, centre offset along the piece 0..1, side offset in half-widths -1..1, length, half-width] or [].
+static func decal_plan(mid: Vector3) -> Array:
+	if hash01(mid, 2) < PATCH_P:
+		return ["patch", 0.2 + hash01(mid, 3) * 0.6, (hash01(mid, 5) - 0.5) * 1.2, 1.5 + hash01(mid, 6) * 2.0, 0.5 + hash01(mid, 7) * 0.4]
+	if hash01(mid, 4) < MANHOLE_P:
+		return ["manhole", 0.2 + hash01(mid, 3) * 0.6, 0.5 if hash01(mid, 5) < 0.5 else -0.5, 0.0, 0.33]
+	return []
+
+func _road_decal(j: Dictionary, a: Vector3, d: Vector3, side: Vector3, L: float, hw: float, y: float, ri: int) -> void:
+	var mid := a + d * (L * 0.5)
+	var plan := decal_plan(mid)
+	if plan.is_empty():
+		return
+	var c: Vector3 = a + d * (L * float(plan[1])) + side * (hw * float(plan[2]))
+	if _crossing(j, c, ri, d) or _on_other_asphalt(j, c, ri):
+		return
+	var yy := y + 0.002   # under the dashes (y + 0.004), over the asphalt
+	if plan[0] == "patch":
+		var hl := minf(float(plan[3]) * 0.5, L * 0.45)
+		_paint_quad(j, c - d * hl, c + d * hl, float(plan[4]), yy, PATCH_COL.lerp(ASPHALT_TONE, hash01(c, 8) * 0.3))
+	else:
+		var st := _paint_st(j, c)
+		var r := float(plan[4])
+		var up := Vector3(0, yy, 0)
+		for k in 8:
+			var a0 := TAU * k / 8.0
+			var a1 := TAU * (k + 1) / 8.0
+			MeshKit.tri(st, c + up, c + up + Vector3(cos(a0), 0, sin(a0)) * r, c + up + Vector3(cos(a1), 0, sin(a1)) * r, Vector3.UP, MANHOLE_COL)
+	j["n_paint"] += 1
+	decals_built += 1
+
 static var _road_mat: Material
 static var _walk_mat: Material
 static var _paint_mat: Material
@@ -557,6 +606,7 @@ func _roads(j: Dictionary) -> bool:
 		var d := dv / L
 		var side := Vector3(-d.z, 0, d.x)
 		var py := y + 0.004
+		_road_decal(j, a, d, side, L, hw, y, ri)   # E4
 		# edge lines in 4 m pieces
 		var k := 0.0
 		while k < L:
@@ -570,7 +620,7 @@ func _roads(j: Dictionary) -> bool:
 					if _on_other_asphalt(j, a + d * k + o, ri) or _on_other_asphalt(j, m + o, ri) \
 							or _on_other_asphalt(j, a + d * k1 + o, ri):
 						continue
-					_paint_quad(j, a + d * k + o, a + d * k1 + o, 0.06, py, PAINT_GREY)
+					_paint_quad(j, a + d * k + o, a + d * k1 + o, 0.06, py, worn(PAINT_GREY, m + o))   # E4: worn
 					j["n_paint"] += 1
 			k = k1
 		# Phase 9d (Tehran street identity): on primary and secondary streets a yellow-and-black kerb
@@ -606,7 +656,7 @@ func _roads(j: Dictionary) -> bool:
 				var e := minf(s + 3.0, L)
 				var m := a + d * ((s + e) * 0.5)
 				if e - s > 0.5 and not _crossing(j, m, ri, d):
-					_paint_quad(j, a + d * s, a + d * e, 0.08, py, PAINT_WHITE)
+					_paint_quad(j, a + d * s, a + d * e, 0.08, py, worn(PAINT_WHITE, m))   # E4: worn
 					j["n_paint"] += 1
 				s += 8.0
 			j["dash"] = s - L

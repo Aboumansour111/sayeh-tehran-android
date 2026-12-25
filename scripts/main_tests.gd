@@ -1249,6 +1249,28 @@ func _ao_test() -> String:
 		return "building base shade"
 	return ""
 
+## E4: worn lane marks and road patches/manholes come from a position hash (stable), stay in range, and
+## the streamed tiles built so far carry some of them in their paint meshes.
+func _road_detail_test() -> String:
+	var p := Vector3(123.4, 0, -56.7)
+	var stable := Streamer.hash01(p, 2) == Streamer.hash01(p, 2) and Streamer.decal_plan(p) == Streamer.decal_plan(p)
+	var w := Streamer.worn(Streamer.PAINT_WHITE, p)
+	var wear_ok := w.r <= Streamer.PAINT_WHITE.r + 0.001 and w.r >= Streamer.PAINT_WHITE.lerp(Streamer.ASPHALT_TONE, Streamer.WEAR_MAX).r - 0.001
+	var patches := 0
+	var holes := 0
+	for i in 2000:
+		var pl := Streamer.decal_plan(Vector3(i * 7.3, 0, i * -3.1))
+		if not pl.is_empty():
+			if pl[0] == "patch":
+				patches += 1
+			else:
+				holes += 1
+	var share_ok := patches > 200 and patches < 550 and holes > 60 and holes < 350
+	print("SMOKE ROADDETAIL stable=%s wear_ok=%s patches=%d manholes=%d of 2000 pieces, built in tiles=%d" % [stable, wear_ok, patches, holes, Streamer.decals_built])
+	if not (stable and wear_ok and share_ok and Streamer.decals_built > 0):
+		return "road detail"
+	return ""
+
 ## B3: a long road segment is cut into pieces of at most Streamer.ROAD_PIECE_M; the original points are
 ## kept, in order, and only they get a round cap (flag 0).
 func _road_piece_test() -> String:
@@ -1480,6 +1502,8 @@ func _smoke() -> void:
 			eco_err = _grade_test()   # E1
 		if eco_err == "":
 			eco_err = _ao_test()   # E3
+		if eco_err == "":
+			eco_err = _road_detail_test()   # E4
 		if eco_err != "":
 			push_error("SMOKE FAIL: " + eco_err)
 			get_tree().quit(1)

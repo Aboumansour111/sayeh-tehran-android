@@ -1020,11 +1020,27 @@ func _progress_test() -> String:
 	var log_err := _filelog_test()
 	if log_err != "":
 		return log_err
+	var icon_err := _icon_test()
+	if icon_err != "":
+		return icon_err
 	# put the played game back for the rest of the test
 	Progress.money = m
 	Progress.rep = r
 	Progress.done = d
 	print("PROGRESS save/load ok (v%d)" % Progress.VERSION)
+	return ""
+
+## A5: the launcher icon is a 192 px PNG made from icon.svg and the Android preset points at it.
+func _icon_test() -> String:
+	var cf := ConfigFile.new()
+	var path := ""
+	if cf.load("res://export_presets.cfg") == OK:
+		path = String(cf.get_value("preset.0.options", "launcher_icons/main_192x192", ""))
+	var img := Image.load_from_file(path) if path != "" and FileAccess.file_exists(path) else null
+	var sz := img.get_size() if img else Vector2i.ZERO
+	print("SMOKE ICON path=%s size=%s" % [path, sz])
+	if sz != Vector2i(192, 192):
+		return "icon: launcher icon missing or not 192x192"
 	return ""
 
 ## A3: Godot's file log stays on in debug builds (the boot trace reads it after a crash) and is off in

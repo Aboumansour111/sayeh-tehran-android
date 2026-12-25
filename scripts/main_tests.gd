@@ -1116,6 +1116,32 @@ func _garage_test() -> String:
 		return "garage"
 	return ""
 
+## C3: the guided first job follows what Arash does, and a mission's end keeps where it ended; an old
+## save with no place loads and leaves him where the game starts.
+func _tutor_test() -> String:
+	var steps_ok := tutor_step_for(false, false, false) == 1 and tutor_step_for(true, false, false) == 2 \
+		and tutor_step_for(true, true, false) == 3 and tutor_step_for(false, true, false) == 3 and tutor_step_for(true, false, true) == 0
+	var s0 := tutor_step
+	tutor_step = 99
+	_tutor_t = 0.0
+	_tutor_tick(0.1)
+	var live_ok := tutor_step == (2 if player.car else 1)
+	tutor_step = s0
+	var f0 := Progress.flags.duplicate()
+	Progress.flags.erase("px")
+	Progress.flags.erase("pz")
+	var old_ok := saved_pos() == Vector3.INF
+	remember_pos_now()
+	var here := player.car.global_position if player.car else player.global_position
+	var kept := saved_pos() != Vector3.INF and saved_pos().distance_to(here) < 0.2
+	var d: Variant = JSON.parse_string(JSON.stringify(Progress.to_dict()))
+	var round_ok := Progress.from_dict(d) and saved_pos().distance_to(here) < 0.2
+	Progress.flags = f0
+	print("SMOKE TUTOR steps=%s live=%s (step %s) old_save_no_pos=%s pos_kept=%s save_roundtrip=%s" % [steps_ok, live_ok, (2 if player.car else 1), old_ok, kept, round_ok])
+	if not (steps_ok and live_ok and old_ok and kept and round_ok):
+		return "tutorial/continue"
+	return ""
+
 ## B3: a long road segment is cut into pieces of at most Streamer.ROAD_PIECE_M; the original points are
 ## kept, in order, and only they get a round cap (flag 0).
 func _road_piece_test() -> String:
@@ -1337,6 +1363,8 @@ func _smoke() -> void:
 		var eco_err := _repair_test(cars[0])
 		if eco_err == "":
 			eco_err = _garage_test()   # C2
+		if eco_err == "":
+			eco_err = _tutor_test()   # C3
 		if eco_err != "":
 			push_error("SMOKE FAIL: " + eco_err)
 			get_tree().quit(1)

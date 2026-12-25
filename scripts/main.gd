@@ -1356,24 +1356,85 @@ func _remember_pos(delta: float) -> void:
 	if _pos_t > 0.0 or phase != Phase.FREE or player == null:
 		return
 	_pos_t = 3.0
+	remember_pos_now()
+
+## C3: written at once too, right before a mission's end saves (so the game goes on where the job ended).
+func remember_pos_now() -> void:
+	if player == null:
+		return
 	var p := player.car.global_position if player.car else player.global_position
 	Progress.flags["px"] = snappedf(p.x, 0.1)
 	Progress.flags["py"] = snappedf(p.y, 0.1)
 	Progress.flags["pz"] = snappedf(p.z, 0.1)
 
-## Phase 10ag: back on foot where the last save left him (on foot where his car was).
-func _restore_pos() -> void:
+## The saved place, or Vector3.INF when the save has none (an old save) or it is out of the map.
+static func saved_pos() -> Vector3:
 	if not (Progress.flags.has("px") and Progress.flags.has("pz")):
-		return
+		return Vector3.INF
 	var p := Vector3(float(Progress.flags["px"]), float(Progress.flags.get("py", 0.0)), float(Progress.flags["pz"]))
 	if absf(p.x) > 20000.0 or absf(p.z) > 20000.0 or p.y < -5.0:
+		return Vector3.INF
+	return p
+
+## Phase 10ag: back on foot where the last save left him (on foot where his car was).
+func _restore_pos() -> void:
+	var p := saved_pos()
+	if p == Vector3.INF:
 		return
 	player.global_position = p + Vector3(0, 0.6, 0)
 	player.velocity = Vector3.ZERO
 
+## C3: the guided first job, a few short lines that follow what Arash does: get in a car, go to the
+## first blue mark, follow the yellow mark. It ends when the first order is delivered and is not shown
+## again (tutorial_done in the settings file, as before); a save where the first job is done skips it.
+const TUTOR_LINES := ["",
+	"راهنما: کنار یک ماشین یا موتور برو و «سوار» را بزن.",
+	"راهنما: به نشانهٔ آبی «اولین سفارش» روی نقشه برو.",
+	"راهنما: دنبال نشانهٔ زرد برو و سفارش را برسان."]
+const TUTOR_FIRST := "a1_first_order"
+var tutor_step := -1   # -1 off, 1..3 the line shown, 0 finished
+var _tutor_t := 0.0
+
+static func tutor_step_for(in_car: bool, job_active: bool, first_done: bool) -> int:
+	if first_done:
+		return 0
+	if job_active:
+		return 3
+	return 2 if in_car else 1
+
+func _tutor_begin() -> void:
+	var cf := ConfigFile.new()
+	cf.load(TouchUI.SETTINGS_PATH)
+	if bool(cf.get_value("progress", "tutorial_done", false)) or Progress.is_done(TUTOR_FIRST):
+		return
+	tutor_step = 99
+	_tutor_t = 0.0
+
+func _tutor_tick(delta: float) -> void:
+	if tutor_step < 1:
+		return
+	_tutor_t -= delta
+	if _tutor_t > 0.0:
+		return
+	_tutor_t = 0.5
+	var st := tutor_step_for(player.car != null, missions.active(), Progress.is_done(TUTOR_FIRST))
+	if st == tutor_step:
+		return
+	tutor_step = st
+	if st == 0:
+		say("آموزش تمام شد. حالا شهر مال توست.", 3.0)
+		if OS.get_cmdline_user_args().is_empty():
+			var cf := ConfigFile.new()
+			cf.load(TouchUI.SETTINGS_PATH)
+			cf.set_value("progress", "tutorial_done", true)
+			cf.save(TouchUI.SETTINGS_PATH)
+	else:
+		say(TUTOR_LINES[st], 6.0)
+
 func _process_timed(delta: float) -> void:
 	_dynamic_scale(delta)
 	_remember_pos(delta)
+	_tutor_tick(delta)   # C3
 	if day_night:   # Phase 10h: the HUD clock, rebuilt only when the game minute changes
 		var mins := int(day_night.hour * 60.0)
 		if mins != _clock_min:
@@ -2105,6 +2166,8 @@ func _on_button(id: String) -> void:
 				else:
 					say("تو «آرش» هستی، پیک جوانی که می‌خواهد شرکت پیک خودش را راه بیندازد. از کارهای کوچک شروع کن.", 5.5)
 				_start_free()
+				if OS.get_cmdline_user_args().is_empty():
+					get_tree().create_timer(6.0).timeout.connect(_tutor_begin)   # C3: after the welcome line
 		"car":
 			if player.busy > 0.0 or not _borrow.is_empty():
 				return

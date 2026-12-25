@@ -567,6 +567,7 @@ func succeed(text: String) -> void:
 				chapter3_end = true
 			else:
 				chapter4_end = true
+	main.remember_pos_now()   # C3: the game goes on where the job ended
 	Progress.save()
 	Sfx.play(main, "mission-success", -3.0)
 	var paid := (" +%s هزار تومان." % Progress.fa_num(pay)) if pay > 0 and d["id"] != "taxi" else ""
@@ -579,6 +580,7 @@ func succeed(text: String) -> void:
 func fail(text: String) -> void:
 	result = "fail:" + def()["id"]
 	Progress.add_rep(-1)
+	main.remember_pos_now()   # C3
 	Progress.save()
 	Sfx.play(main, "mission-fail", -3.0)
 	main.say("مأموریت «" + def()["title"] + "» ناموفق بود. " + text, 5.0)

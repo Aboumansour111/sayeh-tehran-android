@@ -2381,6 +2381,19 @@ func bench() -> String:
 	var a0 := deg_to_rad(-60.0)
 	cars[3].global_transform = Transform3D(Basis.looking_at(Geo.ring_tangent(a0, 13.0), Vector3.UP), Geo.ring_point(a0, 13.0))
 	out.append(await _bench_view("drive_square", 300))
+	# Phase 10aq: headless CI draws nothing (dummy renderer), so draw calls cannot be counted here; as a
+	# stand-in, the visible meshes and multimeshes within 250 m of the square, and the frames street cars skipped.
+	var near_mesh := 0
+	var near_mm := 0
+	for gi in find_children("*", "GeometryInstance3D", true, false):
+		var g3 := gi as GeometryInstance3D
+		if not g3.is_visible_in_tree() or g3.global_position.distance_to(START_POS) > 250.0:
+			continue
+		if g3 is MultiMeshInstance3D:
+			near_mm += 1
+		else:
+			near_mesh += 1
+	print("BENCH square_scene meshes=%d multimeshes=%d car_frames_skipped=%d (stand-in for draw calls; headless)" % [near_mesh, near_mm, Car.skipped_frames])
 	player.bot = false
 	player.leave(true)
 	# 3) on foot in the park

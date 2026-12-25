@@ -139,6 +139,7 @@ const MID_M := 160.0     # every 2nd frame (still visible up to 160 m; 10cj task
 const OUTER_M := 330.0   # 10cj task 13: every 6th frame between MID_M and this
 const WHEEL_M := 45.0    # wheels are hidden beyond this, so they are not rolled
 var _tick := 0
+static var skipped_frames := 0   # Phase 10aq: bench, frames the fast path skipped
 const FAR_EVERY := 30   # v9.5 A2: beyond MID_M (out of sight) a traffic car moves every 30th frame
 static var _stagger := 0   # spreads the far ticks of all cars over the 30 frames
 var _acc := 0.0
@@ -1295,6 +1296,21 @@ func _update_stand() -> void:
 		st.visible = down
 
 func _physics_process_timed(delta: float) -> void:
+	# Phase 10aq: a street car at rest on its springs, not knocked and with no brake lamp held, skips the
+	# lamp, spring and stand work on the frames its distance tier skips anyway (the time adds up in _acc
+	# as before). Near cars (every frame) never take this path.
+	if mode == Mode.TRAFFIC and not flipped and knock == Vector3.ZERO and knock_spin == 0.0 \
+			and _jolt == Vector2.ZERO and _jolt_v == Vector2.ZERO and _body_target == Vector2.ZERO \
+			and _brake_hold == 0.0 and (_eng.is_empty() or not _eng[0].playing):
+		var fd2 := global_position.distance_squared_to(focus)
+		if fd2 >= NEAR_M * NEAR_M:
+			var fev := 2 if fd2 < MID_M * MID_M else (6 if fd2 < OUTER_M * OUTER_M else FAR_EVERY)
+			if (_tick + 1) % fev != 0:
+				_tick += 1
+				_acc += delta
+				crash_cool = maxf(crash_cool - delta, 0.0)
+				skipped_frames += 1
+				return
 	_jolt_step(delta)
 	_reverse_lamps()
 	_update_stand()

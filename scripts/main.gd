@@ -3786,6 +3786,14 @@ func _street_swap_test() -> String:
 		StreetKit.ORDER.size(), Streamer.kit_total, str(Streamer.kit_kinds), kit_mm, kit_inst,
 		str(kt.keys())])
 	print("SMOKE PARKMODELS placed=%d in_tree=%d parks=%s blocks=%d" % [ParkModels.placed, get_tree().get_nodes_in_group("park_models").size(), str(ParkModels.data().get("parks", {}).keys()), (ParkModels.data().get("blocks", []) as Array).size()])
+	var tree_mm := get_tree().get_nodes_in_group("park_trees").size()
+	var td := ParkModels.tree_data()
+	var t_planned: int = (td.get("boulevards", []) as Array).size()
+	for pid in td.get("parks", {}):
+		t_planned += (td["parks"][pid] as Array).size()
+	print("SMOKE TREES placed=%d planned=%d multimeshes=%d" % [ParkModels.trees_placed, t_planned, tree_mm])
+	if ParkModels.trees_placed < 30 or tree_mm < 2:
+		return "park trees placed %d multimeshes %d" % [ParkModels.trees_placed, tree_mm]
 	print("SMOKE MARKET signs_loaded=%d rows_planned=%d" % [get_tree().get_nodes_in_group("market_signs").size(), int(Streamer.kit_kinds.get("mkt", 0))])
 	if kit_meshes != StreetKit.ORDER.size() or kt.get("rail", []).is_empty() or Streamer.kit_total == 0 or kit_mm == 0:
 		return "street kit: meshes %d, planned %d" % [kit_meshes, Streamer.kit_total]

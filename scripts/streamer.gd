@@ -17,6 +17,11 @@ const LOOK_AHEAD_S := 3.0
 const SHAPES_PER_STEP := 32
 const POINTS_PER_STEP := 4
 const ROAD_SLICE_US := 700   # v9.5 A: a roads step stops after the point that passes this
+## B3: a long segment was painted in one go (edge lines, kerb, joob and dashes every 4 m), up to 8.9 ms
+## in one step. Segments are now cut into pieces of at most ROAD_PIECE_M (a multiple of the 4 m edge and
+## kerb pieces and of the 8 m dash period, so the paint pattern is unchanged); the inserted points get no
+## round cap, and each piece is one point of the time-sliced roads step.
+const ROAD_PIECE_M := 16.0
 const BLOCK_CELL := 160.0
 const BLOCK_RANGE := 480.0
 const FURN_CELL := 80.0
@@ -518,7 +523,11 @@ func _roads(j: Dictionary) -> bool:
 		var r: Array = roads[ri]
 		var cls: int = int(r[0])
 		var hw: float = float(r[1]) * 0.5
-		var pts: Array = r[2]
+		if int(j.get("piece_ri", -1)) != ri:
+			_road_pieces(j, r[2])
+			j["piece_ri"] = ri
+		var pts: PackedFloat32Array = j["piece_pts"]
+		var inserted: PackedByteArray = j["piece_ins"]
 		var y: float = ROAD_Y[cls]
 		var n := pts.size() / 2
 		var i: int = j["pt_i"]
@@ -530,8 +539,9 @@ func _roads(j: Dictionary) -> bool:
 		budget -= 1
 		j["pt_i"] = i + 1
 		var p := Vector3(pts[i * 2], 0, pts[i * 2 + 1])
-		_cap(road, p, hw, y)
-		_cap(walk, p, hw + WALK_EXTRA * 0.5, 0.012)
+		if inserted[i] == 0:
+			_cap(road, p, hw, y)
+			_cap(walk, p, hw + WALK_EXTRA * 0.5, 0.012)
 		if i == 0:
 			_junction_paint(j, "%d:0" % ri, hw, y)
 			continue
@@ -601,6 +611,27 @@ func _roads(j: Dictionary) -> bool:
 				s += 8.0
 			j["dash"] = s - L
 	return j["road_i"] >= roads.size()
+
+## B3: the road's points with extra points every ROAD_PIECE_M along long segments (flag 1 = inserted).
+func _road_pieces(j: Dictionary, pts: Array) -> void:
+	var out := PackedFloat32Array()
+	var ins := PackedByteArray()
+	var n := pts.size() / 2
+	for i in n:
+		var p := Vector2(pts[i * 2], pts[i * 2 + 1])
+		if i > 0:
+			var a := Vector2(pts[i * 2 - 2], pts[i * 2 - 1])
+			var L := a.distance_to(p)
+			var k := ROAD_PIECE_M
+			while k < L - 0.5:
+				var q := a.lerp(p, k / L)
+				out.append(q.x); out.append(q.y)
+				ins.append(1)
+				k += ROAD_PIECE_M
+		out.append(p.x); out.append(p.y)
+		ins.append(0)
+	j["piece_pts"] = out
+	j["piece_ins"] = ins
 
 ## Stop line across the incoming half and a zebra between it and the crossing road.
 func _junction_paint(j: Dictionary, key: String, hw: float, y: float) -> void:

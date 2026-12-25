@@ -1029,11 +1029,33 @@ func _progress_test() -> String:
 	var icon_err := _icon_test()
 	if icon_err != "":
 		return icon_err
+	var piece_err := _road_piece_test()
+	if piece_err != "":
+		return piece_err
 	# put the played game back for the rest of the test
 	Progress.money = m
 	Progress.rep = r
 	Progress.done = d
 	print("PROGRESS save/load ok (v%d)" % Progress.VERSION)
+	return ""
+
+## B3: a long road segment is cut into pieces of at most Streamer.ROAD_PIECE_M; the original points are
+## kept, in order, and only they get a round cap (flag 0).
+func _road_piece_test() -> String:
+	var j := {}
+	streamer._road_pieces(j, [0.0, 0.0, 100.0, 0.0, 100.0, 10.0])
+	var pp: PackedFloat32Array = j["piece_pts"]
+	var ins: PackedByteArray = j["piece_ins"]
+	var longest := 0.0
+	for i in range(1, pp.size() / 2):
+		longest = maxf(longest, Vector2(pp[i * 2 - 2], pp[i * 2 - 1]).distance_to(Vector2(pp[i * 2], pp[i * 2 + 1])))
+	var originals := 0
+	for f in ins:
+		if f == 0:
+			originals += 1
+	print("SMOKE ROADPIECE points=%d originals=%d longest=%.1f m (max %.0f)" % [pp.size() / 2, originals, longest, Streamer.ROAD_PIECE_M])
+	if originals != 3 or longest > Streamer.ROAD_PIECE_M + 0.01 or ins[0] != 0 or ins[ins.size() - 1] != 0 or pp.size() / 2 != 9:
+		return "roadpiece: long segments not cut"
 	return ""
 
 ## A5: the launcher icon is a 192 px PNG made from icon.svg and the Android preset points at it.

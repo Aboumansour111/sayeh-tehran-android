@@ -3527,8 +3527,14 @@ func _gate3_test() -> String:
 		c0.cruise = 11.0
 		c0.speed = 11.0
 		c0._follow_path(0.0, false)
+		# task 11: start on the new route's heading (a car held at a red light may face another way at
+		# p0; the first steps then measured that turn-in, not a hop along the route)
+		var d0 := c0._seg_dir(c0.path_i)
+		if d0 != Vector3.ZERO:
+			c0.global_transform = Transform3D(Basis.looking_at(d0, Vector3.UP), c0.global_position)
 		var worst := 0.0
 		var worst_yaw := 0.0
+		var worst_at := -1
 		var corners := 0
 		var last_i := c0.path_i
 		for i in 1200:
@@ -3539,14 +3545,17 @@ func _gate3_test() -> String:
 			var step := Vector2(c0.global_position.x - q0.x, c0.global_position.z - q0.z).length()
 			worst = maxf(worst, step - 11.0 / 30.0)
 			var f1 := -c0.global_transform.basis.z
-			worst_yaw = maxf(worst_yaw, absf(Vector2(f0.x, f0.z).angle_to(Vector2(f1.x, f1.z))))
+			var yw := absf(Vector2(f0.x, f0.z).angle_to(Vector2(f1.x, f1.z)))
+			if yw > worst_yaw:
+				worst_yaw = yw
+				worst_at = i
 			if c0.path_i != last_i:
 				corners += 1
 				last_i = c0.path_i
 		c0.cruise = keep_cruise
-		jr.append([worst, worst_yaw, corners])
+		jr.append([worst, worst_yaw, corners, worst_at])
 	Car.corner_blend = true
-	print("SMOKE TRAFFICJUMP old_hop=%.2f old_yaw=%.2f new_hop=%.2f new_yaw=%.2f nodes=%d" % [jr[0][0], jr[0][1], jr[1][0], jr[1][1], jr[1][2]])
+	print("SMOKE TRAFFICJUMP old_hop=%.2f old_yaw=%.2f new_hop=%.2f new_yaw=%.2f nodes=%d worst_yaw_step=%d" % [jr[0][0], jr[0][1], jr[1][0], jr[1][1], jr[1][2], jr[1][3]])
 	if jr[1][0] > 0.35 or jr[1][1] > 0.30:
 		return "traffic jump: hop %.2f m, yaw step %.2f rad" % [jr[1][0], jr[1][1]]
 	# Phase 10z: on a divided avenue's wrong carriageway the car keeps to the right of the other one

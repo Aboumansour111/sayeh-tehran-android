@@ -44,6 +44,9 @@ const CORNER_M := 6.0   # 10cj task 13: corner blend length either side of a pat
 var _prev_d := Vector3.ZERO
 static var corner_blend := true   # off only in the smoke test, to measure the old jumps
 const SIDE_RATE := 3.0
+## Task 12: the player asked this traffic car to stop (to borrow it): it eases to a halt in its lane
+var pull_over := false
+const PULL_DECEL := 4.0   # m/s^2, a gentle stop (BRAKE is the hard one)
 var world: Node  # main, for obstacle queries
 
 const MAX_SPEED := 24.0
@@ -1391,7 +1394,9 @@ func _traffic(delta: float, wheels := true) -> void:
 	var lead: Vector3 = world.lead_ahead(self) if world and world.has_method("lead_ahead") else Vector3(-1, 0, 0)
 	if lead.x >= 0.0:
 		target = minf(cruise, lead.y + maxf(lead.x - QUEUE_GAP, 0.0) * 0.6) if lead.x > QUEUE_GAP else 0.0
-	if target < 0.5 and lead.x >= 0.0:
+	if pull_over:
+		target = 0.0
+	elif target < 0.5 and lead.x >= 0.0:
 		# v9: a held-up driver sometimes honks (one of three horns, attenuated with distance);
 		# Phase 10v2: likelier when the player is in the way than at the back of a queue
 		_honk_cool -= delta
@@ -1399,7 +1404,7 @@ func _traffic(delta: float, wheels := true) -> void:
 			_honk_cool = randf_range(4.0, 12.0)
 			if randf() < (0.6 if lead.z > 0.5 else 0.2) and global_position.distance_squared_to(focus) < NEAR_M * NEAR_M:
 				honk()
-	speed = move_toward(speed, target, (ACCEL if target > speed else BRAKE) * delta)
+	speed = move_toward(speed, target, (ACCEL if target > speed else (PULL_DECEL if pull_over else BRAKE)) * delta)
 	if path.size() >= 2:
 		_follow_path(delta, wheels)
 		return

@@ -1314,6 +1314,8 @@ func _process_timed(delta: float) -> void:
 	var t_tr := Time.get_ticks_usec()
 	_update_street_traffic(delta)
 	_update_special_traffic(delta)
+	_update_drivers(delta)   # task 12
+	_update_borrow(delta)
 	var t_amb := Time.get_ticks_usec()
 	_update_ambience(delta)
 	if Profiler.on:   # Phase 10aa: moved from 'main' to their own parts
@@ -1586,6 +1588,333 @@ func _unswap(c: Car) -> void:
 			slot["gone"] = true
 	c.queue_free()
 
+# ---- Task 12: drivers in the traffic cars near Arash, and borrowing a traffic car politely.
+# A small pool of seated people (DRIVER_MAX) is moved into the nearest traffic cars within DRIVER_R m
+# of the player four times a second and hidden otherwise. Pressing the car button by a traffic car
+# asks it to stop (Car.pull_over, a gentle stop); Arash steps to the window and asks, the driver
+# agrees, gets out on the side away from Arash (the kerb side when Arash stands on the road side),
+# walks off towards the sidewalk and fades out; then Arash gets in with the usual get-in. The car
+# leaves the traffic pool (a fresh car of the same model takes its slot, so the density is kept)
+# and joins `cars` as a parked car.
+const DRIVER_R := 40.0
+const DRIVER_MAX := 3
+const DRIVER_LOOKS := [{"model": "npc_worker"}, {"model": "npc_w_office"}, {"model": "npc_business"}]
+const DRIVER_WALK := 1.35
+const BORROW_ASK := "ببخشید، یه کار فوری برام پیش اومده. ماشینتون رو لازم دارم، می‌شه ازش استفاده کنم؟"
+const BORROW_YES := "آره، چرا نمی‌شه!"
+var _drivers: Array = []   # {"body": Person, "car": Car or null, "hip": float, "busy": bool}
+var _drivers_t := 0.0
+var _borrow := {}           # the borrow in progress (empty when none)
+var borrow_log := {}        # smoke test: what the last borrow did
+
+func _can_borrow(c: Car) -> bool:
+	return c != null and c.mode == Car.Mode.TRAFFIC and not c.is_bike and traffic.has(c)
+
+func _make_drivers() -> void:
+	for look: Dictionary in DRIVER_LOOKS:
+		var b := Person.new()
+		add_child(b)
+		b.build(look)
+		b.visible = false
+		var hip := 0.9
+		if b.ok and b.skel.find_bone("Hips") >= 0:
+			var y := b.bone_world("Hips").y - b.global_position.y
+			if y > 0.5 and y < 1.3:
+				hip = y
+		_drivers.append({"body": b, "car": null, "hip": hip, "busy": false})
+
+func _seat_driver(d: Dictionary, c: Car) -> void:
+	var b: Person = d["body"]
+	if b.get_parent() != c:
+		b.get_parent().remove_child(b)
+		c.add_child(b)
+	var dd := player._door(c, "L")
+	var seat: Vector3 = dd["seat"]
+	b.position = Vector3(seat.x, float(dd["seat_h"]) - float(d["hip"]), seat.z)
+	b.rotation = Vector3.ZERO
+	for mi in b.meshes:
+		mi.transparency = 0.0
+	if b.ok:
+		b.clear_sit()
+		b.sit_w = 1.0
+		b.animate(0.0, 0.0)   # the seated pose, set once (the skeleton keeps it)
+	b.visible = true
+	d["car"] = c
+
+func _free_driver(d: Dictionary) -> void:
+	var b: Person = d["body"]
+	if b.get_parent() != self:
+		b.get_parent().remove_child(b)
+		add_child(b)
+	b.visible = false
+	d["car"] = null
+	d["busy"] = false
+
+func _update_drivers(delta: float) -> void:
+	_drivers_t -= delta
+	if _drivers_t > 0.0 or player == null:
+		return
+	_drivers_t = 0.25
+	if _drivers.is_empty():
+		_make_drivers()
+	var pp := player.global_position
+	var near: Array = []
+	for t in traffic:
+		if t.mode != Car.Mode.TRAFFIC or t.is_bike or t.global_position.y < -40.0:
+			continue
+		var gp := t.global_position
+		var d2 := (gp.x - pp.x) * (gp.x - pp.x) + (gp.z - pp.z) * (gp.z - pp.z)
+		if d2 < DRIVER_R * DRIVER_R:
+			near.append([d2, t])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	var want: Array = []
+	for i in mini(near.size(), DRIVER_MAX):
+		want.append(near[i][1])
+	for d: Dictionary in _drivers:
+		var c = d["car"]
+		if d["busy"]:
+			if c != null:
+				want.erase(c)
+			continue
+		if c != null and (not is_instance_valid(c) or not want.has(c)):
+			_free_driver(d)
+		elif c != null:
+			want.erase(c)
+	for d: Dictionary in _drivers:
+		if want.is_empty():
+			break
+		if d["car"] == null and not d["busy"]:
+			_seat_driver(d, want.pop_front())
+
+func _start_borrow(c: Car) -> void:
+	if _drivers.is_empty():
+		_make_drivers()
+	var drv: Dictionary = {}
+	for d: Dictionary in _drivers:
+		if d["car"] == c:
+			drv = d
+	if drv.is_empty():   # no driver seated yet (the pool updates 4 times a second): take a free one, else the farthest
+		var far_d := -1.0
+		for d: Dictionary in _drivers:
+			if d["busy"]:
+				continue
+			var dist := 1e9 if d["car"] == null else (d["car"] as Car).global_position.distance_to(player.global_position)
+			if dist > far_d:
+				far_d = dist
+				drv = d
+		if drv.is_empty():
+			player.enter(c)   # every driver is busy (cannot happen with one borrow at a time)
+			return
+		_seat_driver(drv, c)
+	drv["busy"] = true
+	c.pull_over = true
+	var p0 := c.global_transform.affine_inverse() * player.global_position
+	var a_side := "L" if p0.x < 0.0 else "R"   # the window Arash talks at
+	_borrow = {"car": c, "d": drv, "stage": "stop", "t": 0.0, "a_side": a_side, "side": "R" if a_side == "L" else "L", "entered": false}
+	borrow_log = {"car": c, "stopped": false, "said": [], "driver_d": 0.0}
+	player.talking = true
+	player.walk_goal = Vector3.INF
+	player.face_to = Vector3.INF
+
+## Takes a stopped traffic car out of the traffic pool: a fresh car of the same model takes its place in
+## traffic (and street_cars / special_cars) under the world or on the far side of the ring, so the number
+## of moving cars stays the same; the borrowed one becomes an ordinary parked car in `cars`.
+func _take_from_traffic(c: Car) -> void:
+	var r := Car.new()
+	add_child(r)
+	var heavy: bool = CarModels.spec(c.model).get("heavy", false)
+	r.setup(c.model, CarModels.TAXI_YELLOW if c.taxi else CarModels.PAINTS[_srng.randi() % CarModels.PAINTS.size()], c.taxi)
+	r.mode = Car.Mode.TRAFFIC
+	r.world = self
+	r.damaged.connect(_on_damaged.bind(r))
+	r.lane_grow = c.lane_grow
+	r.cruise = c.cruise
+	var k := special_cars.find(c)
+	if k >= 0:
+		special_cars[k] = r
+		r.speed = 0.0
+		r.global_position = Vector3(0, -50, 0)
+		r.set_meta("next_try", _special_clock + SPECIAL_TRY)
+	else:
+		k = street_cars.find(c)
+		if k >= 0:
+			street_cars[k] = r
+			r.speed = r.cruise
+			r.global_position = Vector3(0, -50, 0)   # the street update gives it a route ahead
+		else:
+			r.lane_angle = c.lane_angle + PI   # ring car: the far side of the square
+			r.global_transform = Transform3D(Basis.looking_at(Geo.ring_tangent(r.lane_angle, r.lane_grow), Vector3.UP), Geo.ring_point(r.lane_angle, r.lane_grow))
+			r.speed = r.cruise
+	traffic[traffic.find(c)] = r
+	_set_range(r, 200.0 if heavy else 160.0)
+	c.pull_over = false
+	c.mode = Car.Mode.PARKED
+	c.speed = 0.0
+	c.velocity = Vector3.ZERO
+	c.path = PackedVector3Array()
+	c.path_i = 0
+	c.path_s = 0.0
+	cars.append(c)
+
+func _end_borrow() -> void:
+	var c = _borrow.get("car")
+	if c != null and is_instance_valid(c):
+		(c as Car).pull_over = false
+	var d: Dictionary = _borrow.get("d", {})
+	if not d.is_empty():
+		_free_driver(d)
+	player.talking = false
+	player.walk_goal = Vector3.INF
+	player.face_to = Vector3.INF
+	_borrow = {}
+
+## The driver's way out, in the car's frame: slide to the door, rise, step clear, then walk towards
+## the sidewalk (the car's right, +X); from the road-side door round the back of the car.
+func _driver_plan(c: Car, side: String, hip: float) -> Array:
+	var dd := player._door(c, side)
+	var seat0: Vector3 = player._door(c, "L")["seat"]
+	var seat_y := float(dd["seat_h"]) - hip
+	var mid := Vector3(float(dd["edge"]) * 0.55, 0.0, float(dd["seat_z"]))
+	var stand: Vector3 = dd["stand"]
+	var wait: Vector3 = dd["wait"]
+	var pts: Array = [wait]
+	if side == "R":
+		pts.append_array([wait + Vector3(2.0, 0, 0.5), wait + Vector3(5.5, 0, 1.0)])
+	else:
+		var back := c.half_l + 0.9
+		pts.append_array([Vector3(-(c.half_w + 0.8), 0, back), Vector3(c.half_w + 1.2, 0, back), Vector3(c.half_w + 4.5, 0, back - 0.5)])
+	var steps: Array = [
+		{"k": "slide", "t": 0.45 if side == "L" else 0.8, "a": Vector3(seat0.x, seat_y, seat0.z), "b": Vector3(mid.x, seat_y, mid.z), "door": true},
+		{"k": "rise", "t": 0.35, "a": Vector3(mid.x, seat_y, mid.z), "b": stand},
+		{"k": "walk", "t": maxf(stand.distance_to(wait) / DRIVER_WALK, 0.2), "a": stand, "b": wait, "close": true},
+	]
+	for i in pts.size() - 1:
+		steps.append({"k": "walk", "t": (pts[i] as Vector3).distance_to(pts[i + 1]) / DRIVER_WALK, "a": pts[i], "b": pts[i + 1]})
+	steps.append({"k": "fade", "t": 0.6})
+	return steps
+
+## One frame of the driver getting out and walking off; true once he has faded out.
+func _driver_step(delta: float) -> bool:
+	var c: Car = _borrow["car"]
+	var b: Person = (_borrow["d"] as Dictionary)["body"]
+	var steps: Array = _borrow["steps"]
+	var i: int = _borrow["si"]
+	if i >= steps.size():
+		return true
+	var st: Dictionary = steps[i]
+	_borrow["st"] += delta
+	var k := clampf(float(_borrow["st"]) / float(st["t"]), 0.0, 1.0)
+	var s := k * k * (3.0 - 2.0 * k)
+	var cx: Transform3D = _borrow["cx"]
+	var side: String = _borrow["side"]
+	var cy := cx.basis.get_euler().y
+	var out_yaw := cy + (PI * 0.5 if side == "L" else -PI * 0.5)
+	match st["k"]:
+		"slide":
+			b.global_position = cx * (st["a"] as Vector3).lerp(st["b"], s)
+			b.global_rotation = Vector3(0, lerp_angle(cy, out_yaw, s * 0.5), 0)
+			CarModels.set_door(c.visual, side, s)
+		"rise":
+			var a: Vector3 = st["a"]
+			var p := (st["b"] as Vector3)
+			b.global_position = cx * Vector3(lerpf(a.x, p.x, s), lerpf(a.y, 0.0, s), lerpf(a.z, p.z, s))
+			b.global_rotation = Vector3(0, lerp_angle(cy, out_yaw, 0.5 + s * 0.5), 0)
+			b.sit_w = 1.0 - s
+			b.animate(delta, 0.0)
+			if k >= 1.0:
+				b.clear_sit()
+		"walk":
+			var a: Vector3 = st["a"]
+			var p: Vector3 = st["b"]
+			b.global_position = cx * a.lerp(p, k)
+			var dir := cx.basis * (p - a)
+			if dir.length() > 0.05:
+				b.global_rotation.y = lerp_angle(b.global_rotation.y, atan2(-dir.x, -dir.z), clampf(delta * 8.0, 0.0, 1.0))
+			b.animate(delta, 1.0)
+			if st.get("close", false):
+				CarModels.set_door(c.visual, side, 1.0 - s)
+				if k >= 1.0:
+					Sfx.play3d(c, Sfx.v3("door_close"), -6.0, 0.04, 8.0)
+		"fade":
+			b.animate(delta, 0.0)
+			for mi in b.meshes:
+				mi.transparency = s
+	if k >= 1.0:
+		_borrow["si"] = i + 1
+		_borrow["st"] = 0.0
+	return false
+
+func _update_borrow(delta: float) -> void:
+	if _borrow.is_empty():
+		return
+	var c = _borrow["car"]
+	if c == null or not is_instance_valid(c) or player.down_t > 0.0 or (player.car != null and player.car != c):
+		_end_borrow()
+		return
+	var car: Car = c
+	_borrow["t"] += delta
+	var t: float = _borrow["t"]
+	var sx := -1.0 if _borrow["a_side"] == "L" else 1.0
+	match _borrow["stage"]:
+		"stop":
+			# he steps up to the window on his side while the car slows down gently
+			var dd := player._door(car, _borrow["a_side"])
+			player.walk_goal = car.global_transform * Vector3(sx * (car.half_w + 0.75), 0.0, float(dd["seat_z"]) - 0.1)
+			if car.speed <= 0.05 or t > 8.0 or car.knock != Vector3.ZERO:
+				car.speed = 0.0
+				borrow_log["stopped"] = car.speed <= 0.05
+				_take_from_traffic(car)
+				_borrow["stage"] = "walk_up"
+				_borrow["t"] = 0.0
+		"walk_up":
+			var dd := player._door(car, _borrow["a_side"])
+			var goal := car.global_transform * Vector3(sx * (car.half_w + 0.75), 0.0, float(dd["seat_z"]) - 0.1)
+			player.walk_goal = goal
+			if Vector2(goal.x - player.global_position.x, goal.z - player.global_position.z).length() < 0.4 or t > 5.0:
+				player.walk_goal = Vector3.INF
+				player.face_to = car.global_position
+				say(BORROW_ASK, 4.0)
+				(borrow_log["said"] as Array).append("ask")
+				_borrow["stage"] = "ask"
+				_borrow["t"] = 0.0
+		"ask":
+			if t >= 3.8:
+				say(BORROW_YES, 2.5)
+				(borrow_log["said"] as Array).append("yes")
+				_borrow["stage"] = "yes"
+				_borrow["t"] = 0.0
+		"yes":
+			if t >= 1.4:
+				var d: Dictionary = _borrow["d"]
+				var b: Person = d["body"]
+				var gx := b.global_transform
+				b.get_parent().remove_child(b)
+				add_child(b)
+				b.global_transform = gx
+				_borrow["cx"] = car.global_transform
+				_borrow["steps"] = _driver_plan(car, _borrow["side"], float(d["hip"]))
+				_borrow["si"] = 0
+				_borrow["st"] = 0.0
+				Sfx.play3d(car, Sfx.v3("door_open"), -6.0, 0.04, 8.0)
+				_borrow["stage"] = "out"
+				_borrow["t"] = 0.0
+		"out":
+			var done := _driver_step(delta)
+			var b: Person = (_borrow["d"] as Dictionary)["body"]
+			var dist := Vector2(b.global_position.x - car.global_position.x, b.global_position.z - car.global_position.z).length()
+			borrow_log["driver_d"] = maxf(float(borrow_log["driver_d"]), dist)
+			if not _borrow["entered"] and dist > 2.5 and player.busy <= 0.0:
+				_borrow["entered"] = true
+				player.talking = false
+				player.face_to = Vector3.INF
+				player.enter(car)
+				_enter_msg = "سوار " + car.model_fa + " شدی."
+			if done or t > 20.0:
+				if not _borrow["entered"]:
+					player.talking = false
+					player.enter(car)
+				_end_borrow()
+
 func _nearest_car() -> Car:
 	var best := 25.0
 	var found: Car = null
@@ -1621,13 +1950,15 @@ func _on_button(id: String) -> void:
 					say("تو «آرش» هستی، پیک جوانی که می‌خواهد شرکت پیک خودش را راه بیندازد. از کارهای کوچک شروع کن.", 5.5)
 				_start_free()
 		"car":
-			if player.busy > 0.0:
+			if player.busy > 0.0 or not _borrow.is_empty():
 				return
 			if player.car:
 				player.leave()
 			else:
 				near_car = _nearest_car()
-				if near_car:
+				if _can_borrow(near_car):
+					_start_borrow(near_car)   # task 12: a traffic car is asked for, politely
+				elif near_car:
 					player.enter(near_car)
 					_enter_msg = "سوار " + near_car.model_fa + " شدی."   # 10bf: said once he is in the seat
 			_update_prompts()
@@ -3644,6 +3975,8 @@ func _smoke() -> void:
 		nc_err = _street_swap_test()
 	if nc_err == "":
 		nc_err = await _extra_cars_test()
+	if nc_err == "":
+		nc_err = await _borrow_test()   # task 12
 	if nc_err != "":
 		push_error("SMOKE FAIL: " + nc_err)
 		get_tree().quit(1)
@@ -3927,6 +4260,53 @@ func _smoke() -> void:
 		return
 	print("SMOKE OK: cars=%d traffic=%d npcs=%d speed=%.1f" % [cars.size(), traffic.size(), npcs.size(), sp])
 	get_tree().quit(0)
+
+## Task 12 smoke: the car button by a moving traffic car asks to borrow it: the car stops, Arash asks,
+## the driver agrees, gets out and walks off (more than 2 m from the car), and Arash ends up driving it.
+func _borrow_test() -> String:
+	if player.car:
+		player.leave(true)
+	var c: Car = null
+	for t in traffic:
+		if t.mode == Car.Mode.TRAFFIC and not t.is_bike and t.path.size() < 2 and not street_cars.has(t) and t.knock == Vector3.ZERO:
+			c = t   # a ring car round the square (always on the road)
+			break
+	if c == null:
+		return "borrow: no traffic car"
+	c.speed = c.cruise
+	player.global_position = c.global_transform * Vector3(-(c.half_w + 1.4), 0.3, -0.5)
+	player.velocity = Vector3.ZERO
+	_drivers_t = 0.0
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	var nc := _nearest_car()
+	if _can_borrow(nc):
+		c = nc   # a car in the next lane may be nearer: the button takes the nearest
+	var had_driver := false
+	for d: Dictionary in _drivers:
+		had_driver = had_driver or d["car"] == c
+	var v0 := c.speed
+	_on_button("car")
+	if _borrow.is_empty() or _borrow["car"] != c:
+		return "borrow: the car button did not ask the traffic car (nearest %s)" % [_nearest_car()]
+	var n := 0
+	while not _borrow.is_empty() and n < 3000:
+		await get_tree().physics_frame
+		n += 1
+	while player.busy > 0.0 and n < 3200:
+		await get_tree().physics_frame
+		n += 1
+	var said: Array = borrow_log.get("said", [])
+	var in_car := player.car == c
+	var out_d: float = borrow_log.get("driver_d", 0.0)
+	print("SMOKE BORROW seated_driver=%s v0=%.1f stopped=%s said=%s driver_out=%.1f m in_car=%s left_traffic=%s traffic=%d frames=%d" % [
+		had_driver, v0, borrow_log.get("stopped", false), said, out_d, in_car, not traffic.has(c) and cars.has(c), traffic.size(), n])
+	var ok: bool = borrow_log.get("stopped", false) and said == ["ask", "yes"] and out_d > 2.0 and in_car and not traffic.has(c) and had_driver
+	if player.car:
+		player.leave(true)
+	if not ok:
+		return "borrow: stopped=%s said=%s driver_out=%.1f in_car=%s driver_seated=%s" % [borrow_log.get("stopped", false), said, out_d, in_car, had_driver]
+	return ""
 
 ## Phase 10h smoke: walking up to a car parked along a street swaps in a real Car the button finds.
 func _street_swap_test() -> String:

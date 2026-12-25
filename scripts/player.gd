@@ -26,7 +26,7 @@ var air_w := 0.0         # tuck pose in the air (knees up), made from the sit po
 
 ## v9.4 jump button: only on foot, on the ground and not getting in or out of a car.
 func jump() -> void:
-	if car == null and busy <= 0.0 and is_on_floor():
+	if car == null and busy <= 0.0 and not talking and is_on_floor():
 		_jump_req = true
 
 func setup(p_ui: TouchUI) -> void:
@@ -121,9 +121,18 @@ func _physics_process_timed(delta: float) -> void:
 		var basis := Basis(Vector3.UP, yaw)
 		var wish := basis * Vector3(mv.x, 0, mv.y)
 		var amount := clampf(mv.length(), 0.0, 1.0)
+		if talking:
+			wish = Vector3.ZERO
+			amount = 0.0
+			if walk_goal.x < 1e8:
+				var to := walk_goal - global_position
+				to.y = 0.0
+				if to.length() > 0.3:
+					wish = to.normalized()
+					amount = 0.6
 		# Walk speed follows the stick gently, run is a separate gait; the clip's play rate follows
 		# the real ground speed so the feet do not slide (phone test: movement looked jerky).
-		var sprinting := ui != null and ui.is_held("sprint") and amount > 0.12
+		var sprinting := ui != null and ui.is_held("sprint") and amount > 0.12 and not talking
 		var spd := WALK * clampf(amount / 0.6, 0.45, 1.0) if amount < 0.75 else RUN
 		if sprinting:
 			spd = SPRINT
@@ -151,6 +160,10 @@ func _physics_process_timed(delta: float) -> void:
 			body.rotation.y = lerp_angle(body.rotation.y, yaw, clampf(delta * 18.0, 0.0, 1.0))
 		elif horiz.length() > 0.1:
 			body.rotation.y = lerp_angle(body.rotation.y, atan2(-horiz.x, -horiz.z), clampf(delta * 10.0, 0.0, 1.0))
+		elif talking and face_to.x < 1e8:
+			var fd := face_to - global_position
+			if Vector2(fd.x, fd.z).length() > 0.2:
+				body.rotation.y = lerp_angle(body.rotation.y, atan2(-fd.x, -fd.z), clampf(delta * 6.0, 0.0, 1.0))
 		var v := horiz.length()
 		var anim := 0.0
 		if v > 0.1:
@@ -312,6 +325,11 @@ func aim() -> void:
 # driver's side is blocked (wall, another car) Arash uses the passenger door and slides across.
 # Every step is a move of the root along a path that stays outside the shell or inside the opening/cabin.
 var busy := 0.0
+## Task 12: talking to a traffic driver (borrowing the car): the stick is ignored; he walks on his
+## own to walk_goal (when set) and then turns to face face_to.
+var talking := false
+var walk_goal := Vector3.INF
+var face_to := Vector3.INF
 var hold := false   # screenshots: keep the getting-in pose still
 var _tr := {}
 var _steps: Array = []

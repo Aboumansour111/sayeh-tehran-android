@@ -26,6 +26,7 @@ func reset() -> void:
 	skill = 0.0
 	done = {}
 	flags = {}
+	xp = 0
 	changed = true
 
 func add_money(k: int) -> void:
@@ -47,14 +48,21 @@ func is_done(id: String) -> bool:
 ## Iranian cars only, modest prices; the list and prices wait for the owner's decision (one table, easy to
 ## change). An owned car is kept as a flag "own_<model>" = true, so the save format is unchanged and an old
 ## save loads with no cars owned.
+## F3 (owner delegated, 2026-12-26): Iranian cars only, priced in the ratios of the Iranian market in
+## late 2025 / 2026 (Pride 1x, 405 1.6x, Samand 1.7x, Pars 2x, Dena 2.6x, Tara 3x). Early jobs pay about
+## 60-150 thousand for 5-8 minutes of play (drive to the start included), so the Pride, the first buy,
+## takes about 1-2 hours of play (GARAGE_FIRST_MINUTES checks the estimate in the smoke test).
+const GARAGE_UNIT := 1000   # thousand toman for the 1x car
 const GARAGE_CARS := [
-	{"model": "pride", "fa": "پراید", "price": 150, "rep": 0},
-	{"model": "405", "fa": "پژو ۴۰۵", "price": 300, "rep": 40},
-	{"model": "samand", "fa": "سمند", "price": 350, "rep": 50},
-	{"model": "pars", "fa": "پژو پارس", "price": 450, "rep": 60},
-	{"model": "dena", "fa": "دنا", "price": 600, "rep": 70},
-	{"model": "tara", "fa": "تارا", "price": 800, "rep": 80},
+	{"model": "pride", "fa": "پراید", "price": 1000, "rep": 0},
+	{"model": "405", "fa": "پژو ۴۰۵", "price": 1600, "rep": 40},
+	{"model": "samand", "fa": "سمند", "price": 1700, "rep": 50},
+	{"model": "pars", "fa": "پژو پارس", "price": 2000, "rep": 60},
+	{"model": "dena", "fa": "دنا", "price": 2600, "rep": 70},
+	{"model": "tara", "fa": "تارا", "price": 3000, "rep": 80},
 ]
+const GARAGE_IRANIAN := ["pride", "405", "samand", "pars", "dena", "tara"]
+const GARAGE_FIRST_MINUTES := [60.0, 120.0]
 
 func garage_row(model: String) -> Dictionary:
 	for r in GARAGE_CARS:
@@ -82,7 +90,7 @@ func buy_car(model: String) -> String:
 	return ""
 
 func to_dict() -> Dictionary:
-	return {"version": VERSION, "money": money, "rep": rep, "skill": skill, "done": done, "flags": flags}
+	return {"version": VERSION, "money": money, "rep": rep, "skill": skill, "done": done, "flags": flags, "xp": xp}
 
 func from_dict(d: Dictionary) -> bool:
 	if int(d.get("version", 0)) < 1 or int(d.get("version", 0)) > VERSION:
@@ -101,6 +109,14 @@ func from_dict(d: Dictionary) -> bool:
 		for k in ff:
 			var v = ff[k]
 			flags[String(k)] = float(v) if (v is float or v is int) else bool(v)   # phase 5: the hour is a number
+	# F3: XP; a save from before XP gets it from the jobs it finished
+	if d.has("xp"):
+		xp = maxi(int(d.get("xp", 0)), 0)
+	else:
+		var n := 0
+		for k in done:
+			n += int(done[k])
+		xp = n * OLD_XP_PER_JOB
 	changed = true
 	return true
 
@@ -171,10 +187,36 @@ func fa_num(n: int) -> String:
 		out += "۰۱۲۳۴۵۶۷۸۹"[int(ch)] if ch >= "0" and ch <= "9" else ch
 	return out
 
-## Phase 10be: the top bar's level: one more for every different job finished (a stand-in until the owner
-## decides how levels should work).
+## F3 (owner delegated, 2026-12-26): the courier level comes from experience points. Every finished
+## delivery, mission or race gives job_xp; going from level L to L+1 takes 100 * L^1.5 XP. The XP is saved
+## ("xp"); a save from before has none, so it is worked out from the jobs it has finished (OLD_XP_PER_JOB
+## for every completion).
+const XP_BASE := 40
+const XP_RACE := 20          # extra for a race or a rush job
+const OLD_XP_PER_JOB := 60
+var xp := 0
+
+static func job_xp(reward: int, kind: String) -> int:
+	return XP_BASE + maxi(reward, 0) / 4 + (XP_RACE if kind in ["race", "rush"] else 0)
+
+static func xp_for_next(lvl: int) -> int:
+	return int(round(100.0 * pow(float(lvl), 1.5)))
+
+static func level_for_xp(x: int) -> int:
+	var lvl := 1
+	var need := xp_for_next(1)
+	while x >= need and lvl < 99:
+		x -= need
+		lvl += 1
+		need = xp_for_next(lvl)
+	return lvl
+
+func add_xp(k: int) -> void:
+	xp = maxi(xp + k, 0)
+	changed = true
+
 func level() -> int:
-	return 1 + done.size()
+	return level_for_xp(xp)
 
 func hud_line() -> String:
 	return "کیف پول: %s هزار تومان   اعتبار: %s" % [fa_num(money), fa_num(rep)]

@@ -544,6 +544,7 @@ func succeed(text: String) -> void:
 	Progress.add_money(pay)
 	Progress.add_rep(int(d["rep"]))
 	Progress.finish(d["id"])
+	Progress.add_xp(Progress.job_xp(int(d["reward"]), String(d["kind"])))   # F3: courier level
 	if String(d["sets"]) != "":
 		Progress.flags[String(d["sets"])] = true
 		if String(d["sets"]) == "office":

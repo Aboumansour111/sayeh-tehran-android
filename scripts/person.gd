@@ -771,7 +771,11 @@ func bone_world(name: String) -> Vector3:
 	skel.force_update_all_bone_transforms()
 	return skel.global_transform * skel.get_bone_global_pose(b).origin
 
-func pose_arrested() -> void:
+## F3: old name pose_arrested, kept as an alias below.
+func pose_recovered() -> void:
 	_play("idle")
 	if player:
 		player.speed_scale = 0.3
+
+func pose_arrested() -> void:
+	pose_recovered()

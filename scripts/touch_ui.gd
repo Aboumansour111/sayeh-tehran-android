@@ -255,9 +255,18 @@ func set_drive_mode(v: bool) -> void:
 	drive_mode = v
 	for id in DRIVE:
 		buttons[id].visible = v and not (steer_slider and id in ["steer_l", "steer_r"])
-	buttons["fire"].visible = not v
+	buttons["fire"].visible = not v and fire_allowed
 	buttons["jump"].visible = not v
 	buttons["sprint"].visible = not v
+
+## F3: the «شلیک» button is off the HUD (a courier game on Bazaar); the same button shows only as the
+## camera («دوربین») while a photo job wants a picture. Main sets this from Main.SHOOT_BUTTON.
+var fire_allowed := true
+func set_fire_allowed(a: bool) -> void:
+	if a == fire_allowed:
+		return
+	fire_allowed = a
+	buttons["fire"].visible = a and not drive_mode
 
 func is_held(id: String) -> bool:
 	for k in held:

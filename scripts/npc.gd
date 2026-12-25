@@ -2,7 +2,10 @@ class_name Npc
 extends Node3D
 ## A pedestrian walking around the square. The suspect is an Npc too.
 
-enum State { WALK, PANIC, FLEE, STUN, ARRESTED, DOWN }
+## F3: RECOVERED was ARRESTED (the parcel is recovered from the suspect); same order, so the values
+## are unchanged. ARRESTED stays as an alias constant for old code.
+enum State { WALK, PANIC, FLEE, STUN, RECOVERED, DOWN }
+const ARRESTED := State.RECOVERED
 
 var state := State.WALK
 var body: Person
@@ -77,7 +80,7 @@ func _out_of_car(p: Vector3) -> Vector3:
 	var hl := c.half_l + 0.35
 	if absf(l.x) >= hw or absf(l.z) >= hl:
 		return p
-	if absf(c.speed) > 4.0 and state != State.DOWN and state != State.ARRESTED:
+	if absf(c.speed) > 4.0 and state != State.DOWN and state != State.RECOVERED:
 		knock_down(c)
 	if hw - absf(l.x) < hl - absf(l.z):
 		l.x = hw if l.x >= 0.0 else -hw
@@ -125,7 +128,7 @@ func _process_timed(delta: float) -> void:
 	_gasp_cd -= delta
 	if every == 1:
 		_dodge(delta)
-		if state == State.STUN or state == State.ARRESTED:
+		if state == State.STUN or state == State.RECOVERED:
 			# standing still: a car can still drive into him (pushed out, or run over when fast)
 			var q := _out_of_car(_pos)
 			if q != _pos:
@@ -160,11 +163,11 @@ func _process_timed(delta: float) -> void:
 			body.animate(delta, 0.0)
 			if timer <= 0.0:
 				state = State.FLEE
-		State.ARRESTED:
+		State.RECOVERED:
 			body.animate(delta, 0.0)
 
 ## A fast car heading at this walker (within 12 m, its path passing within 2.5 m): step out of
-## its way, gasp, run for a moment. A stunned, arrested or fallen walker cannot.
+## its way, gasp, run for a moment. A stunned, recovered-from or fallen walker cannot.
 func _dodge(delta: float) -> void:
 	var c := player_car
 	if c == null or absf(c.speed) < 6.0 or not (state == State.WALK or state == State.PANIC):
@@ -237,9 +240,14 @@ func stun(seconds: float) -> void:
 	state = State.STUN
 	timer = seconds
 
+## F3: the parcel is taken back; the walker stands still, deflated.
+func recover() -> void:
+	state = State.RECOVERED
+	body.pose_recovered()
+
+## F3: old name, kept as an alias.
 func arrest() -> void:
-	state = State.ARRESTED
-	body.pose_arrested()
+	recover()
 
 ## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).
 func _process(delta: float) -> void:

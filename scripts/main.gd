@@ -1653,8 +1653,11 @@ func _music_for_state() -> String:
 	# on foot too: the owner wants music from the moment the game starts (silence read as broken)
 	return "calm"
 
+## F3 (owner delegated): no «شلیک» button on the HUD; the old shooting code stays behind this flag.
+const SHOOT_BUTTON := false
 func _update_prompts() -> void:
 	ui.set_drive_mode(player.car != null)
+	ui.set_fire_allowed(SHOOT_BUTTON or (phase == Phase.FREE and missions.wants_photo()))
 	# Phase 9g: «برگرداندن ماشین» only when the car is wedged (gas held 1.5 s without moving) or wrecked
 	if player.car:
 		ui.set_button_visible("reset", player.car.stuck_t > 1.5 or player.car.dead)
@@ -1680,7 +1683,7 @@ func _update_prompts() -> void:
 		var fwd := -cam.global_transform.basis.z
 		var best_score := 1e9
 		for n in npcs:
-			if n.state == Npc.State.ARRESTED or n.state == Npc.State.DOWN:
+			if n.state == Npc.State.RECOVERED or n.state == Npc.State.DOWN:
 				continue
 			var to := n.global_position + Vector3(0, 1.0, 0) - cam.global_position
 			var d := n.global_position.distance_to(player.global_position)
@@ -2251,7 +2254,7 @@ func _on_button(id: String) -> void:
 					Sfx.play(self, "ui-click", -4.0)
 					if not missions.take_photo() and not missions.wants_photo():
 						say("دوربین: اینجا چیزی برای عکس گرفتن نیست.", 2.0)
-				else:
+				elif SHOOT_BUTTON:
 					_fire()
 		"jump":
 			player.jump()
@@ -2319,7 +2322,7 @@ func _action() -> void:
 	elif phase == Phase.CHASE and suspect.global_position.distance_to(player.global_position) < 2.4 and player.car == null:
 		phase = Phase.DONE
 		Sfx.play(self, "mission-success", -3.0)
-		suspect.arrest()
+		suspect.recover()
 		ui.set_button_visible("action", false)
 		ui.objective.text = "مأموریت انجام شد."
 		say("بسته را پس گرفتی. زمان: " + _clock(mission_time + penalty) + "\nچهار مأموریت تازه روی نقشه منتظر توست.", 5.0)

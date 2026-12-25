@@ -1083,12 +1083,12 @@ func _garage_test() -> String:
 	var m0 := Progress.money
 	var r0 := Progress.rep
 	var f0 := Progress.flags.duplicate()
-	Progress.money = 1000
+	Progress.money = 5000
 	Progress.rep = 30
 	var rows := garage_rows()
 	var rows_ok: bool = rows.size() == Progress.GARAGE_CARS.size() and rows[0][2] == true and rows[1][2] == false
 	var rep_block := Progress.buy_car("405") == "rep" and not Progress.owns("405")
-	var bought := Progress.buy_car("pride") == "" and Progress.owns("pride") and Progress.money == 1000 - int(Progress.garage_row("pride")["price"])
+	var bought := Progress.buy_car("pride") == "" and Progress.owns("pride") and Progress.money == 5000 - int(Progress.garage_row("pride")["price"])
 	var twice := Progress.buy_car("pride") == "owned"
 	Progress.money = 10
 	Progress.rep = 100
@@ -1104,6 +1104,31 @@ func _garage_test() -> String:
 	var b := release_car("pride")
 	var one_ok := b != null and b != a and cars.size() == n0 + 1 and not cars.has(a)
 	var none := release_car("tara") == null
+	# F3: Iranian cars only, market ratios (Pride cheapest ... Tara top), first buy in 1-2 hours of play
+	var prices: Array = []
+	var iranian := true
+	for r in Progress.GARAGE_CARS:
+		prices.append(int(r["price"]))
+		if not Progress.GARAGE_IRANIAN.has(r["model"]):
+			iranian = false
+	var sorted_ok := true
+	for i in range(1, prices.size()):
+		if prices[i] <= prices[i - 1]:
+			sorted_ok = false
+	var ratio_top := float(prices[-1]) / float(prices[0])
+	var early := 0.0
+	var early_n := 0
+	for dd in Missions.DEFS:
+		if ["a1", "a2", "a3", "a4", "a6", "b1", "b2"].has(String(dd["id"]).split("_")[0]):
+			early += float(dd["reward"])
+			early_n += 1
+	# a job takes about 7 minutes with the drive to its start
+	var per_min := early / maxf(early_n, 1) / 7.0
+	var first_min := float(prices[0] - Progress.START_MONEY) / maxf(per_min, 0.01)
+	print("SMOKE GARAGEPRICE prices=%s iranian=%s ascending=%s top_ratio=%.2f early_jobs=%d first_buy=%.0f min" % [prices, iranian, sorted_ok, ratio_top, early_n, first_min])
+	if not iranian or not sorted_ok or ratio_top < 2.5 or ratio_top > 3.5 or early_n < 5 \
+			or first_min < Progress.GARAGE_FIRST_MINUTES[0] or first_min > Progress.GARAGE_FIRST_MINUTES[1]:
+		return "garage prices"
 	print("SMOKE GARAGE rows=%s rep_block=%s bought=%s twice=%s money_block=%s kept=%s old_ok=%s first=%s one_at_a_time=%s not_owned=%s" % [rows_ok, rep_block, bought, twice, money_block, kept, old_ok, first_ok, one_ok, none])
 	if is_instance_valid(b):
 		cars.erase(b)
@@ -1462,7 +1487,7 @@ func _smoke() -> void:
 	await _wait(2)
 	_on_button("action")
 	if phase != Phase.DONE:
-		push_error("SMOKE FAIL: arrest")
+		push_error("SMOKE FAIL: recover (was arrest)")
 		get_tree().quit(1)
 		return
 	# run the pedestrian test while the mission is still on, so a run-over must fail it
@@ -1925,6 +1950,11 @@ func _smoke() -> void:
 		print("SMOKE FAIL: step 7 barriers or pars")
 		get_tree().quit(1)
 		return
+	var f3_err := _f3_rules_test()
+	if f3_err != "":
+		print("SMOKE FAIL: " + f3_err)
+		get_tree().quit(1)
+		return
 	var lamp_err := _roof_light_test()
 	if lamp_err != "":
 		print("SMOKE FAIL: " + lamp_err)
@@ -1959,6 +1989,34 @@ func _smoke() -> void:
 
 ## Task 12 smoke: the car button by a moving traffic car asks to borrow it: the car stops, Arash asks,
 ## the driver agrees, gets out and walks off (more than 2 m from the car), and Arash ends up driving it.
+## F3 (owner delegated): the «شلیک» button is off the HUD (only the photo camera may show), the courier
+## level comes from saved XP (curve 100 * L^1.5, an old save derives it from its finished jobs) and
+## arrest is recover in code, with the old names still working.
+func _f3_rules_test() -> String:
+	_update_prompts()
+	var photo := phase == Phase.FREE and missions.wants_photo()
+	var fire_vis: bool = ui.buttons["fire"].visible
+	var shoot_ok: bool = not SHOOT_BUTTON and ui.fire_allowed == photo and (photo or not fire_vis)
+	var curve_ok := Progress.xp_for_next(1) == 100 and Progress.xp_for_next(4) == 800 \
+		and Progress.level_for_xp(0) == 1 and Progress.level_for_xp(99) == 1 and Progress.level_for_xp(100) == 2 \
+		and Progress.level_for_xp(383) == 3 and Progress.level_for_xp(382) == 2
+	var x0 := Progress.xp
+	var d0 := Progress.to_dict()
+	var old_ok := Progress.from_dict({"version": 1, "money": 50, "rep": 40, "done": {"a1": 1, "a2": 2, "b1": 1}, "flags": {}}) \
+		and Progress.xp == 4 * Progress.OLD_XP_PER_JOB and Progress.level() == Progress.level_for_xp(240)
+	Progress.xp = 517
+	var rt := Progress.from_dict(JSON.parse_string(JSON.stringify(Progress.to_dict()))) and Progress.xp == 517
+	var gain := Progress.job_xp(100, "race") == Progress.XP_BASE + 25 + Progress.XP_RACE and Progress.job_xp(60, "courier") == Progress.XP_BASE + 15
+	Progress.from_dict(JSON.parse_string(JSON.stringify(d0)))
+	var back := Progress.xp == x0
+	var nn := Npc.new()
+	var alias_ok: bool = Npc.ARRESTED == Npc.State.RECOVERED and nn.has_method("arrest") and nn.has_method("recover")
+	nn.free()
+	print("SMOKE F3RULES shoot_hidden=%s photo=%s curve=%s old_save_xp=%s round_trip=%s gain=%s restored=%s recover_alias=%s level_now=%d xp_now=%d" % [shoot_ok, photo, curve_ok, old_ok, rt, gain, back, alias_ok, Progress.level(), Progress.xp])
+	if not (shoot_ok and curve_ok and old_ok and rt and gain and back and alias_ok):
+		return "f3 rules (shoot button, xp level, recover alias)"
+	return ""
+
 ## F2: no car shows a light on its roof (it read as a police beacon): every built car model's head, tail
 ## and brake lamps sit in the lower 60% of its body, and no car node is a beacon, siren or light bar.
 func _roof_light_test() -> String:

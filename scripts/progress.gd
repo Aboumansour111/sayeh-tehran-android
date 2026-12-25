@@ -73,24 +73,57 @@ func save(path := PATH) -> bool:
 		return false
 	f.store_string(JSON.stringify(to_dict()))
 	f.close()
+	# A1: keep the last good save as .bak before it is replaced (only when it still parses, so a broken
+	# file never overwrites a good backup)
+	if FileAccess.file_exists(path) and _read_dict(path).size() > 0:
+		DirAccess.copy_absolute(path, path + ".bak")
 	# write then rename, so a crash mid-write never leaves a half file
 	return DirAccess.rename_absolute(tmp, path) == OK
 
+## The save at path as a Dictionary, or {} when it is missing, broken or not an object.
+func _read_dict(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var j := JSON.new()
+	if j.parse(FileAccess.get_file_as_string(path)) != OK:
+		return {}
+	return j.data if j.data is Dictionary else {}
+
+var last_load := ""   # A1: "ok", "new", "restored" (from .bak) or "reset"; the smoke reads it
+
+## A1: a broken save is renamed to .bad (kept for a bug report, never written over) and the game comes
+## back from the .bak copy of the previous good save. Only when both fail does a new game start. A save
+## from a newer version is left alone (not renamed): an older build must not destroy it.
 func load_game(path := PATH) -> bool:
 	reset()
+	last_load = "new"
 	if not FileAccess.file_exists(path):
+		if _load_from(path + ".bak"):
+			last_load = "restored"
+			return true
 		return false
-	var txt := FileAccess.get_file_as_string(path)
-	var j := JSON.new()
-	if j.parse(txt) != OK:
+	var d := _read_dict(path)
+	if d.size() > 0 and int(d.get("version", 0)) > VERSION:
+		last_load = "reset"
 		return false
-	var d = j.data
-	if not (d is Dictionary):
-		return false
-	if not from_dict(d):
-		reset()
-		return false
-	return true
+	if d.size() > 0 and from_dict(d):
+		last_load = "ok"
+		return true
+	reset()
+	DirAccess.rename_absolute(path, path + ".bad")
+	if _load_from(path + ".bak"):
+		last_load = "restored"
+		push_warning("save was broken: moved to .bad, restored from .bak")
+		return true
+	last_load = "reset"
+	return false
+
+func _load_from(path: String) -> bool:
+	var d := _read_dict(path)
+	if d.size() > 0 and int(d.get("version", 0)) <= VERSION and from_dict(d):
+		return true
+	reset()
+	return false
 
 ## "۱۲۰ هزار تومان" with Persian digits.
 func fa_num(n: int) -> String:

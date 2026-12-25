@@ -986,6 +986,8 @@ func _progress_test() -> String:
 	var m := Progress.money
 	var r := Progress.rep
 	var d := Progress.done.duplicate()
+	for e in ["", ".bak", ".bad"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + e))
 	if not Progress.save(path):
 		return "progress: cannot save"
 	Progress.reset()
@@ -1001,12 +1003,47 @@ func _progress_test() -> String:
 	f.close()
 	if Progress.load_game(path):
 		return "progress: a newer save version was accepted"
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	for e in ["", ".bak", ".bad"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + e))
+	var safe_err := _savesafe_test()
+	if safe_err != "":
+		return safe_err
 	# put the played game back for the rest of the test
 	Progress.money = m
 	Progress.rep = r
 	Progress.done = d
 	print("PROGRESS save/load ok (v%d)" % Progress.VERSION)
+	return ""
+
+## A1: a good save leaves a .bak; a broken save goes to .bad and the game comes back from the .bak.
+func _savesafe_test() -> String:
+	var path := "user://sayeh_savesafe_test.json"
+	for e in ["", ".bak", ".bad", ".tmp"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + e))
+	Progress.reset()
+	Progress.money = 1234
+	Progress.save(path)
+	Progress.money = 4321
+	Progress.save(path)       # the 1234 game is now the .bak
+	var bak := FileAccess.file_exists(path + ".bak")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("{\"version\": 1, \"mon")   # a cut-off write
+	f.close()
+	var ok := Progress.load_game(path)
+	var bad := FileAccess.file_exists(path + ".bad")
+	var restored := Progress.last_load == "restored" and Progress.money == 1234
+	# the next save after the restore writes a good file again, and an old save without new fields loads
+	Progress.save(path)
+	var again := Progress.load_game(path) and Progress.last_load == "ok"
+	f = FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"version": 1, "money": 77, "rep": 40}))
+	f.close()
+	var old_ok := Progress.load_game(path) and Progress.money == 77 and Progress.rep == 40
+	print("SMOKE SAVESAFE bak=%s bad=%s restored=%s ok=%s again=%s old_save=%s" % [bak, bad, restored, ok, again, old_ok])
+	for e in ["", ".bak", ".bad", ".tmp"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + e))
+	if not (bak and bad and restored and ok and again and old_ok):
+		return "savesafe: backup/restore failed"
 	return ""
 
 ## Phase 10aq: the stop-line test (red crosses, green does not), a red light during a job (reputation,

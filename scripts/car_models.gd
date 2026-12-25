@@ -715,6 +715,10 @@ const TRAFFIC_RULES := {
 	"fairlady":  {},
 	"dodge":     {},
 	"vgt":       {},
+	# Phase 10cj step 6: the Muse Paykan saloon (two of them), pickup and city bus (main roads only)
+	"paykan":        {"count": 2},
+	"paykan_pickup": {},
+	"citybus_muse":  {"main_only": true},
 }
 
 static func extra_names() -> Array:
@@ -761,6 +765,12 @@ static func traffic_chance(model: String, h: float) -> float:
 			return 0.02
 		"vgt":
 			return 0.015
+		"paykan":
+			return 0.5
+		"paykan_pickup":
+			return 0.4 if h >= 6.0 and h < 20.0 else 0.1
+		"citybus_muse":
+			return 0.75 if h >= 5.5 and h < 23.0 else 0.1
 	return 0.0
 
 static func model_names() -> Array:

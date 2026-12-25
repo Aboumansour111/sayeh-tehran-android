@@ -698,6 +698,7 @@ func _spawn_cars() -> void:
 	bk.damaged.connect(_on_damaged.bind(bk))
 	cars.append(bk)
 	bike = bk
+	_add_delivery_box(bk)
 	# Phase 10cj step 3: the JAWA parked one place further along the row, ridden the same way
 	var jw := Car.new()
 	add_child(jw)
@@ -730,6 +731,20 @@ func _spawn_cars() -> void:
 			c.speed = c.cruise
 			traffic.append(c)
 			_set_range(c, 160.0)
+
+## Phase 10cj step 6: Arash's courier box (assets/models_muse/delivery_box.glb, 0.47 m) on the rack
+## behind the 125's seat; two draws, only on this one bike.
+func _add_delivery_box(bk: Car) -> void:
+	var ps := load("res://assets/models_muse/delivery_box.glb") as PackedScene
+	if ps == null or bk.visual == null:
+		return
+	var box := ps.instantiate() as Node3D
+	box.name = "DeliveryBox"
+	var holder: Node3D = bk.visual.get_node_or_null("Lean") as Node3D
+	(holder if holder else bk.visual).add_child(box)   # leans with the bike
+	box.position = Vector3(0, 0.82, 0.70)
+	for mi in box.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## Phase 10cj test build (owner: «همه ماشین های خفن دور میدون آزادی فعلا پارک بشن برای تست»): one of
 ## every CarModels.EXTRA car parked on the outer lane of the ring, north side, between the avenues
@@ -3776,8 +3791,10 @@ func _smoke() -> void:
 	var mv_tris := 0
 	if mv:
 		mv_tris = (mv.get_node("Deck") as MeshInstance3D).mesh.get_faces().size() / 3 + (mv.get_node("Train") as MeshInstance3D).mesh.get_faces().size() / 3
-	print("SMOKE METRO viaduct=%s tris=%d train_at=%s" % [mv != null, mv_tris, (mv.get_node("Train") as Node3D).global_position if mv else Vector3.ZERO])
-	if mv == null or mv_tris > 10000:
+	var tangara := mv != null and (mv.get_node("Train") as MeshInstance3D).mesh.get_surface_count() > 1
+	print("SMOKE METRO viaduct=%s tris=%d train_at=%s tangara=%s" % [mv != null, mv_tris, (mv.get_node("Train") as Node3D).global_position if mv else Vector3.ZERO, tangara])
+	# 10cj step 5: the owner's Tangara train (about 11k tris, drawn only within 450 m)
+	if mv == null or mv_tris > 16000 or not tangara:
 		print("SMOKE FAIL: metro viaduct")
 		get_tree().quit(1)
 		return

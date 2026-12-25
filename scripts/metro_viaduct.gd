@@ -15,8 +15,10 @@ const DECK_Y := 9.0
 const DECK_HALF := 4.5
 const PIER_STEP := 30.0
 const TRAIN_LEN := 54.0
-const TRAIN_SPEED := 14.0             # m/s
+const TRAIN_SPEED := 16.7             # m/s, about 60 km/h (10cj step 5; was 14)
 const VIEW_END := 900.0
+const TRAIN_DRAW := 450.0             # 10cj step 5: the train is drawn only this close to the camera
+const TRAIN_GLB := "res://assets/models_sk/train_tangara.glb"
 
 var dir := Vector2.ZERO
 var nrm := Vector2.ZERO
@@ -82,6 +84,19 @@ func _ready() -> void:
 		cs.transform = Transform3D(basis, o + basis * Vector3(0, DECK_Y * 0.5, -s))
 		body.add_child(cs)
 		s += PIER_STEP
+	# Phase 10cj step 5: the owner's four-car Tangara train (models_sk), merged into one mesh (one surface
+	# per material, the model's own track strip left out), scaled to TRAIN_LEN; the old boxes stay as
+	# the fallback when the file cannot be read.
+	var tm := _tangara()
+	if tm:
+		train = MeshInstance3D.new()
+		train.mesh = tm
+		train.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		train.name = "Train"
+		train.visibility_range_end = TRAIN_DRAW
+		add_child(train)
+		_place_train()
+		return
 	# the train: three white cars with a blue band and dark windows, along local -z
 	var ts := SurfaceTool.new()
 	ts.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -98,9 +113,66 @@ func _ready() -> void:
 	add_child(train)
 	_place_train()
 
+## The Tangara model as one ArrayMesh along local -z, centred, its floor on the rails.
+func _tangara() -> ArrayMesh:
+	if not ResourceLoader.exists(TRAIN_GLB):
+		return null
+	var ps := load(TRAIN_GLB) as PackedScene
+	if ps == null:
+		return null
+	var root := ps.instantiate() as Node3D
+	var parts: Array = []   # [MeshInstance3D, transform relative to root]
+	var box := AABB()
+	var first := true
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var mt := mi.mesh.surface_get_material(0)
+		if mt and mt.resource_name == "tracks":
+			continue
+		var xf := Transform3D.IDENTITY
+		var q: Node = mi
+		while q != root and q is Node3D:
+			xf = (q as Node3D).transform * xf
+			q = q.get_parent()
+		parts.append([mi, xf])
+		var bb := xf * mi.get_aabb()
+		box = bb if first else box.merge(bb)
+		first = false
+	if parts.is_empty():
+		root.free()
+		return null
+	var k := TRAIN_LEN / box.size.z
+	# centre on z and x, floor 0.25 m over the deck; the model's nose points along +z, the line runs -z
+	var place := Transform3D(Basis(Vector3.UP, PI).scaled(Vector3(k, k, k)), Vector3.ZERO)
+	place = place.translated(Vector3(0, -box.position.y * k + 0.25, 0))
+	place = place * Transform3D(Basis.IDENTITY, -Vector3(box.position.x + box.size.x * 0.5, 0, box.position.z + box.size.z * 0.5))
+	var tools := {}
+	var mats := {}
+	for pr: Array in parts:
+		var mi := pr[0] as MeshInstance3D
+		for si in mi.mesh.get_surface_count():
+			var mt := mi.mesh.surface_get_material(si)
+			var key := mt.get_instance_id() if mt else 0
+			if not tools.has(key):
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				tools[key] = st
+				mats[key] = mt
+			(tools[key] as SurfaceTool).append_from(mi.mesh, si, place * (pr[1] as Transform3D))
+	var out := ArrayMesh.new()
+	for key in tools:
+		(tools[key] as SurfaceTool).commit(out)
+		out.surface_set_material(out.get_surface_count() - 1, mats[key])
+	root.free()
+	return out
+
 func _place_train() -> void:
 	var yaw := atan2(-dir.x, -dir.y)
-	train.transform = Transform3D(Basis(Vector3.UP, yaw), axis(_s))
+	var b := Basis(Vector3.UP, yaw)
+	# 10cj step 5: on the east track of the two (rails at 0.6 and 2.0 m), not across both
+	train.transform = Transform3D(b, axis(_s) + b.x * (1.3 if train.mesh.get_surface_count() > 1 else 0.0))
 
 func _process(delta: float) -> void:
 	_check -= delta
@@ -108,6 +180,8 @@ func _process(delta: float) -> void:
 		_check = 1.0
 		var cam := get_viewport().get_camera_3d()
 		_near = cam != null and cam.global_position.distance_to(axis((S0 + S1) * 0.5)) < VIEW_END
+		if train:
+			train.visible = cam != null and cam.global_position.distance_to(train.global_position) < TRAIN_DRAW + 60.0
 	if not _near:
 		return
 	if _wait > 0.0:   # stands a few seconds at each end

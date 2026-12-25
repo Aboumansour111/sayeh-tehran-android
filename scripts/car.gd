@@ -40,6 +40,9 @@ const LANE_OFF := 2.6
 ## car keeps to the right-hand side; main.lane_shift); eased at SIDE_RATE m/s, -1 snaps on placement.
 var path_side := PackedFloat32Array()
 var _side := -1.0
+const CORNER_M := 6.0   # 10cj task 13: corner blend length either side of a path node
+var _prev_d := Vector3.ZERO
+static var corner_blend := true   # off only in the smoke test, to measure the old jumps
 const SIDE_RATE := 3.0
 var world: Node  # main, for obstacle queries
 
@@ -119,7 +122,8 @@ func _horn_plan(plan: Array, stream: AudioStream) -> void:
 ## Where the camera is (set by main once per frame): traffic far from it updates less often.
 static var focus := Vector3.ZERO
 const NEAR_M := 60.0     # every physics frame, collisions on
-const MID_M := 160.0     # every 3rd frame (still visible up to 160 m)
+const MID_M := 160.0     # every 2nd frame (still visible up to 160 m; 10cj task 13: was every 3rd, read as stutter)
+const OUTER_M := 330.0   # 10cj task 13: every 6th frame between MID_M and this
 const WHEEL_M := 45.0    # wheels are hidden beyond this, so they are not rolled
 var _tick := 0
 const FAR_EVERY := 30   # v9.5 A2: beyond MID_M (out of sight) a traffic car moves every 30th frame
@@ -1303,7 +1307,9 @@ func _physics_process_timed(delta: float) -> void:
 	_acc += delta
 	_tick += 1
 	var d2 := global_position.distance_squared_to(focus)
-	var every := 1 if d2 < NEAR_M * NEAR_M else (3 if d2 < MID_M * MID_M else FAR_EVERY)
+	# 10cj task 13: cars stay drawn to 450 m (LOD1), so the old every-30th-frame tier past 160 m showed as
+	# 5-10 m hops; 160-330 m (where street traffic is recycled) now moves every 6th frame
+	var every := 1 if d2 < NEAR_M * NEAR_M else (2 if d2 < MID_M * MID_M else (6 if d2 < OUTER_M * OUTER_M else FAR_EVERY))
 	if _tick % every != 0:
 		return
 	var near := d2 < NEAR_M * NEAR_M
@@ -1324,23 +1330,42 @@ func _follow_path(delta: float, wheels: bool) -> void:
 		path_s -= L
 		path_i += 1
 	if path_i >= path.size() - 1:
+		var last := _seg_dir(path.size() - 2)
 		if world and world.has_method("next_route"):
 			world.next_route(self)
 		if path.size() < 2:
 			return
 		path_i = mini(path_i, path.size() - 2)
+		_prev_d = last   # 10cj task 13: the new route's first corner blends with the old route's last leg
 	var a := path[path_i]
 	var b := path[path_i + 1]
-	var d := b - a
-	d.y = 0.0
-	if d.length() < 0.01:
+	var seg := a.distance_to(b)
+	var d := _seg_dir(path_i)
+	if d == Vector3.ZERO:
 		return
-	d = d.normalized()
 	var want := LANE_OFF + (path_side[path_i] if path_i < path_side.size() else 0.0)
 	_side = want if _side < 0.0 else move_toward(_side, want, SIDE_RATE * delta)
-	var p := a.lerp(b, clampf(path_s / maxf(a.distance_to(b), 0.01), 0.0, 1.0)) + Vector3(-d.z, 0, d.x) * _side
+	# Phase 10cj task 13 (owner: traffic sometimes jumps): the lane offset used to follow each leg's own
+	# normal, so at every corner the car jumped sideways (up to 3.7 m at a right angle) and snapped its
+	# heading. Within CORNER_M of a node the direction now blends half-way into the neighbouring leg, so
+	# offset and heading are continuous through the corner and into the next route.
+	var dd := d
+	var r := minf(CORNER_M, seg * 0.5) if corner_blend else 0.0
+	if r > 0.01:
+		if path_s > seg - r and path_i + 1 < path.size() - 1:
+			var dn := _seg_dir(path_i + 1)
+			if dn != Vector3.ZERO:
+				dd = d.lerp(dn, 0.5 * smoothstep(seg - r, seg, path_s))
+		elif path_s < r:
+			var dp := _seg_dir(path_i - 1) if path_i > 0 else _prev_d
+			if dp != Vector3.ZERO:
+				dd = d.lerp(dp, 0.5 * (1.0 - smoothstep(0.0, r, path_s)))
+	if dd.length() < 0.05:
+		dd = d   # a U-turn: no blend
+	dd = dd.normalized()
+	var p := a.lerp(b, clampf(path_s / maxf(seg, 0.01), 0.0, 1.0)) + Vector3(-dd.z, 0, dd.x) * _side
 	p.y = 0.0
-	var goal := Basis.looking_at(d, Vector3.UP)
+	var goal := Basis.looking_at(dd, Vector3.UP)
 	var k := clampf(delta * (2.0 + rejoin * 4.0), 0.0, 1.0)
 	if rejoin < 1.0:
 		rejoin = minf(rejoin + delta * 0.5, 1.0)
@@ -1350,6 +1375,14 @@ func _follow_path(delta: float, wheels: bool) -> void:
 		global_transform = Transform3D(global_transform.basis.orthonormalized().slerp(goal, clampf(delta * 5.0, 0.0, 1.0)), p)
 	if wheels:
 		_spin(delta)
+
+## Flat unit direction of path leg i (zero for a degenerate or missing leg).
+func _seg_dir(i: int) -> Vector3:
+	if i < 0 or i >= path.size() - 1:
+		return Vector3.ZERO
+	var d := path[i + 1] - path[i]
+	d.y = 0.0
+	return d.normalized() if d.length() > 0.01 else Vector3.ZERO
 
 func _traffic(delta: float, wheels := true) -> void:
 	var target := cruise

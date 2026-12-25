@@ -5,7 +5,7 @@ extends Node3D
 ## ends up more than 200 m away, or reaches the end of its line, is moved to a fresh line. Near walkers
 ## step every frame, mid ones every 3rd, far ones every 30th (staggered).
 
-const COUNT := 36       # Phase 10p (living city): 12 -> 36
+const COUNT := 44       # Phase 10p (living city): 12 -> 36; 10cj task 10: 44
 const COUNT_LOW := 18   # low graphics level
 var active := COUNT
 const SPEED := 1.35

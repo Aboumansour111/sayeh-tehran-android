@@ -57,7 +57,7 @@ var amb_horns := 0                          # smoke test
 func ambience_targets(hour: float, busy: float) -> Vector2:
 	var dens := density_at(hour)
 	var street := lerpf(-26.0, -12.0, clampf(dens * busy, 0.0, 1.0))
-	var bed := lerpf(-32.0, -22.0, clampf((dens - 0.35) / 0.65, 0.0, 1.0))
+	var bed := lerpf(-32.0, -22.0, clampf((dens - 0.22) / 0.78, 0.0, 1.0))
 	return Vector2(street, bed)
 
 func _update_ambience(delta: float) -> void:
@@ -468,19 +468,25 @@ func _apply_tier(t: int) -> void:
 		Engine.max_fps = [60, 30, 45, 60][clampi(t, 0, 3)]
 	print("QUALITY level %d (setting %d)" % [t, _quality])
 
-## Phase 10p (living city, step 2): how busy the streets are by the hour: rush hours (7-10, 17-20) full,
-## the rest of the day 80%, late evening 60%, the night (0-6) 35%. Times the graphics level's own cap.
+## Phase 10p (living city, step 2): how busy the streets are by the hour. Phase 10cj task 10 (owner: busier
+## by day, quieter at night): a bigger pool (STREET_CARS 32 -> 40, walkers 36 -> 44) and a steeper curve:
+## rush hours (7-10, 17-20) full, the day 90%, early evening 75%, late evening (22-24) 50%, dawn (5-6)
+## 40%, the night (0-5) 22%. Times the graphics level's own cap; the low level keeps its old pools.
 var _low_density := false
 var _tier_scale := 1.0
 static func density_at(h: float) -> float:
 	h = fposmod(h, 24.0)
 	if (h >= 7.0 and h < 10.0) or (h >= 17.0 and h < 20.0):
 		return 1.0
-	if h >= 6.0 and h < 22.0:
-		return 0.8
+	if h >= 6.0 and h < 17.0:
+		return 0.9
+	if h >= 20.0 and h < 22.0:
+		return 0.75
 	if h >= 22.0:
-		return 0.6
-	return 0.35
+		return 0.5
+	if h >= 5.0:
+		return 0.4
+	return 0.22
 
 func _apply_density() -> void:
 	var f := density_at(day_night.hour) if day_night else 1.0
@@ -845,7 +851,7 @@ func _park_showcase() -> void:
 # ---- v9.4 street traffic: STREET_CARS cars on the real streets round the player. A car more than
 # 450 m away is moved to a street point 180-380 m from him with a fresh route; at a route's end the
 # car gets the next one from where it is.
-const STREET_CARS := 32   # Phase 10p (living city): 14 -> 32; the low graphics level uses STREET_CARS_LOW
+const STREET_CARS := 40   # Phase 10p (living city): 14 -> 32; 10cj task 10: 40; the low graphics level uses STREET_CARS_LOW
 const STREET_CARS_LOW := 16
 var street_active := STREET_CARS
 const STREET_LANE := 999.0
@@ -3166,6 +3172,44 @@ func _gate3_test() -> String:
 	for i in 60:
 		c0._traffic(1.0 / 30.0)
 	print("STREET traffic: %d of %d cars on routes; first moved %.1f m in 2 s" % [placed, street_cars.size(), p0.distance_to(c0.global_position)])
+	# Phase 10cj task 13: no sudden hops along a route (corners, route changes). 40 s of driving,
+	# once the old way and once with the corner blend: the worst step beyond speed x dt and the worst
+	# heading change in one 1/30 s step.
+	var jr := []
+	for blend in [false, true]:
+		Car.corner_blend = blend
+		seed(77)
+		c0.global_position = p0
+		c0._prev_d = Vector3.ZERO
+		next_route(c0)
+		c0.path_s = 0.0
+		c0._side = -1.0
+		var keep_cruise := c0.cruise
+		c0.cruise = 11.0
+		c0.speed = 11.0
+		c0._follow_path(0.0, false)
+		var worst := 0.0
+		var worst_yaw := 0.0
+		var corners := 0
+		var last_i := c0.path_i
+		for i in 1200:
+			var q0 := c0.global_position
+			var f0 := -c0.global_transform.basis.z
+			c0.speed = 11.0
+			c0._follow_path(1.0 / 30.0, false)
+			var step := Vector2(c0.global_position.x - q0.x, c0.global_position.z - q0.z).length()
+			worst = maxf(worst, step - 11.0 / 30.0)
+			var f1 := -c0.global_transform.basis.z
+			worst_yaw = maxf(worst_yaw, absf(Vector2(f0.x, f0.z).angle_to(Vector2(f1.x, f1.z))))
+			if c0.path_i != last_i:
+				corners += 1
+				last_i = c0.path_i
+		c0.cruise = keep_cruise
+		jr.append([worst, worst_yaw, corners])
+	Car.corner_blend = true
+	print("SMOKE TRAFFICJUMP old_hop=%.2f old_yaw=%.2f new_hop=%.2f new_yaw=%.2f nodes=%d" % [jr[0][0], jr[0][1], jr[1][0], jr[1][1], jr[1][2]])
+	if jr[1][0] > 0.35 or jr[1][1] > 0.30:
+		return "traffic jump: hop %.2f m, yaw step %.2f rad" % [jr[1][0], jr[1][1]]
 	# Phase 10z: on a divided avenue's wrong carriageway the car keeps to the right of the other one
 	var lk: Array = ui.map._lanes.keys()
 	if lk.size() < 500:
@@ -3181,6 +3225,7 @@ func _gate3_test() -> String:
 	c0.path_i = 0
 	c0.path_s = 0.5
 	c0._side = -1.0
+	c0._prev_d = Vector3.ZERO
 	c0._follow_path(0.0, false)
 	var ld := (pb - pa).normalized()
 	var lat := (c0.global_position - pa).dot(Vector3(-ld.z, 0, ld.x))

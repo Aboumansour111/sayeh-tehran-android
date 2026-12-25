@@ -1271,8 +1271,9 @@ func _road_detail_test() -> String:
 		return "road detail"
 	return ""
 
-## E5: the textures with no committed .import (most of the city: asphalt, sidewalk, facades, cars) are
-## imported VRAM-compressed (ETC2 on phones) with mipmaps, from project.godot [importer_defaults].
+## E5: ETC2 + mipmaps for the textures with no committed .import was tried (run 336) and made the APK
+## 141.3 MB (81.4 before), too close to the 150 MB limit, so it was put back to lossy WebP. This checks
+## the import stays the APK-size-safe one until the owner picks another option (AUDIT_FA.md, E5).
 const E5_TEX := ["res://assets/tex/muse_asphalt_diff.jpg", "res://assets/tex/muse_sidewalk_diff.jpg", "res://assets/tex/facade_0.jpg", "res://assets/tex/muse_brick_diff.jpg"]
 func _tex_import_test() -> String:
 	var ok := 0
@@ -1282,13 +1283,11 @@ func _tex_import_test() -> String:
 		if cf.load(f + ".import") != OK:
 			continue
 		seen += 1
-		var meta = cf.get_value("remap", "metadata", {})
-		var vram: bool = meta is Dictionary and bool(meta.get("vram_texture", false))
-		if vram and int(cf.get_value("params", "compress/mode", 0)) == 2 and bool(cf.get_value("params", "mipmaps/generate", false)):
+		if int(cf.get_value("params", "compress/mode", -1)) == 1:
 			ok += 1
-	print("SMOKE TEXVRAM checked=%d vram_mipmapped=%d" % [seen, ok])
+	print("SMOKE TEXIMPORT checked=%d lossy_webp=%d (ETC2 tried in run 336: APK 141.3 MB, put back)" % [seen, ok])
 	if seen == 0 or ok < seen:
-		return "texture import (VRAM compressed + mipmaps)"
+		return "texture import (APK-size-safe lossy)"
 	return ""
 
 ## B3: a long road segment is cut into pieces of at most Streamer.ROAD_PIECE_M; the original points are
@@ -1525,7 +1524,7 @@ func _smoke() -> void:
 		if eco_err == "":
 			eco_err = _road_detail_test()   # E4
 		if eco_err == "":
-			eco_err = _tex_import_test()   # E5
+			eco_err = _tex_import_test()   # E5 (reverted: now checks the APK-size-safe lossy import)
 		if eco_err != "":
 			push_error("SMOKE FAIL: " + eco_err)
 			get_tree().quit(1)

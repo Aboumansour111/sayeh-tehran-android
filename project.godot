@@ -51,6 +51,5 @@ lights_and_shadows/directional_shadow/size.mobile=2048
 
 texture={
 "compress/lossy_quality": 0.8,
-"compress/mode": 2,
-"mipmaps/generate": true
+"compress/mode": 1
 }

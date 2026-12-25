@@ -2208,11 +2208,19 @@ func _nearest_car() -> Car:
 				found = c
 	return found
 
+var quit_presses := 0   # F3: smoke test
 func _on_button(id: String) -> void:
 	if id != "fire" and id != "horn":
 		Sfx.play(self, "ui-click", -10.0)
 	if id.begins_with("garage_"):
 		garage_press(id.substr(7))
+		return
+	if id == "quit_game":   # F3: «ذخیره و خروج» in the pause menu (the smoke test only counts it)
+		quit_presses += 1
+		if OS.get_cmdline_user_args().is_empty():
+			if phase == Phase.FREE:
+				Progress.save()
+			get_tree().quit()
 		return
 	match id:
 		"start", "free":

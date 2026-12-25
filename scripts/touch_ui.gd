@@ -223,6 +223,7 @@ func _ready() -> void:
 	Sfx.set_volume("Music", music_vol)
 	Sfx.set_volume("SFX", sfx_vol)
 	_build_settings()
+	_build_pause()
 	_apply_layout()
 	_build_title()
 	_build_credits()
@@ -816,7 +817,7 @@ func _input(event: InputEvent) -> void:
 	if map.full_open:
 		map.full_input(event)
 		return
-	if settings_box and settings_box.visible:
+	if (settings_box and settings_box.visible) or (pause_box and pause_box.visible):
 		return   # the panel's own sliders and buttons take the touches
 	if event is InputEventScreenTouch:
 		var e := event as InputEventScreenTouch
@@ -834,10 +835,8 @@ func _input(event: InputEvent) -> void:
 			if b == "map":   # 10be: the same full map the minimap opens
 				map.open_full(true)
 				return
-			if b == "pause":   # 10be: game time stops; the settings screen is the pause menu, closing it resumes
-				_paused = true
-				Engine.time_scale = 0.0
-				show_settings(true)
+			if b == "pause":   # 10be: game time stops; F3: the separate pause menu, «ادامه» resumes
+				show_pause(true)
 				return
 			if b != "":
 				held[e.index] = b
@@ -1008,9 +1007,10 @@ func _save_settings() -> void:
 		cf.set_value("progress", "tutorial_done", old.get_value("progress", "tutorial_done"))
 	cf.save(SETTINGS_PATH)
 
-## A2: the Android back button. First press: the pause menu (the settings screen, game time stopped);
-## the map closes first when it is open. A press while the pause menu is open shows the exit hint, and
-## one more press within 3 s asks main.gd to save and quit ("quit"). Returns what it did, for the smoke.
+## A2: the Android back button. First press: the pause menu (F3: its own small menu, game time stopped);
+## the map closes first when it is open, and the settings screen goes back to where it was opened from.
+## A press while the pause menu is open shows the exit hint, and one more press within 3 s asks main.gd
+## to save and quit ("quit"). Returns what it did, for the smoke.
 var back_hint: Label
 var _back_armed_ms := -100000
 func back_pressed() -> String:
@@ -1018,15 +1018,76 @@ func back_pressed() -> String:
 		map.open_full(false)
 		return "map"
 	if settings_box.visible:
+		show_settings(false)
+		return "settings"
+	if pause_box.visible:
 		if Time.get_ticks_msec() - _back_armed_ms < 3000:
 			return "quit"
 		_back_armed_ms = Time.get_ticks_msec()
 		back_hint.visible = true
 		return "exit_prompt"
-	_paused = true
-	Engine.time_scale = 0.0
-	show_settings(true)
+	show_pause(true)
 	return "pause"
+
+## F3 (owner delegated): a separate pause menu: «ادامه» (resume), «گاراژ», «تنظیمات», «خروج». Hidden
+## during play (no HUD draws); game time stops while it is open. Settings and the garage opened from it
+## come back to it when closed.
+var pause_box: Control
+var settings_scroll: ScrollContainer
+var _settings_from_pause := false
+func show_pause(v: bool) -> void:
+	pause_box.visible = v
+	back_hint.visible = false
+	_back_armed_ms = -100000
+	if v:
+		_paused = true
+		Engine.time_scale = 0.0
+	elif _paused and not settings_box.visible:
+		_paused = false
+		Engine.time_scale = 1.0
+
+func _pause_open(what: String) -> void:
+	match what:
+		"resume":
+			show_pause(false)
+		"garage", "settings":
+			_settings_from_pause = true
+			pause_box.visible = false
+			show_settings(true)
+			if what == "garage" and settings_scroll and garage_box:
+				settings_scroll.ensure_control_visible.call_deferred(garage_box)
+		"exit":
+			button.emit("quit_game")
+
+func _build_pause() -> void:
+	var bg := ColorRect.new()
+	bg.name = "PauseMenu"
+	bg.color = Color(0.03, 0.04, 0.06, 0.82)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	bg.visible = false
+	pause_box = bg
+	var box := VBoxContainer.new()
+	box.anchor_left = 0.34; box.anchor_right = 0.66; box.anchor_top = 0.16; box.anchor_bottom = 0.86
+	box.add_theme_constant_override("separation", 14)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	bg.add_child(box)
+	var h := _label(font_b, 34, HORIZONTAL_ALIGNMENT_CENTER)
+	h.text = "توقف"
+	box.add_child(h)
+	for it in [["resume", "ادامه"], ["garage", "گاراژ آرش"], ["settings", "تنظیمات"], ["exit", "ذخیره و خروج"]]:
+		var b := Button.new()
+		b.name = "Pause_" + str(it[0])
+		b.text = it[1]
+		b.add_theme_font_override("font", font_b)
+		b.add_theme_font_size_override("font_size", 28)
+		b.custom_minimum_size = Vector2(0, 64)
+		var what: String = it[0]
+		b.pressed.connect(func(): _pause_open(what))
+		box.add_child(b)
+	back_hint.get_parent().remove_child(back_hint)
+	bg.add_child(back_hint)
+	root.add_child(bg)
 
 func show_settings(v: bool) -> void:
 	settings_box.visible = v
@@ -1035,7 +1096,10 @@ func show_settings(v: bool) -> void:
 	if back_hint:
 		back_hint.visible = false
 	_back_armed_ms = -100000
-	if not v and _paused:
+	if not v and _settings_from_pause:
+		_settings_from_pause = false
+		pause_box.visible = true   # F3: back to the pause menu, still paused
+	elif not v and _paused:
 		_paused = false
 		Engine.time_scale = 1.0
 	if not v:
@@ -1054,6 +1118,7 @@ func _build_settings() -> void:
 	scroll.anchor_left = 0.2; scroll.anchor_right = 0.8; scroll.anchor_top = 0.04; scroll.anchor_bottom = 0.96
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	bg.add_child(scroll)
+	settings_scroll = scroll
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 4)
@@ -1116,7 +1181,7 @@ func _build_settings() -> void:
 	back_hint.anchor_left = 0.0; back_hint.anchor_right = 1.0; back_hint.anchor_top = 1.0; back_hint.anchor_bottom = 1.0
 	back_hint.offset_top = -60; back_hint.offset_bottom = -16
 	back_hint.visible = false
-	bg.add_child(back_hint)
+	bg.add_child(back_hint)   # F3: moved onto the pause menu by _build_pause
 	root.add_child(bg)
 
 func refresh_garage() -> void:

@@ -1364,15 +1364,31 @@ func _filelog_test() -> String:
 func _backbtn_test() -> String:
 	var setting: bool = ProjectSettings.get_setting("application/config/quit_on_go_back", true)
 	var a1 := ui.back_pressed()
-	var paused := Engine.time_scale == 0.0 and ui.settings_box.visible
+	var paused := Engine.time_scale == 0.0 and ui.pause_box.visible and not ui.settings_box.visible
 	var a2 := ui.back_pressed()
-	var hint := ui.back_hint.visible
+	var hint := ui.back_hint.visible and ui.back_hint.is_visible_in_tree()
 	var a3 := ui.back_pressed()
+	# F3: the separate pause menu: settings and garage come back to it, still paused; «ادامه» resumes
+	ui._pause_open("settings")
+	var in_settings := ui.settings_box.visible and not ui.pause_box.visible and Engine.time_scale == 0.0
+	var a4 := ui.back_pressed()
+	var back_to_pause := a4 == "settings" and ui.pause_box.visible and not ui.settings_box.visible and Engine.time_scale == 0.0
+	ui._pause_open("garage")
+	var garage_open := ui.settings_box.visible and ui.garage_box.get_child_count() > 0
 	ui.show_settings(false)
-	var resumed := Engine.time_scale == 1.0 and not ui.settings_box.visible
+	var q0 := quit_presses
+	ui._pause_open("exit")
+	var exit_ok := quit_presses == q0 + 1
+	var buttons_ok := ui.pause_box.find_child("Pause_resume", true, false) != null and ui.pause_box.find_child("Pause_garage", true, false) != null \
+		and ui.pause_box.find_child("Pause_settings", true, false) != null and ui.pause_box.find_child("Pause_exit", true, false) != null
+	ui._pause_open("resume")
+	var resumed := Engine.time_scale == 1.0 and not ui.settings_box.visible and not ui.pause_box.visible
 	print("SMOKE BACKBTN quit_on_go_back=%s first=%s paused=%s second=%s hint=%s third=%s resumed=%s" % [setting, a1, paused, a2, hint, a3, resumed])
+	print("SMOKE PAUSEMENU buttons=%s settings_paused=%s back_returns=%s garage=%s exit=%s" % [buttons_ok, in_settings, back_to_pause, garage_open, exit_ok])
 	if setting or a1 != "pause" or not paused or a2 != "exit_prompt" or not hint or a3 != "quit" or not resumed:
 		return "backbtn: back button flow"
+	if not (buttons_ok and in_settings and back_to_pause and garage_open and exit_ok):
+		return "pause menu"
 	return ""
 
 ## A1: a good save leaves a .bak; a broken save goes to .bad and the game comes back from the .bak.

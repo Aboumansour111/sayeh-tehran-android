@@ -104,8 +104,51 @@ static func meshes(name: String) -> Dictionary:
 			return {}
 		var root := ps.instantiate()
 		out[part] = _merge(root)
+		if CATALOG.has(name):
+			out[part] = base_shade(out[part])   # E3
 		root.free()
 	_cache[name] = out
+	return out
+
+## E3 (graphics stage): a cheap ambient-occlusion feel. The lowest AO_H metres of a building's walls are
+## darkened toward AO_MIN by a vertex colour baked once when the model is first loaded (a multiply in the
+## same material, no new pass, no new draw, the same at every quality level). ShaderMaterial surfaces are
+## left as they are.
+const AO_MIN := 0.62
+const AO_H := 1.8
+static var _ao_mats := {}
+static func ao_factor(y: float, base_y: float) -> float:
+	return lerpf(AO_MIN, 1.0, clampf((y - base_y) / AO_H, 0.0, 1.0))
+
+static func base_shade(src: ArrayMesh) -> ArrayMesh:
+	if src == null or src.get_surface_count() == 0:
+		return src
+	var base_y := src.get_aabb().position.y
+	var out := ArrayMesh.new()
+	for s in src.get_surface_count():
+		var arr := src.surface_get_arrays(s)
+		var mat := src.surface_get_material(s)
+		var bm := mat as BaseMaterial3D
+		if bm != null:
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var had: bool = arr[Mesh.ARRAY_COLOR] != null and bm.vertex_color_use_as_albedo
+			var old: PackedColorArray = arr[Mesh.ARRAY_COLOR] if had else PackedColorArray()
+			var cols := PackedColorArray()
+			cols.resize(v.size())
+			for i in v.size():
+				var k := ao_factor(v[i].y, base_y)
+				var c := old[i] if had else Color.WHITE
+				cols[i] = Color(c.r * k, c.g * k, c.b * k, c.a)
+			arr[Mesh.ARRAY_COLOR] = cols
+			if not bm.vertex_color_use_as_albedo:
+				if not _ao_mats.has(bm):
+					var d := bm.duplicate() as BaseMaterial3D
+					d.vertex_color_use_as_albedo = true
+					d.vertex_color_is_srgb = false
+					_ao_mats[bm] = d
+				mat = _ao_mats[bm]
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		out.surface_set_material(s, mat)
 	return out
 
 ## Every MeshInstance3D of a model baked into one mesh in the model's frame (one surface per source surface).

@@ -1222,6 +1222,33 @@ func _grade_test() -> String:
 	print("SMOKE GRADE fog=%.5f scatter=%.2f sat=%.2f contrast=%.2f glow=%s ok=%s" % [e.fog_density, e.fog_sun_scatter, e.adjustment_saturation, e.adjustment_contrast, e.glow_enabled, ok])
 	return "" if ok else "grade/fog values"
 
+## E3: buildings carry the baked base darkening (vertex colour, same material count).
+func _ao_test() -> String:
+	var f_ok := is_equal_approx(Buildings.ao_factor(0.0, 0.0), Buildings.AO_MIN) and is_equal_approx(Buildings.ao_factor(Buildings.AO_H, 0.0), 1.0) \
+		and is_equal_approx(Buildings.ao_factor(30.0, 0.0), 1.0)
+	var checked := 0
+	var shaded := 0
+	for name: String in Buildings.CATALOG:
+		var ms := Buildings.meshes(name)
+		if ms.is_empty() or not (ms["near"] is ArrayMesh):
+			continue
+		checked += 1
+		var am: ArrayMesh = ms["near"]
+		for si in am.get_surface_count():
+			var m := am.surface_get_material(si) as BaseMaterial3D
+			var cols = am.surface_get_arrays(si)[Mesh.ARRAY_COLOR]
+			if m != null and m.vertex_color_use_as_albedo and cols is PackedColorArray and (cols as PackedColorArray).size() > 0:
+				var lo := 1.0
+				for c in cols:
+					lo = minf(lo, c.r)
+				if lo < 0.8:
+					shaded += 1
+					break
+	print("SMOKE AO factor_ok=%s buildings_checked=%d with_base_shade=%d" % [f_ok, checked, shaded])
+	if not f_ok or (checked > 0 and shaded < checked):
+		return "building base shade"
+	return ""
+
 ## B3: a long road segment is cut into pieces of at most Streamer.ROAD_PIECE_M; the original points are
 ## kept, in order, and only they get a round cap (flag 0).
 func _road_piece_test() -> String:
@@ -1451,6 +1478,8 @@ func _smoke() -> void:
 			eco_err = _quality_table_test()   # D2
 		if eco_err == "":
 			eco_err = _grade_test()   # E1
+		if eco_err == "":
+			eco_err = _ao_test()   # E3
 		if eco_err != "":
 			push_error("SMOKE FAIL: " + eco_err)
 			get_tree().quit(1)

@@ -628,7 +628,7 @@ func _lamp_meshes_for() -> Array:
 		r.surface_set_material(0, _lamp_material())
 	var bm := bs.commit()
 	bm.surface_set_material(0, _lamp_material())
-	_lamp_meshes[model] = [m, r, lo.z, bm, lo.y, hi.y]   # F2: body height for the smoke test
+	_lamp_meshes[model] = [m, r, lo.z, bm, lo.y, hi.y, is_bike]   # F2: body height for the smoke test
 	return _lamp_meshes[model]
 
 func _add_lamps() -> void:

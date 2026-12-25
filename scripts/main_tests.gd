@@ -1967,8 +1967,8 @@ func _roof_light_test() -> String:
 	var n := 0
 	for mdl in Car._lamp_meshes:
 		var lm: Array = Car._lamp_meshes[mdl]
-		if lm.size() < 6:
-			continue
+		if lm.size() < 7 or bool(lm[6]):
+			continue   # a motorbike's lamp is on its handlebars, high on a low body
 		var h: float = float(lm[5]) - float(lm[4])
 		if h <= 0.1:
 			continue

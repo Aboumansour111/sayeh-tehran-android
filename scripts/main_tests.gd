@@ -1782,6 +1782,15 @@ func _smoke() -> void:
 	gg.build()
 	var g_us := Time.get_ticks_usec() - g_t0
 	var g_verts: int = gg._v.size()
+	# F4: the gear box shows the manual gear for the speed, P with the handbrake, R in reverse
+	var gears_ok: bool = gg.gear_for(0.0, false, false) == "1" and gg.gear_for(30.0, false, false) == "2" \
+		and gg.gear_for(70.0, false, false) == "4" and gg.gear_for(150.0, false, false) == "5" \
+		and gg.gear_for(50.0, false, true) == "P" and gg.gear_for(10.0, true, false) == "R"
+	print("SMOKE GEARBOX ok=%s" % gears_ok)
+	if not gears_ok:
+		print("SMOKE FAIL: gear box")
+		get_tree().quit(1)
+		return
 	print("SMOKE HUDGAUGES bearing=%d kmh=%d verts=%d build=%.2f ms ok=%s" % [roundi(gg.bearing), roundi(gg.kmh), g_verts, g_us / 1000.0, g_ok and g_verts > 0])
 	# 10bf: the compass sits top centre, clear of the top bar, the minimap, the objective and the top-right buttons
 	var vw: float = ui.root.get_viewport_rect().size.x

@@ -22,6 +22,20 @@ const DIAL_R := 70.0
 const DIAL_OFF := Vector2(-410, -108)   # from the bottom-right corner, like the drive buttons
 const KMH_FULL := 300.0        # the arc is full at this speed (10bo: top speeds up to 300)
 
+## F4 (hud_reference_1 gear box): Iranian cars are manual, so the box shows the gear the speed would be
+## in (1-5) instead of a plain D; P with the handbrake held, R in reverse.
+const GEAR_KMH := [0.0, 20.0, 40.0, 65.0, 95.0]   # lowest speed of gears 1..5
+static func gear_for(k: float, rev: bool, park: bool) -> String:
+	if park:
+		return "P"
+	if rev:
+		return "R"
+	var g := 1
+	for i in GEAR_KMH.size():
+		if absf(k) >= float(GEAR_KMH[i]):
+			g = i + 1
+	return str(g)
+
 var bearing := 0.0             # degrees clockwise from north
 var kmh := 0.0
 var reverse := false
@@ -191,7 +205,7 @@ func _dial() -> void:
 	var gb := Rect2(c + Vector2(-10, 33) * s, Vector2(20, 20) * s)
 	_rect(gb, Color(C_GOLD, 0.85))
 	_rect(gb.grow(-1.5 * s), Color(0.04, 0.05, 0.07, 0.95))
-	var gear := "P" if parked else ("R" if reverse else "D")
+	var gear := gear_for(kmh, reverse, parked)
 	var gcol := Color(1, 0.62, 0.30) if parked else (Color(1, 0.4, 0.35) if reverse else Color(1, 1, 1))
 	_text(gear, gb.get_center(), 12.0 * s, 2.0 * s, gcol, false)
 	# 10bk (hud_reference_1): the car's energy as a short bar in the dial's open bottom, outside the rim,

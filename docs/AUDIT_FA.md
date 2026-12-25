@@ -79,7 +79,7 @@ SHOWCASE=false و لاگ خاموش | keystore مخفی | versionCode | آیکو
 ### مرحلهٔ A: پایداری و انتشار (اول)
 - [x] A1 (کامیت 38a5729، ران ۳۱۴، سبز) ذخیرهٔ امن در progress.gd: نسخهٔ پشتیبان .bak، تغییر نام فایل خراب به .bad و بازیابی. فرمت ذخیره عوض نشود. اسموک SAVESAFE.
 - [x] A2 (کامیت c3a0110، ران ۳۱۵، سبز) دکمهٔ برگشت اندروید: NOTIFICATION_WM_GO_BACK_REQUEST منوی توقف را باز کند و زدن دوباره پیام خروج بدهد. در project.godot: application/config/quit_on_go_back=false. اسموک BACKBTN.
-- [ ] A3 file_logging فقط در دیباگ روشن بماند و در ریلیز خاموش شود (override با تگ release در project.godot).
+- [x] A3 (کامیت ddcdeeb و d833f27، ران ۳۱۷ سبز؛ ران ۳۱۶ دو بار با گیر زمانی a14 در اسموک قرمز شد، نه از این تغییر) file_logging فقط در دیباگ روشن بماند و در ریلیز خاموش شود (override با تگ release در project.godot).
 - [ ] A4 versionCode و version/name: CI شمارهٔ ران را در versionCode بگذارد، بدون دست زدن به فایل‌های دیگر (sed روی export_presets.cfg داخل CI، نه در مخزن).
 - [ ] A5 آیکون لانچر: از icon.svg موجود یک PNG ‏۱۹۲ ساخته و ثبت شود (فقط همین یک فایل تازه)، و launcher_icons/main_192x192 به آن اشاره کند.
 

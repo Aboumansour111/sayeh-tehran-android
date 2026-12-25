@@ -72,6 +72,12 @@ jobs:
             git push
           fi
 
+      - name: Version from the run number (A4; only the CI copy of export_presets.cfg changes)
+        run: |
+          sed -i "s|^version/code=.*|version/code=${{ github.run_number }}|; s|^version/name=.*|version/name=\"0.1.${{ github.run_number }}\"|" export_presets.cfg
+          grep -E "^version/(code|name)=" export_presets.cfg
+          grep -qx "version/code=${{ github.run_number }}" export_presets.cfg
+
       - name: Export debug APK
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/ci/debug.keystore

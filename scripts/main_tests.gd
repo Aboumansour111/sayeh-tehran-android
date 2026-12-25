@@ -1077,6 +1077,45 @@ func _repair_test(c: Car) -> String:
 		return "repair/fine economy"
 	return ""
 
+## C2: the garage. Buying needs the money and the reputation in Progress.GARAGE_CARS; an owned car is a
+## save flag (old saves load with none); releasing hands a car over by the repair bay, one at a time.
+func _garage_test() -> String:
+	var m0 := Progress.money
+	var r0 := Progress.rep
+	var f0 := Progress.flags.duplicate()
+	Progress.money = 1000
+	Progress.rep = 30
+	var rows := garage_rows()
+	var rows_ok := rows.size() == Progress.GARAGE_CARS.size() and rows[0][2] == true and rows[1][2] == false
+	var rep_block := Progress.buy_car("405") == "rep" and not Progress.owns("405")
+	var bought := Progress.buy_car("pride") == "" and Progress.owns("pride") and Progress.money == 1000 - int(Progress.garage_row("pride")["price"])
+	var twice := Progress.buy_car("pride") == "owned"
+	Progress.money = 10
+	Progress.rep = 100
+	var money_block := Progress.buy_car("tara") == "money"
+	# the save keeps it; an old save (no own_ flags) loads with no cars
+	var d := Progress.to_dict()
+	var kept := Progress.from_dict(JSON.parse_string(JSON.stringify(d))) and Progress.owns("pride")
+	var old_ok := Progress.from_dict({"version": 1, "money": 50, "rep": 40, "done": {}, "flags": {"office": true}}) and not Progress.owns("pride") and Progress.money == 50
+	Progress.flags["own_pride"] = true
+	var n0 := cars.size()
+	var a := release_car("pride")
+	var first_ok := a != null and a.model == "pride" and cars.size() == n0 + 1 and a.global_position.distance_to(OWNED_POS) < 1.5
+	var b := release_car("pride")
+	var one_ok := b != null and b != a and cars.size() == n0 + 1 and not cars.has(a)
+	var none := release_car("tara") == null
+	print("SMOKE GARAGE rows=%s rep_block=%s bought=%s twice=%s money_block=%s kept=%s old_ok=%s first=%s one_at_a_time=%s not_owned=%s" % [rows_ok, rep_block, bought, twice, money_block, kept, old_ok, first_ok, one_ok, none])
+	if is_instance_valid(b):
+		cars.erase(b)
+		b.queue_free()
+	owned_car = null
+	Progress.money = m0
+	Progress.rep = r0
+	Progress.flags = f0
+	if not (rows_ok and rep_block and bought and twice and money_block and kept and old_ok and first_ok and one_ok and none):
+		return "garage"
+	return ""
+
 ## B3: a long road segment is cut into pieces of at most Streamer.ROAD_PIECE_M; the original points are
 ## kept, in order, and only they get a round cap (flag 0).
 func _road_piece_test() -> String:
@@ -1296,6 +1335,8 @@ func _smoke() -> void:
 	var sp := cars[0].speed
 	if player.car == cars[0] and not missions.active():   # C1: repair bay and the run-over fine
 		var eco_err := _repair_test(cars[0])
+		if eco_err == "":
+			eco_err = _garage_test()   # C2
 		if eco_err != "":
 			push_error("SMOKE FAIL: " + eco_err)
 			get_tree().quit(1)

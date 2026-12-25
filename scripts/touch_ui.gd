@@ -72,6 +72,9 @@ var music_vol := 0.8
 var sfx_vol := 1.0
 var station := "drive"     # radio station in the car (Music.STATIONS), saved
 var settings_box: Control
+## C2: the garage rows in the pause menu; main sets the provider (returns [[model, text, enabled], ...]).
+var garage_rows: Callable
+var garage_box: VBoxContainer
 const SETTINGS_PATH := "user://settings.cfg"
 var show_stats := false
 
@@ -990,6 +993,8 @@ func back_pressed() -> String:
 
 func show_settings(v: bool) -> void:
 	settings_box.visible = v
+	if v:
+		refresh_garage()
 	if back_hint:
 		back_hint.visible = false
 	_back_armed_ms = -100000
@@ -1037,6 +1042,13 @@ func _build_settings() -> void:
 	_slider_row(box, "بلندی افکت‌ها", sfx_vol, 0.0, 1.0, func(v):
 		sfx_vol = v
 		Sfx.set_volume("SFX", v))
+	# C2: Arash's garage (buy with money and reputation; an owned car is handed over by the repair bay)
+	var gh := _label(font_b, 26, HORIZONTAL_ALIGNMENT_CENTER)
+	gh.text = "گاراژ آرش (تحویل کنار تعمیرگاه)"
+	box.add_child(gh)
+	garage_box = VBoxContainer.new()
+	garage_box.add_theme_constant_override("separation", 4)
+	box.add_child(garage_box)
 	# Phase 10ak: debug builds only, for the owner's phone tests: opens chapter 4 without playing chapter 3
 	if OS.is_debug_build():
 		var t4 := Button.new()
@@ -1068,6 +1080,24 @@ func _build_settings() -> void:
 	back_hint.visible = false
 	bg.add_child(back_hint)
 	root.add_child(bg)
+
+func refresh_garage() -> void:
+	if garage_box == null or not garage_rows.is_valid():
+		return
+	for ch in garage_box.get_children():
+		ch.queue_free()
+	for r in garage_rows.call():
+		var b := Button.new()
+		b.text = r[1]
+		b.disabled = not r[2]
+		b.add_theme_font_override("font", font_r)
+		b.add_theme_font_size_override("font_size", 22)
+		b.custom_minimum_size = Vector2(0, 50)
+		var model: String = r[0]
+		b.pressed.connect(func():
+			button.emit("garage_" + model)
+			refresh_garage())
+		garage_box.add_child(b)
 
 func _slider_row(box: Control, title: String, value: float, lo: float, hi: float, set_fn: Callable) -> void:
 	var l := _label(font_b, 22, HORIZONTAL_ALIGNMENT_RIGHT)

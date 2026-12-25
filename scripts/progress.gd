@@ -43,6 +43,44 @@ func finish(id: String) -> void:
 func is_done(id: String) -> bool:
 	return int(done.get(id, 0)) > 0
 
+## C2: Arash's own cars, bought in the garage with money (thousand toman) and a minimum reputation.
+## Iranian cars only, modest prices; the list and prices wait for the owner's decision (one table, easy to
+## change). An owned car is kept as a flag "own_<model>" = true, so the save format is unchanged and an old
+## save loads with no cars owned.
+const GARAGE_CARS := [
+	{"model": "pride", "fa": "پراید", "price": 150, "rep": 0},
+	{"model": "405", "fa": "پژو ۴۰۵", "price": 300, "rep": 40},
+	{"model": "samand", "fa": "سمند", "price": 350, "rep": 50},
+	{"model": "pars", "fa": "پژو پارس", "price": 450, "rep": 60},
+	{"model": "dena", "fa": "دنا", "price": 600, "rep": 70},
+	{"model": "tara", "fa": "تارا", "price": 800, "rep": 80},
+]
+
+func garage_row(model: String) -> Dictionary:
+	for r in GARAGE_CARS:
+		if r["model"] == model:
+			return r
+	return {}
+
+func owns(model: String) -> bool:
+	return bool(flags.get("own_" + model, false))
+
+## "" when bought; otherwise why not: "unknown", "owned", "rep" (reputation too low) or "money".
+func buy_car(model: String) -> String:
+	var r := garage_row(model)
+	if r.is_empty():
+		return "unknown"
+	if owns(model):
+		return "owned"
+	if rep < int(r["rep"]):
+		return "rep"
+	if money < int(r["price"]):
+		return "money"
+	add_money(-int(r["price"]))
+	flags["own_" + model] = true
+	changed = true
+	return ""
+
 func to_dict() -> Dictionary:
 	return {"version": VERSION, "money": money, "rep": rep, "skill": skill, "done": done, "flags": flags}
 

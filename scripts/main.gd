@@ -222,6 +222,7 @@ func _ready() -> void:
 	add_child(ui)
 	ui.button.connect(_on_button)
 	ui.quality_changed.connect(apply_quality)
+	ui.garage_rows = garage_rows   # C2
 	if ui.gfx_quality != 0:
 		apply_quality(ui.gfx_quality)
 	elif OS.has_feature("mobile"):
@@ -1267,6 +1268,54 @@ func _garage(delta: float) -> void:
 
 var repairs_done := 0   # smoke test
 
+## C2: Arash's own car is handed over here, a few metres along the street from the repair bay. One at a
+## time: releasing another (or the same again) takes the last one back unless Arash is sitting in it.
+const OWNED_POS := GARAGE_POS + Vector3(9.0, 0.0, 0.0)
+var owned_car: Car = null
+
+func garage_rows() -> Array:
+	var out := []
+	for r in Progress.GARAGE_CARS:
+		var m: String = r["model"]
+		if Progress.owns(m):
+			out.append([m, "%s: مال توست، تحویل بگیر" % r["fa"], true])
+		else:
+			var ok: bool = Progress.money >= int(r["price"]) and Progress.rep >= int(r["rep"])
+			out.append([m, "%s: %s هزار تومان، اعتبار %s+" % [r["fa"], Progress.fa_num(int(r["price"])), Progress.fa_num(int(r["rep"]))], ok])
+	return out
+
+func garage_press(model: String) -> void:
+	if not Progress.owns(model):
+		var why := Progress.buy_car(model)
+		if why == "rep":
+			say("اعتبارت برای این ماشین کافی نیست.", 2.5)
+			return
+		if why == "money":
+			say("پولت برای این ماشین کافی نیست.", 2.5)
+			return
+		if why != "":
+			return
+		Progress.save()
+	if release_car(model):
+		say("%s کنار تعمیرگاه تحویلت داده شد." % Progress.garage_row(model)["fa"], 3.0)
+
+func release_car(model: String) -> Car:
+	if not Progress.owns(model):
+		return null
+	if is_instance_valid(owned_car) and owned_car != player.car:
+		cars.erase(owned_car)
+		owned_car.queue_free()
+	var c := Car.new()
+	add_child(c)
+	c.setup(model, CarModels.PAINTS[0])
+	c.global_transform = Transform3D(Basis.looking_at(Vector3(1, 0, 0), Vector3.UP), OWNED_POS)
+	c.world = self
+	c.damaged.connect(_on_damaged.bind(c))
+	cars.append(c)
+	_set_range(c, 160.0)
+	owned_car = c
+	return c
+
 ## Phase 5: 15 thousand toman per damage stage (a motorbike or bicycle half of that).
 ## C1: plus money for the car's health: 3 thousand toman per 10% missing (a bike half of that), so a car
 ## that only lost health (no visible stage yet) is repaired too, and a worse car costs more.
@@ -2035,6 +2084,9 @@ func _nearest_car() -> Car:
 func _on_button(id: String) -> void:
 	if id != "fire" and id != "horn":
 		Sfx.play(self, "ui-click", -10.0)
+	if id.begins_with("garage_"):
+		garage_press(id.substr(7))
+		return
 	match id:
 		"start", "free":
 			# Phase 2 (new story): both title taps open the city; the old undercover case (_start) is

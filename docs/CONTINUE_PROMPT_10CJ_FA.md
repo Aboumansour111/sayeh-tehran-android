@@ -1,19 +1,20 @@
 روی مخزن MohammadMahdiDev/sayeh-tehran-android (بازی «سایه»، Godot 4.3، اندروید) کار می‌کنی. اول docs/HANDOFF_FA.md (آخرین بندهای 10cj) و همین فایل را بخوان.
 
 وضعیت (۵ دی ۱۴۰۵)
-• main آخرین کامیت کد: fb8c099 (مرحلهٔ ۳، CI 296 سبز، APK حدود 139,881,129 بایت). فقط حدود ۱۰ مگابایت تا سقف ۱۵۰ مگ جا هست.
+• main آخرین کامیت کد: 1898496 (مرحلهٔ ۴). مرحلهٔ ۳: fb8c099، CI 296 سبز، APK حدود 139,881,129 بایت. فقط حدود ۱۰ مگابایت تا سقف ۱۵۰ مگ جا هست.
 • انجام شد:
   1. ادغام wip در main: 954f907 (CI 293).
   2. ماشین‌ها: d5dc18f (CI 294). CarModels.EXTRA (۱۶ مدل models_sk و models_muse با dir، yaw، no_wheels، no_doors، opaque، work/heavy)، HANDLING هر مدل، TRAFFIC_RULES و traffic_chance، در main.gd: special_cars، _main_astar (جاده‌های اصلی از lanes.json)، _give_main_route، _update_special_traffic؛ smoke: SMOKE EXTRACAR و SMOKE TRAFFICRULES.
      بعدش a8d76b7 (CI 295): پراید ۱۵۰ km/h، Car.PULL از ۳٫۳ به ۳٫۶ (شتاب همه کمی بیشتر)، پیکان ۱۲۰ حالا کندتر از پراید است (عمداً، خواست صاحب پروژه).
   3. موتور جاوا و کلاه: fb8c099 (CI 296). BIKES.bike_jawa با _build_sk_bike (ادغام مش، جلو −X در فایل)، پارک کنار ۱۲۵؛ Person.set_helmet روی استخوان Head فقط وقت سواری موتور؛ smoke: SMOKE JAWA.
+  4. درخت‌ها: 1898496. tools/tree_place.py → assets/map/park_trees.json (لاله ۱۴، ارم ۱۸، بلوارها ۴۵)، ParkModels.add_park_trees / add_boulevard_trees با MultiMesh، smoke: SMOKE TREES.
 • جهت جلوی مدل‌ها با نمای کناری تعیین شد؛ yaw مدل‌های اریب پک civil در EXTRA ثبت است.
 
 کارهای مانده (به ترتیب، هر مرحله یک کامیت، بعد از هر مرحله منتظر تأیید من بمان)
-4. درخت‌ها (assets/models_sk/tree_park_1/2.glb) در پارک‌ها و بعضی بلوارها با جای‌گذاری آفلاین مثل tools/park_models_place.py (از street_kit_place.py برای آسفالت و ساختمان استفاده کن: ۰٫۵ متر از آسفالت، ۰٫۳ متر از ساختمان)، مقیاس تصادفی ۰٫۷ تا ۱٫۳، چند ده تا. MultiMesh یا ادغام تا draw call زیاد نشود. یک خط اسموک.
+(اول CI کامیت 1898496 را چک کن؛ اگر قرمز بود درستش کن.)
 5. قطار (train_tangara، ≈۵۴ متر) روی ویادوکت مترو (scripts/metro_viaduct.gd، الان گرهٔ Train دارد) رفت‌وبرگشت حدود ۶۰ km/h، فقط نزدیک بازیکن رندر شود.
 6. پیکان سواری و وانت و اتوبوس Muse (EXTRA: paykan، paykan_pickup، citybus_muse) در ترافیک و پارک‌شده؛ باکس پیک (assets/models_muse/delivery_box.glb) پشت موتور ۱۲۵ آرش. اتوبوس Muse هم فقط جادهٔ اصلی (TRAFFIC_RULES با main_only).
-7. مدل‌هایی که صاحب پروژه فرستاده ولی هنوز در مخزن نیستند (zip را دوباره از او بخواه):
+7. مدل‌هایی که صاحب پروژه فرستاده؛ zipها روی شاخهٔ wip در پوشهٔ incoming/ هستند (pars_free_sketchfab.zip، road_center_barrier_sketchfab.zip، azadi_tower_square_sketchfab.zip). آن‌ها را به main نبر؛ فقط خروجی سبک‌شده را در assets/models_sk بگذار:
    • پژو پارس «Pars free» (CC-BY-4.0، mahdi0098.2o2، حدود ۲۰ مگ با بافت PNG و داخل کابین): سبک کن، جای مدل قرضی ورودی "pars" (الان فایل p405) بنشیند. ورودی "405" دست نخورد.
    • نردهٔ وسط خیابان «Urban Road Center Barrier» (Sketchfab Standard، Graphend، خیلی سبک).
    • میدان آزادی با چمن و حوض «Azadi Tower, Tehran: exterior and square» (Sketchfab Standard، Alborz Darian، حدود ۲۵۱ هزار مثلث و ۲۱ مگ، حدود ۷۶۰ متر): باید خیلی سبک شود تا APK زیر ۱۵۰ مگ بماند.

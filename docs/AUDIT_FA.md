@@ -77,7 +77,7 @@ SHOWCASE=false و لاگ خاموش | keystore مخفی | versionCode | آیکو
 کارهایی که تصمیمشان با مالک است در این فهرست نیستند: برندهای خارجی، دکمهٔ شلیک و پیام سوت، درخت و کیوسک، arrest به recover، مدل انقلاب و سردر دانشگاه، صداهای تهرانی (فایل از مالک)، و SHOWCASE (فقط موقع انتشار false شود).
 
 ### مرحلهٔ A: پایداری و انتشار (اول)
-- [ ] A1 ذخیرهٔ امن در progress.gd: نسخهٔ پشتیبان .bak، تغییر نام فایل خراب به .bad و بازیابی. فرمت ذخیره عوض نشود. اسموک SAVESAFE.
+- [x] A1 (کامیت 38a5729، ران ۳۱۴، سبز) ذخیرهٔ امن در progress.gd: نسخهٔ پشتیبان .bak، تغییر نام فایل خراب به .bad و بازیابی. فرمت ذخیره عوض نشود. اسموک SAVESAFE.
 - [ ] A2 دکمهٔ برگشت اندروید: NOTIFICATION_WM_GO_BACK_REQUEST منوی توقف را باز کند و زدن دوباره پیام خروج بدهد. در project.godot: application/config/quit_on_go_back=false. اسموک BACKBTN.
 - [ ] A3 file_logging فقط در دیباگ روشن بماند و در ریلیز خاموش شود (override با تگ release در project.godot).
 - [ ] A4 versionCode و version/name: CI شمارهٔ ران را در versionCode بگذارد، بدون دست زدن به فایل‌های دیگر (sed روی export_presets.cfg داخل CI، نه در مخزن).

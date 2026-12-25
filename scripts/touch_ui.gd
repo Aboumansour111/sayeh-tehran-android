@@ -960,8 +960,31 @@ func _save_settings() -> void:
 		cf.set_value("progress", "tutorial_done", old.get_value("progress", "tutorial_done"))
 	cf.save(SETTINGS_PATH)
 
+## A2: the Android back button. First press: the pause menu (the settings screen, game time stopped);
+## the map closes first when it is open. A press while the pause menu is open shows the exit hint, and
+## one more press within 3 s asks main.gd to save and quit ("quit"). Returns what it did, for the smoke.
+var back_hint: Label
+var _back_armed_ms := -100000
+func back_pressed() -> String:
+	if map and map.full_open:
+		map.open_full(false)
+		return "map"
+	if settings_box.visible:
+		if Time.get_ticks_msec() - _back_armed_ms < 3000:
+			return "quit"
+		_back_armed_ms = Time.get_ticks_msec()
+		back_hint.visible = true
+		return "exit_prompt"
+	_paused = true
+	Engine.time_scale = 0.0
+	show_settings(true)
+	return "pause"
+
 func show_settings(v: bool) -> void:
 	settings_box.visible = v
+	if back_hint:
+		back_hint.visible = false
+	_back_armed_ms = -100000
 	if not v and _paused:
 		_paused = false
 		Engine.time_scale = 1.0
@@ -1030,6 +1053,12 @@ func _build_settings() -> void:
 	close.anchor_left = 1.0; close.anchor_right = 1.0; close.anchor_top = 0.0; close.anchor_bottom = 0.0
 	close.offset_left = -250; close.offset_right = -24; close.offset_top = 20; close.offset_bottom = 74
 	bg.add_child(close)
+	back_hint = _label(font_b, 24, HORIZONTAL_ALIGNMENT_CENTER)
+	back_hint.text = "برای خروج از بازی، دوباره دکمهٔ برگشت را بزنید"
+	back_hint.anchor_left = 0.0; back_hint.anchor_right = 1.0; back_hint.anchor_top = 1.0; back_hint.anchor_bottom = 1.0
+	back_hint.offset_top = -60; back_hint.offset_bottom = -16
+	back_hint.visible = false
+	bg.add_child(back_hint)
 	root.add_child(bg)
 
 func _slider_row(box: Control, title: String, value: float, lo: float, hi: float, set_fn: Callable) -> void:

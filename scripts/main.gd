@@ -91,6 +91,11 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if phase == Phase.FREE and OS.get_cmdline_user_args().is_empty():
 			Progress.save()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and ui != null:   # A2: project.godot quit_on_go_back=false
+		if ui.back_pressed() == "quit":
+			if phase == Phase.FREE and OS.get_cmdline_user_args().is_empty():
+				Progress.save()
+			get_tree().quit()
 
 func _ready() -> void:
 	# Touch the Progress class once on the main thread before any threaded loading starts

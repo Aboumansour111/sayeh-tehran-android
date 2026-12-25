@@ -1008,11 +1008,30 @@ func _progress_test() -> String:
 	var safe_err := _savesafe_test()
 	if safe_err != "":
 		return safe_err
+	var back_err := _backbtn_test()
+	if back_err != "":
+		return back_err
 	# put the played game back for the rest of the test
 	Progress.money = m
 	Progress.rep = r
 	Progress.done = d
 	print("PROGRESS save/load ok (v%d)" % Progress.VERSION)
+	return ""
+
+## A2: back opens the pause menu (time stopped), again shows the exit hint, a third press soon after
+## asks to quit; closing the menu resumes. The quit itself is not run here.
+func _backbtn_test() -> String:
+	var setting: bool = ProjectSettings.get_setting("application/config/quit_on_go_back", true)
+	var a1 := ui.back_pressed()
+	var paused := Engine.time_scale == 0.0 and ui.settings_box.visible
+	var a2 := ui.back_pressed()
+	var hint := ui.back_hint.visible
+	var a3 := ui.back_pressed()
+	ui.show_settings(false)
+	var resumed := Engine.time_scale == 1.0 and not ui.settings_box.visible
+	print("SMOKE BACKBTN quit_on_go_back=%s first=%s paused=%s second=%s hint=%s third=%s resumed=%s" % [setting, a1, paused, a2, hint, a3, resumed])
+	if setting or a1 != "pause" or not paused or a2 != "exit_prompt" or not hint or a3 != "quit" or not resumed:
+		return "backbtn: back button flow"
 	return ""
 
 ## A1: a good save leaves a .bak; a broken save goes to .bad and the game comes back from the .bak.

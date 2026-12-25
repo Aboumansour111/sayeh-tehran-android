@@ -748,7 +748,13 @@ func _gate3_test() -> String:
 		await _wait(2)   # phase 2: the player is at the new start before the markers open (two share spots)
 		missions.open()
 		await _wait(3)
+		if missions.current != i:   # A3 (run 316): a14 once missed by timing on CI; one more open after 3 s, logged
+			print("SMOKE MISSION RETRY %s cur=%d vis=%s avail=%s state=%d dist=%.1f" % [d["id"], missions.current, missions.starts[i].visible, missions.available(d), missions.state, c.global_position.distance_to(sp)])
+			await _wait(3)
+			missions.open()
+			await _wait(3)
 		if missions.current != i:
+			print("DBG14 cur=%d vis=%s avail=%s state=%d carpos=%s sp=%s player_car=%s done=%s" % [missions.current, missions.starts[i].visible, missions.available(d), missions.state, c.global_position, sp, player.car == c, str(missions.done)])
 			return "mission %s did not start at its marker" % d["id"]
 		if d["id"] == "chase":
 			var s0: Vector3 = missions.suspect_car.global_position

@@ -1039,6 +1039,44 @@ func _progress_test() -> String:
 	print("PROGRESS save/load ok (v%d)" % Progress.VERSION)
 	return ""
 
+## C1: the repair bay charges by stage and health and gives a whole car back; running a walker over
+## outside a job costs 20 thousand toman and 3 reputation (no chase).
+func _repair_test(c: Car) -> String:
+	var m0 := Progress.money
+	Progress.money = 1000
+	var keep := c.global_transform
+	c.global_position = GARAGE_POS
+	c.speed = 0.0
+	c.health = 40.0
+	c.damage_level = 2
+	var cost := repair_cost(c)
+	var cost_ok := cost == 15 * 2 + 18
+	_repair_t = 0.0
+	var r0 := repairs_done
+	for i in 20:
+		_garage(0.1)
+	var fixed := c.health >= 100.0 and c.damage_level == 0 and repairs_done == r0 + 1
+	var paid := Progress.money == 1000 - cost
+	# a car that only lost health is taken in too
+	c.health = 80.0
+	var light := repair_cost(c)
+	_repair_t = 0.0
+	for i in 20:
+		_garage(0.1)
+	var light_ok := light == 15 + 6 and c.health >= 100.0
+	# the fine
+	var mon := Progress.money
+	var rep := Progress.rep
+	missions.on_run_over()
+	var fine_ok := Progress.money == mon - 20 and Progress.rep == maxi(rep - 3, 0)
+	print("SMOKE REPAIR cost=%d (stage 2, 40%% health) light=%d fixed=%s paid=%s light_ok=%s fine_ok=%s" % [cost, light, fixed, paid, light_ok, fine_ok])
+	Progress.money = m0
+	Progress.rep = maxi(rep, 0)
+	c.global_transform = keep
+	if not (cost_ok and fixed and paid and light_ok and fine_ok):
+		return "repair/fine economy"
+	return ""
+
 ## B3: a long road segment is cut into pieces of at most Streamer.ROAD_PIECE_M; the original points are
 ## kept, in order, and only they get a round cap (flag 0).
 func _road_piece_test() -> String:
@@ -1256,6 +1294,16 @@ func _smoke() -> void:
 		cars[0].drive(1.0, 0.6, 1.0 / 60.0)
 		await get_tree().physics_frame
 	var sp := cars[0].speed
+	if player.car == cars[0] and not missions.active():   # C1: repair bay and the run-over fine
+		var eco_err := _repair_test(cars[0])
+		if eco_err != "":
+			push_error("SMOKE FAIL: " + eco_err)
+			get_tree().quit(1)
+			return
+	else:
+		push_error("SMOKE FAIL: repair test needs Arash driving with no job (car=%s job=%s)" % [player.car, missions.active()])
+		get_tree().quit(1)
+		return
 	_on_button("cam")
 	_on_button("car")
 	var steps_out := 0

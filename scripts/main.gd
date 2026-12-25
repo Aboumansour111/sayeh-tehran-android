@@ -1243,7 +1243,7 @@ func _make_garage() -> void:
 
 func _garage(delta: float) -> void:
 	var c := player.car
-	if c == null or c.damage_level == 0 or c.global_position.distance_to(GARAGE_POS) > 4.0 or absf(c.speed) > 3.0:
+	if c == null or (c.damage_level == 0 and c.health >= 100.0) or c.global_position.distance_to(GARAGE_POS) > 4.0 or absf(c.speed) > 3.0:
 		_repair_t = 0.0
 		return
 	var cost := repair_cost(c)   # phase 5: the garage charges by the damage
@@ -1263,11 +1263,17 @@ func _garage(delta: float) -> void:
 		Progress.save()
 		_repair_t = 0.0
 		say("ماشین تعمیر شد. -%s هزار تومان" % Progress.fa_num(cost), 2.0)
+		repairs_done += 1
+
+var repairs_done := 0   # smoke test
 
 ## Phase 5: 15 thousand toman per damage stage (a motorbike or bicycle half of that).
+## C1: plus money for the car's health: 3 thousand toman per 10% missing (a bike half of that), so a car
+## that only lost health (no visible stage yet) is repaired too, and a worse car costs more.
 static func repair_cost(c: Car) -> int:
 	var per := 8 if c.is_bike else 15
-	return per * maxi(c.damage_level, 1)
+	var by_health := ceili(maxf(100.0 - c.health, 0.0) * (0.15 if c.is_bike else 0.3))
+	return per * maxi(c.damage_level, 1) + by_health
 
 # ---------------------------------------------------------------- game loop
 

@@ -44,3 +44,10 @@ reflections/sky_reflections/ggx_samples.mobile=4
 reflections/specular_occlusion/enabled=false
 lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/size.mobile=2048
+
+[importer_defaults]
+
+texture={
+"compress/lossy_quality": 0.8,
+"compress/mode": 1
+}

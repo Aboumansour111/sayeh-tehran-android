@@ -46,7 +46,7 @@ var world: Node  # main, for obstacle queries
 const MAX_SPEED := 24.0
 const REVERSE_SPEED := 6.0
 const ACCEL := 7.5
-const PULL := 3.3   # 10br: m/s2 at a standstill for accel 1.0 (Benz 1.5, Porsche 2.0)
+const PULL := 3.6   # 10br: m/s2 at a standstill for accel 1.0 (Benz 1.5, Porsche 2.0); 10cj (owner): 3.3 -> 3.6, every car pulls a little harder
 const DEFAULT_TOP_KMH := 120.0   # 10br (owner): a model with no top_kmh tops out at 120
 const QUEUE_GAP := 7.0   # Phase 10v2: stopping distance to the car ahead (centre to centre)
 const BRAKE := 22.0   # Phase 10c: owner: stronger brakes (was 16)

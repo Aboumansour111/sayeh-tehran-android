@@ -3904,8 +3904,8 @@ func _extra_cars_test() -> String:
 		var drives := c.speed > 0.5
 		var top := float(sp["top_kmh"])
 		var top_ok: bool = not EXTRA_TOP.has(m) or is_equal_approx(top, float(EXTRA_TOP[m]))
-		if not sp.get("heavy", false) and not sp.get("work", false) and top < pride_top:
-			top_ok = false   # the Pride stays the slowest car
+		if not sp.get("heavy", false) and not sp.get("work", false) and m != "paykan" and top < pride_top:
+			top_ok = false   # the Pride stays the slowest new car (10cj, owner: Pride 150, the old Paykan 120 under it)
 		print("SMOKE EXTRACAR %s dir=%s len=%.2f/%.2f wid=%.2f h=%.2f wheels=%d front=%d drives=%s top=%d ok=%s" % [
 			m, sp["dir"], box.size.z, L, box.size.x, box.size.y, spin.size(), fronts, drives, int(top), len_ok and wheels_ok and drives and top_ok])
 		c.queue_free()
@@ -3927,8 +3927,13 @@ func _extra_cars_test() -> String:
 			break
 	var on_main := false
 	if bus != null and g != null:
-		var id := _main_point_near(player.global_position, 0.0, 1.0e6)
-		if id >= 0 and _give_main_route(bus, id):
+		var got := false
+		for t in 20:   # some carriageway ends are dead ends: try other starts as the game does later
+			var id := _main_point_near(player.global_position, 0.0, 1.0e6)
+			if id >= 0 and _give_main_route(bus, id):
+				got = true
+				break
+		if got:
 			on_main = true
 			for k in range(1, bus.path.size()):
 				var a := ui.map.astar.get_closest_point(bus.path[k - 1])

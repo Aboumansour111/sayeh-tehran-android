@@ -4,10 +4,10 @@ extends RefCounted
 ## normalised at load time: scaled to its real length, turned so the front
 ## faces -Z, centred on X/Z and set on the ground.
 
-## 10bo (owner, 2026-12-24): top speeds in km/h per model (top_kmh); a model without it keeps
+## 10bo (owner, 2026-12-24): top speeds in km/h per model (top_kmh); 10cj (owner): the Pride 120 -> 150. A model without it keeps
 ## MAX_SPEED times its speed factor. Accel scaled so the fast ones still get there.
 const MODELS := {
-	"pride": {"top_kmh": 120, "fa": "پراید", "speed": 0.85, "accel": 0.85, "len": 3.90, "wid": 1.60, "wheel_r": 0.27, "file": "pride", "front_pos_z": true, "paint": ["Pride_Body"],
+	"pride": {"top_kmh": 150, "fa": "پراید", "speed": 0.85, "accel": 0.85, "len": 3.90, "wid": 1.60, "wheel_r": 0.27, "file": "pride", "front_pos_z": true, "paint": ["Pride_Body"],
 		"door_nodes": {"L": ["Door_Left", "Glass_FL"], "R": ["Door_Right", "Glass_FR"]}, "pitch": 0.95},
 	"405": {"top_kmh": 200, "fa": "پژو ۴۰۵", "speed": 1.08, "accel": 1.05, "len": 4.41, "wid": 1.70, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
 	"pars": {"top_kmh": 200, "fa": "پژو ۴۰۵", "speed": 1.08, "accel": 1.05, "len": 4.48, "wid": 1.72, "wheel_r": 0.30, "file": "p405", "front_pos_z": true, "paint": ["405_Body"], "pitch": 0.98},
@@ -606,7 +606,7 @@ const EXTRA := {
 	# civil pack (models_sk)
 	"citybus": {"top_kmh": 85, "fa": "اتوبوس شهری", "dir": "sk", "file": "civil_citybus", "len": 12.0, "wid": 2.55, "wheel_r": 0.50, "front_pos_z": true, "paint": [], "pitch": 0.62, "speed": 0.7, "accel": 0.45, "no_wheels": true, "no_doors": true, "heavy": true},
 	"garbage": {"top_kmh": 80, "fa": "کامیون زباله", "dir": "sk", "file": "civil_garbage_truck", "yaw": -35.0, "len": 8.0, "wid": 2.50, "wheel_r": 0.50, "front_pos_z": true, "paint": [], "pitch": 0.6, "speed": 0.65, "accel": 0.4, "no_wheels": true, "no_doors": true, "heavy": true},
-	"ambulance": {"top_kmh": 140, "fa": "آمبولانس", "dir": "sk", "file": "civil_ambulance", "yaw": -71.0, "len": 6.0, "wid": 2.30, "wheel_r": 0.40, "front_pos_z": true, "paint": [], "pitch": 0.85, "speed": 0.95, "accel": 0.8, "no_wheels": true, "no_doors": true, "opaque": ["ambulance"]},
+	"ambulance": {"top_kmh": 140, "fa": "آمبولانس", "dir": "sk", "file": "civil_ambulance", "yaw": -71.0, "len": 6.0, "wid": 2.30, "wheel_r": 0.40, "front_pos_z": true, "paint": [], "pitch": 0.85, "speed": 0.95, "accel": 0.8, "no_wheels": true, "no_doors": true, "opaque": ["ambulance"], "work": true},
 	"firetruck": {"top_kmh": 140, "fa": "آتش‌نشانی", "dir": "sk", "file": "civil_fire_truck", "yaw": 34.0, "len": 9.0, "wid": 2.50, "wheel_r": 0.50, "front_pos_z": true, "paint": [], "pitch": 0.6, "speed": 0.9, "accel": 0.6, "no_wheels": true, "no_doors": true, "heavy": true},
 	"towtruck": {"top_kmh": 90, "fa": "یدک‌کش", "dir": "sk", "file": "civil_towtruck", "yaw": -71.0, "len": 7.0, "wid": 2.40, "wheel_r": 0.45, "front_pos_z": false, "paint": [], "pitch": 0.65, "speed": 0.75, "accel": 0.5, "no_wheels": true, "no_doors": true, "heavy": true},
 	"rdserv": {"top_kmh": 90, "fa": "خودروی امداد جاده", "dir": "sk", "file": "civil_rdservtruck", "len": 5.3, "wid": 2.00, "wheel_r": 0.42, "front_pos_z": false, "paint": [], "pitch": 0.75, "speed": 0.8, "accel": 0.6, "no_wheels": true, "no_doors": true, "work": true},

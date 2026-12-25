@@ -975,7 +975,13 @@ static func _ekbatan_playground() -> Node3D:
 ## on two stone piers at the south edge of the lawn, and four food kiosks on the lake's south shore,
 ## each with a lit sign strip and a name (آش، بستنی، چای، ذرت). Park-local; ~0.4k tris, about eight
 ## draws in view (stone, kiosks, lit strips, five labels), to 350 m.
-const ERAM_SIGN := Vector3(0.0, 0, 98.0)
+## F3 (owner delegated): the sign moved from the south lawn edge (no road there) to the park's entrance on
+## the main road beside it. Read offline from assets/map/t_*.json: the only street along the park's edge
+## is «بلوار پرویز دهداری» on the west-south-west side; at 200 degrees, 110 m from the park centre the spot
+## is 6.3 m off its asphalt and 33 m from the nearest building. The sign faces the boulevard (ERAM_SIGN_YAW
+## turns its front, +z, outward).
+const ERAM_SIGN := Vector3(-103.37, 0, 37.62)   # park-local: 110 m at 200 degrees
+const ERAM_SIGN_YAW := -1.2217                   # its +z toward (cos 200, 0, -sin 200) = (-0.94, 0, 0.34)
 const KIOSK_NAMES := ["آش", "بستنی", "چای", "ذرت"]
 
 static func _eram_front() -> Node3D:
@@ -989,12 +995,24 @@ static func _eram_front() -> Node3D:
 	n.add_child(body)
 	var stone := Color(0.80, 0.76, 0.68)
 	# the name sign: two piers and a dark panel between them, a warm lit edge under the letters
-	var s0 := ERAM_SIGN
+	# F3: the sign is built round the origin and placed by the "EramSign" holder (place and turn)
+	var sign_st := SurfaceTool.new()
+	sign_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sign_lit := SurfaceTool.new()
+	sign_lit.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var holder := Node3D.new()
+	holder.name = "EramSign"
+	holder.position = ERAM_SIGN
+	holder.rotation.y = ERAM_SIGN_YAW
+	n.add_child(holder)
+	var sbody := StaticBody3D.new()
+	holder.add_child(sbody)
+	var s0 := Vector3.ZERO
 	for sx in [-5.5, 5.5]:
-		MeshKit.box(st, s0 + Vector3(sx - 0.7, 0, -0.7), s0 + Vector3(sx + 0.7, 4.2, 0.7), stone)
-		_wall(body, Vector3(1.4, 4.2, 1.4), s0 + Vector3(sx, 2.1, 0))
-	MeshKit.box(st, s0 + Vector3(-4.8, 2.0, -0.25), s0 + Vector3(4.8, 3.9, 0.25), Color(0.12, 0.16, 0.14))
-	MeshKit.box(lit, s0 + Vector3(-4.6, 2.05, 0.26), s0 + Vector3(4.6, 2.15, 0.3), Color(1.0, 0.80, 0.45), false)
+		MeshKit.box(sign_st, s0 + Vector3(sx - 0.7, 0, -0.7), s0 + Vector3(sx + 0.7, 4.2, 0.7), stone)
+		_wall(sbody, Vector3(1.4, 4.2, 1.4), s0 + Vector3(sx, 2.1, 0))
+	MeshKit.box(sign_st, s0 + Vector3(-4.8, 2.0, -0.25), s0 + Vector3(4.8, 3.9, 0.25), Color(0.12, 0.16, 0.14))
+	MeshKit.box(sign_lit, s0 + Vector3(-4.6, 2.05, 0.26), s0 + Vector3(4.6, 2.15, 0.3), Color(1.0, 0.80, 0.45), false)
 	# kiosks on the lake's south shore, facing away from the water (+z)
 	for i in KIOSK_NAMES.size():
 		var c := ERAM_LAKE + Vector3(-18.0 + i * 12.0, 0, ERAM_LAKE_R + 6.0)
@@ -1012,6 +1030,10 @@ static func _eram_front() -> Node3D:
 	var lit_mi := MeshKit.mesh_instance(lit, lamp)
 	lit_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(lit_mi)
+	holder.add_child(MeshKit.mesh_instance(sign_st, MeshKit.material(0.85)))
+	var sign_lit_mi := MeshKit.mesh_instance(sign_lit, lamp)
+	sign_lit_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(sign_lit_mi)
 	var font: Font = load("res://fonts/Vazirmatn-Bold.ttf")
 	var name_l := Label3D.new()
 	name_l.name = "EramName"
@@ -1023,7 +1045,7 @@ static func _eram_front() -> Node3D:
 	name_l.outline_size = 0
 	name_l.double_sided = false
 	name_l.position = s0 + Vector3(0, 2.95, 0.3)
-	n.add_child(name_l)
+	holder.add_child(name_l)
 	for i in KIOSK_NAMES.size():
 		var l := Label3D.new()
 		l.text = KIOSK_NAMES[i]

@@ -300,7 +300,15 @@ static func read_tile(tile_path: String) -> Dictionary:
 	if not FileAccess.file_exists(kp):
 		return {}
 	var d = JSON.parse_string(FileAccess.get_file_as_string(kp))
-	return d if d is Dictionary else {}
+	if not (d is Dictionary):
+		return {}
+	for k in DROP_KINDS:
+		(d as Dictionary).erase(k)
+	return d
+
+## F3 (owner delegated): trees on boulevards and side streets, not on highways or freeways. The kit's
+## plane trees ("ptree") were placed only on the expressway verges (class 1), so none are planted now.
+const DROP_KINDS := ["ptree"]
 
 ## The transform of one placed prop: the kit's models stand on y = 0; the road props sit on the asphalt.
 static func xform(kind: String, it: Array) -> Transform3D:

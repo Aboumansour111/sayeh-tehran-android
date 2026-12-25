@@ -312,7 +312,7 @@ static func facade_mat() -> ShaderMaterial:
 		_facade = ShaderMaterial.new()
 		_facade.shader = load("res://shaders/facade_atlas.gdshader")
 		for i in 4:
-			_facade.set_shader_parameter("fac%d" % i, load("res://assets/tex/facade_%d.jpg" % i))
+			_facade.set_shader_parameter("fac%d" % i, MeshKit.mipped("res://assets/tex/facade_%d.jpg" % i))   # F3: mipmaps
 		_facade.set_shader_parameter("tex_roof", load("res://assets/tex/grey_plaster_diff.jpg"))
 	return _facade
 

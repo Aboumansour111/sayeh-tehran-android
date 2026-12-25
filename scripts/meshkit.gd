@@ -134,14 +134,37 @@ static func tex_mat(name: String, metres: float, rough := 0.85, normal := true) 
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	return m
 
+## F3 (E5 follow-up, owner delegated): mipmaps only, and only for the ground and facade textures
+## (asphalt, sidewalk, grass, the square's facades). They are imported as lossy WebP without mipmaps, so far
+## asphalt shimmered; ETC2 made the APK 141 MB (E5). The mip chain is made once at load from the decoded
+## image (about +33% memory for these few textures, nothing in the APK). Off: MIPMAP_GROUND = false.
+const MIPMAP_GROUND := true
+static var _mipped := {}
+static var mipped_count := 0   # smoke test
+static func mipped(path: String) -> Texture2D:
+	if _mipped.has(path):
+		return _mipped[path]
+	var t := load(path) as Texture2D
+	var out := t
+	if MIPMAP_GROUND and t:
+		var img := t.get_image()
+		if img and not img.has_mipmaps():
+			if img.is_compressed():
+				img.decompress()
+			img.generate_mipmaps()
+			out = ImageTexture.create_from_image(img)
+			mipped_count += 1
+	_mipped[path] = out
+	return out
+
 ## Flat-ground version of tex_mat: world XZ mapping, one lookup (see shaders/ground.gdshader).
 static func ground_mat(name: String, metres: float, rough := 0.9, normal := true) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/ground.gdshader")
-	m.set_shader_parameter("albedo_tex", load("res://assets/tex/%s_diff.jpg" % name))
+	m.set_shader_parameter("albedo_tex", mipped("res://assets/tex/%s_diff.jpg" % name))   # F3: mipmaps
 	m.set_shader_parameter("metres", metres)
 	m.set_shader_parameter("rough", rough)
 	if normal and ResourceLoader.exists("res://assets/tex/%s_nor.jpg" % name):
-		m.set_shader_parameter("normal_tex", load("res://assets/tex/%s_nor.jpg" % name))
+		m.set_shader_parameter("normal_tex", mipped("res://assets/tex/%s_nor.jpg" % name))
 		m.set_shader_parameter("use_normal", true)
 	return m

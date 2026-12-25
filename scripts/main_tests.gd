@@ -1971,6 +1971,11 @@ func _smoke() -> void:
 		print("SMOKE FAIL: " + f3_err)
 		get_tree().quit(1)
 		return
+	var eram_err := _eram_sign_trees_test()
+	if eram_err != "":
+		print("SMOKE FAIL: " + eram_err)
+		get_tree().quit(1)
+		return
 	var lamp_err := _roof_light_test()
 	if lamp_err != "":
 		print("SMOKE FAIL: " + lamp_err)
@@ -2005,6 +2010,66 @@ func _smoke() -> void:
 
 ## Task 12 smoke: the car button by a moving traffic car asks to borrow it: the car stops, Arash asks,
 ## the driver agrees, gets out and walks off (more than 2 m from the car), and Arash ends up driving it.
+## F3: the «پارک ارم» sign stands at the park's entrance by «بلوار پرویز دهداری», off its asphalt and
+## facing it; and no kit plane trees on the expressways (the tile data still has them, the reader drops them).
+func _eram_sign_trees_test() -> String:
+	var sign := get_node_or_null("Places")
+	var holder: Node3D = null
+	if sign:
+		holder = sign.find_child("EramSign", true, false) as Node3D
+	var at := holder.global_position if holder else Vector3.ZERO
+	var face := holder.global_transform.basis.z if holder else Vector3.ZERO
+	var asphalt := 1e9
+	var face_ok := false
+	for rd: Array in _roads_near(at, 60.0):
+		var pts: Array = rd[2]
+		var hw: float = float(rd[1]) * 0.5
+		for i in range(0, pts.size() - 3, 2):
+			var a2 := Vector2(pts[i], pts[i + 1])
+			var b2 := Vector2(pts[i + 2], pts[i + 3])
+			var cp := Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), a2, b2)
+			var dd := cp.distance_to(Vector2(at.x, at.z)) - hw
+			if dd < asphalt:
+				asphalt = dd
+				var to := Vector2(cp.x - at.x, cp.y - at.z).normalized()
+				face_ok = to.dot(Vector2(face.x, face.z)) > 0.5
+	var named := holder != null and holder.get_node_or_null("EramName") != null
+	var raw := StreetKit.read_tile("res://assets/map/t_-1_0.json")
+	var no_ptree := not raw.has("ptree") and raw.has("rail")
+	# F3: mipmaps on the ground and facade textures only, made at load (nothing added to the APK)
+	var road_tex := (Streamer._road_mat as ShaderMaterial).get_shader_parameter("albedo_tex") as Texture2D
+	var road_mips: bool = road_tex != null and road_tex.get_image() != null and road_tex.get_image().has_mipmaps()
+	var fac_tex := City.facade_mat().get_shader_parameter("fac0") as Texture2D
+	var fac_mips: bool = fac_tex != null and fac_tex.get_image() != null and fac_tex.get_image().has_mipmaps()
+	print("SMOKE GROUNDMIPS made=%d asphalt=%s facade=%s" % [MeshKit.mipped_count, road_mips, fac_mips])
+	if MeshKit.mipped_count < 5 or not road_mips or not fac_mips:
+		return "ground/facade mipmaps"
+	print("SMOKE ERAMSIGN at=%s off_asphalt=%.1f m faces_road=%s name=%s kit_ptree_dropped=%s" % [at, asphalt, face_ok, named, no_ptree])
+	if holder == null or not named or asphalt < 1.0 or asphalt > 15.0 or not face_ok or not no_ptree:
+		return "eram sign / expressway trees"
+	return ""
+
+## Roads of the map tiles within r of p, as [class, width, flat points, name].
+func _roads_near(p: Vector3, r: float) -> Array:
+	var out: Array = []
+	var tx := int(floor(p.x / 640.0))
+	var tz := int(floor(p.z / 640.0))
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			var path := "res://assets/map/t_%d_%d.json" % [tx + dx, tz + dz]
+			if not FileAccess.file_exists(path):
+				continue
+			var d = JSON.parse_string(FileAccess.get_file_as_string(path))
+			if not (d is Dictionary):
+				continue
+			for rd: Array in d.get("roads", []):
+				var pts: Array = rd[2]
+				for i in range(0, pts.size() - 1, 2):
+					if Vector2(pts[i], pts[i + 1]).distance_to(Vector2(p.x, p.z)) < r + 300.0:
+						out.append(rd)
+						break
+	return out
+
 ## F3 (owner delegated): the «شلیک» button is off the HUD (only the photo camera may show), the courier
 ## level comes from saved XP (curve 100 * L^1.5, an old save derives it from its finished jobs) and
 ## arrest is recover in code, with the old names still working.

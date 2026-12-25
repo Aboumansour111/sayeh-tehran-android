@@ -1142,6 +1142,36 @@ func _tutor_test() -> String:
 		return "tutorial/continue"
 	return ""
 
+## D1: tilt steering is off by default, follows the phone turned like a wheel when on, and is saved.
+func _tilt_test() -> String:
+	var fresh := TouchUI.new()
+	var off_default := fresh.tilt_steer == false
+	fresh.free()
+	var t0 := ui.tilt_steer
+	var o0 := ui.tilt_override
+	ui.tilt_override = Vector3(4.9, -8.49, 0.0)   # 30 degrees, right side down
+	ui.tilt_steer = false
+	var off_zero := ui.tilt_input() == 0.0
+	ui.tilt_steer = true
+	var s0 := ui.steer_sens
+	ui.steer_sens = 1.0
+	var right := ui.tilt_input()
+	ui.tilt_override = Vector3(-1.7, -9.65, 0.0)   # 10 degrees left
+	var left := ui.tilt_input()
+	ui.tilt_override = Vector3(0.3, -9.8, 0.0)   # inside the dead zone
+	var dead := ui.tilt_input()
+	var none := TouchUI.tilt_from_gravity(Vector3.ZERO)
+	var cf := ConfigFile.new()
+	cf.set_value("controls", "tilt_steer", true)
+	var saved_ok := bool(cf.get_value("controls", "tilt_steer", false)) and not bool(ConfigFile.new().get_value("controls", "tilt_steer", false))
+	ui.steer_sens = s0
+	ui.tilt_steer = t0
+	ui.tilt_override = o0
+	print("SMOKE TILT default_off=%s off_gives_0=%s right30=%.2f left10=%.2f dead=%.2f no_sensor=%.2f saved=%s" % [off_default, off_zero, right, left, dead, none, saved_ok])
+	if not (off_default and off_zero and is_equal_approx(right, 1.0) and left < -0.2 and left > -0.5 and dead == 0.0 and none == 0.0 and saved_ok):
+		return "tilt steering"
+	return ""
+
 ## B3: a long road segment is cut into pieces of at most Streamer.ROAD_PIECE_M; the original points are
 ## kept, in order, and only they get a round cap (flag 0).
 func _road_piece_test() -> String:
@@ -1365,6 +1395,8 @@ func _smoke() -> void:
 			eco_err = _garage_test()   # C2
 		if eco_err == "":
 			eco_err = _tutor_test()   # C3
+		if eco_err == "":
+			eco_err = _tilt_test()   # D1
 		if eco_err != "":
 			push_error("SMOKE FAIL: " + eco_err)
 			get_tree().quit(1)

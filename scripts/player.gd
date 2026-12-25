@@ -95,6 +95,7 @@ func _physics_process_timed(delta: float) -> void:
 			thr += float(ui.is_held("gas")) - float(ui.is_held("brake"))
 			car.handbrake = ui.is_held("hbrake")   # 10bh
 			steer += ui.button_steer(delta)
+			steer += ui.tilt_input()   # D1 (off by default)
 		car.drive(clampf(thr, -1.0, 1.0), clampf(steer, -1.0, 1.0), delta)
 		global_position = car.global_position
 		# Phase 10s (feel): the view widens with speed, 68 degrees standing to 80 at 35 m/s and up

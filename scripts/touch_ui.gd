@@ -72,6 +72,32 @@ var music_vol := 0.8
 var sfx_vol := 1.0
 var station := "drive"     # radio station in the car (Music.STATIONS), saved
 var settings_box: Control
+## D1: steering by tilting the phone (off by default; saved in the settings file)
+var tilt_steer := false
+var tilt_override := Vector3.ZERO   # smoke test: a gravity vector used instead of the sensor
+const TILT_FULL_DEG := 25.0   # tilt for full lock
+const TILT_DEAD_DEG := 3.0
+
+## D1: steering from the gravity vector in screen axes (x right, y up): the phone turned like a wheel,
+## right side down, steers right. No sensor (zero vector) gives 0.
+static func tilt_from_gravity(g: Vector3, sens := 1.0) -> float:
+	var n := g.length()
+	if n < 1.0:
+		return 0.0
+	var deg := rad_to_deg(asin(clampf(g.x / n, -1.0, 1.0)))
+	if absf(deg) < TILT_DEAD_DEG:
+		return 0.0
+	return clampf((deg - signf(deg) * TILT_DEAD_DEG) / (TILT_FULL_DEG - TILT_DEAD_DEG) * sens, -1.0, 1.0)
+
+func tilt_input() -> float:
+	if not tilt_steer:
+		return 0.0
+	var g := tilt_override
+	if g == Vector3.ZERO:
+		g = Input.get_gravity()
+		if g == Vector3.ZERO:
+			g = Input.get_accelerometer()
+	return tilt_from_gravity(g, steer_sens)
 ## C2: the garage rows in the pause menu; main sets the provider (returns [[model, text, enabled], ...]).
 var garage_rows: Callable
 var garage_box: VBoxContainer
@@ -951,6 +977,7 @@ func _load_settings() -> void:
 	station = cf.get_value("audio", "station", "drive")
 	show_stats = cf.get_value("controls", "show_stats", false)
 	gfx_quality = clampi(cf.get_value("graphics", "quality", 0), 0, 3)
+	tilt_steer = bool(cf.get_value("controls", "tilt_steer", false))
 	if not station in Music.STATIONS:
 		station = "drive"
 
@@ -966,6 +993,7 @@ func _save_settings() -> void:
 	cf.set_value("audio", "station", station)
 	cf.set_value("controls", "show_stats", show_stats)
 	cf.set_value("graphics", "quality", gfx_quality)
+	cf.set_value("controls", "tilt_steer", tilt_steer)
 	var old := ConfigFile.new()
 	if old.load(SETTINGS_PATH) == OK and old.has_section_key("progress", "tutorial_done"):
 		cf.set_value("progress", "tutorial_done", old.get_value("progress", "tutorial_done"))
@@ -1028,6 +1056,7 @@ func _build_settings() -> void:
 	_slider_row(box, "حساسیت دوربین", look_sens, 0.5, 2.0, func(v): look_sens = v)
 	_slider_row(box, "اندازهٔ دکمه‌ها", btn_scale, 0.8, 1.3, func(v): btn_scale = v)
 	_toggle_row(box, "فرمان", ["لغزنده (آنالوگ)", "دکمهٔ چپ و راست"], 0 if steer_slider else 1, func(i): steer_slider = i == 0)
+	_toggle_row(box, "فرمان با شیب گوشی", ["خاموش", "روشن"], 1 if tilt_steer else 0, func(i): tilt_steer = i == 1)
 	_toggle_row(box, "چیدمان رانندگی", ["فرمان چپ، پدال راست", "فرمان راست، پدال چپ"], 1 if left_handed else 0, func(i): left_handed = i == 1)
 	_toggle_row(box, "آمار فنی (FPS)", ["خاموش", "روشن"], 1 if show_stats else 0, func(i):
 		show_stats = i == 1

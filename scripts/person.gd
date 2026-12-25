@@ -251,6 +251,50 @@ func _add_cap() -> void:
 	var want := Transform3D(Basis().scaled(Vector3.ONE * inv * 1.08), Vector3(hr.origin.x, top - 0.085 * inv, hr.origin.z + 0.005 * inv))
 	cap.transform = hr.affine_inverse() * want
 
+## Phase 10cj step 3: Arash's motorbike helmet (assets/models_sk/helmet_arash.glb, CC-BY), on the head bone
+## while he rides a motorbike, hidden otherwise. 0.30 m tall, visor to the face (the file's -Z, the
+## skeleton's +Z), centred a little below the top of the head so it covers the skull.
+const HELMET_SCENE := "res://assets/models_sk/helmet_arash.glb"
+const HELMET_H := 0.30
+var helmet: Node3D
+func set_helmet(on: bool) -> void:
+	if helmet == null:
+		if not on:
+			return
+		var head := skel.find_bone("Head") if skel else -1
+		var hs: PackedScene = load(HELMET_SCENE) if ResourceLoader.exists(HELMET_SCENE) else null
+		if head < 0 or hs == null:
+			return
+		var att := BoneAttachment3D.new()
+		att.bone_name = "Head"
+		skel.add_child(att)
+		helmet = hs.instantiate()
+		att.add_child(helmet)
+		var hb := AABB()
+		var first := true
+		for mi in helmet.find_children("*", "MeshInstance3D", true, false):
+			var b := CarModels._rel_xform(mi as Node3D, helmet) * (mi as MeshInstance3D).get_aabb()
+			hb = b if first else hb.merge(b)
+			first = false
+		var top := mesh.get_aabb().end.y
+		var hr := skel.get_bone_global_rest(head)
+		var sk_scale := 1.0
+		var n: Node = skel
+		while n != null and n != self:
+			if n is Node3D:
+				sk_scale *= (n as Node3D).scale.x
+			n = n.get_parent()
+		var inv := 1.0 / maxf(sk_scale, 0.0001)
+		top *= inv
+		var k := HELMET_H / maxf(hb.size.y, 0.0001) * inv
+		var basis := Basis(Vector3.UP, PI).scaled(Vector3.ONE * k)
+		var centre := Vector3(hr.origin.x, top - (HELMET_H * 0.5 - 0.05) * inv, hr.origin.z)
+		var want := Transform3D(basis, centre - basis * hb.get_center())
+		helmet.transform = hr.affine_inverse() * want
+		for mi in helmet.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	helmet.visible = on
+
 # ---- Phase 9h: headscarf, made here (no asset): a hood over the skull with an opening for the face and
 # a drape to the shoulders. Style 1 covers the hairline, style 2 sits back and leaves the neck freer.
 const SCARF_COLS := [Color(0.08, 0.08, 0.09), Color(0.12, 0.15, 0.28), Color(0.62, 0.52, 0.40),

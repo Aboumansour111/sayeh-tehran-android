@@ -208,6 +208,7 @@ func _throw_off(strength: float) -> void:
 	var c := car
 	if c == null:
 		return
+	body.set_helmet(false)
 	var fwd := -c.global_transform.basis.z
 	car = null
 	if cam_inside:
@@ -548,6 +549,7 @@ func _ride_pose(delta: float) -> void:
 	if lp == null:
 		return
 	var d := _bike_seat(car)
+	body.set_helmet(not car.pedal)   # Phase 10cj: the helmet on a motorbike, not on the bicycle
 	body.global_transform = lp.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -float(d["sink"]), float(d["seat"].z)))
 	body.sit_w = 1.0
 	body.straddle = 1.0
@@ -581,6 +583,7 @@ func _attach(c: Car) -> void:
 func leave(instant := false) -> void:
 	if car == null:
 		return
+	body.set_helmet(false)
 	var c := car
 	car = null
 	if cam_inside:

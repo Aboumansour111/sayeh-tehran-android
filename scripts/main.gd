@@ -28,6 +28,7 @@ const MARKER_ANGLE := deg_to_rad(62.0)
 const MILAD_POS := Geo.MILAD
 const START_POS := Geo.START
 var bike: Car   # v9.5 gate B
+var jawa: Car   # Phase 10cj step 3
 var bicycles: Array = []
 
 var gun_sfx: AudioStreamPlayer
@@ -687,6 +688,16 @@ func _spawn_cars() -> void:
 	bk.damaged.connect(_on_damaged.bind(bk))
 	cars.append(bk)
 	bike = bk
+	# Phase 10cj step 3: the JAWA parked one place further along the row, ridden the same way
+	var jw := Car.new()
+	add_child(jw)
+	jw.setup("bike_jawa", Color.WHITE)
+	var ja := deg_to_rad(-70.0 - (names.size() + 1) * 3.4)
+	jw.global_transform = Transform3D(Basis.looking_at(Geo.ring_tangent(ja, Geo.ROAD_W - 2.2), Vector3.UP), Geo.ring_point(ja, Geo.ROAD_W - 2.2))
+	jw.world = self
+	jw.damaged.connect(_on_damaged.bind(jw))
+	cars.append(jw)
+	jawa = jw
 	# Traffic in three lanes
 	var models := CarModels.model_names()
 	for lane in 3:
@@ -3431,6 +3442,11 @@ func _smoke() -> void:
 		push_error("SMOKE FAIL: " + gb_err)
 		get_tree().quit(1)
 		return
+	var jw_err: String = await _jawa_test()
+	if jw_err != "":
+		push_error("SMOKE FAIL: " + jw_err)
+		get_tree().quit(1)
+		return
 	var people_ok := player.body.ok
 	for n in npcs:
 		people_ok = people_ok and n.body.ok
@@ -3869,6 +3885,53 @@ func _new_cars_test() -> String:
 		print("SMOKE NEWCAR %s file=%s wheels=%d parked=yes drives=%s traffic_pool=%s" % [m, file, wheels, moved, pool.has(m)])
 		if wheels != 4 or not moved or not pool.has(m):
 			return "new car %s: wheels=%d drives=%s pool=%s" % [m, wheels, moved, pool.has(m)]
+	return ""
+
+## Phase 10cj step 3 smoke: Arash gets on the JAWA like on the 125, rides it, wears the helmet on his
+## head while riding (its centre 0 to 35 cm above the head bone) and not after getting off.
+func _jawa_test() -> String:
+	var jw := jawa
+	if jw == null:
+		return "jawa not parked"
+	var keep := player.global_position
+	jw.global_position = jw.global_position   # parked by the row
+	player.global_position = jw.global_transform * Vector3(-2.5, 0.1, 0.0)
+	await _wait(2)
+	player.enter(jw)
+	for i in 600:
+		if player.car == jw:
+			break
+		await get_tree().physics_frame
+	if player.car != jw:
+		return "did not get on the jawa"
+	await _wait(3)
+	var hv := player.body.helmet != null and player.body.helmet.visible
+	var head_top := player.body.global_position.y
+	var hc := Vector3.ZERO
+	if player.body.helmet:
+		var hb := AABB()
+		var first := true
+		for mi in player.body.helmet.find_children("*", "MeshInstance3D", true, false):
+			var b := (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
+			hb = b if first else hb.merge(b)
+			first = false
+		hc = hb.get_center()
+		var sk := player.body.skel
+		var hbone := sk.find_bone("Head")
+		head_top = (sk.global_transform * sk.get_bone_global_pose(hbone)).origin.y   # the head bone (neck end of the skull)
+	var on_head := hv and hc.y - head_top > -0.05 and hc.y - head_top < 0.35 and Vector2(hc.x - jw.global_position.x, hc.z - jw.global_position.z).length() < 1.2
+	var p0 := jw.global_position
+	for i in 60:
+		jw.drive(1.0, 0.0, 1.0 / 60.0)
+	var rides := jw.speed > 1.0
+	jw.speed = 0.0
+	player.leave(true)
+	var off := player.body.helmet == null or not player.body.helmet.visible
+	jw.global_position = p0
+	player.global_position = keep
+	print("SMOKE JAWA rider=%s helmet=%s helmet_y=%.2f head_bone_y=%.2f rides=%s helmet_off=%s" % [player.body.visible, hv, hc.y, head_top, rides, off])
+	if not (on_head and rides and off):
+		return "jawa: helmet=%s on_head=%s rides=%s off=%s" % [hv, on_head, rides, off]
 	return ""
 
 ## Phase 10cj step 2 smoke: one line per new model (models_sk, models_muse): it builds, its body is

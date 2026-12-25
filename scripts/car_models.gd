@@ -42,6 +42,11 @@ const BIKES := {
 		"seat_y": 0.80, "seat_z": 0.12},
 	# Phase 10 (task 4): the parked bicycles can be ridden. Pedal power: about 28 km/h top, slow to pick
 	# up speed, no engine sound, no lamps. Same model pipeline as the 125 (models_v2 bicycle_LOD0/1).
+	# Phase 10cj step 3: the owner's JAWA café racer (assets/models_sk/bike_jawa.glb, CC-BY), ridden like the
+	# 125. One Sketchfab file (344 nodes, wheels in the frame): merged by material into one mesh at load,
+	# front -X in the file. No handlebar node, so the hands rest on the bars by the pose alone.
+	"bike_jawa": {"top_kmh": 130, "fa": "موتور جاوا", "len": 2.0, "wid": 0.75, "wheel_r": 0.32, "pitch": 1.05, "bike": true,
+		"seat_y": 0.78, "seat_z": 0.28, "dir": "sk", "file": "bike_jawa", "yaw": -90.0, "speed": 0.9, "accel": 1.0},
 	"bicycle": {"top_kmh": 30, "fa": "دوچرخه", "len": 1.75, "wid": 0.60, "wheel_r": 0.35, "pitch": 1.0, "bike": true, "pedal": true,
 		"seat_y": 0.92, "seat_z": 0.18, "speed": 0.32, "accel": 0.45},
 }
@@ -151,6 +156,8 @@ static func _build_van(model: String) -> Node3D:
 ## wheel_front and wheel_rear roll about their own axle (local Y of the GLB node), handlebar turns about
 ## its own (raked) local Y with the steering. Both LODs share ModelsV2's materials and textures.
 static func _build_bike(model: String) -> Node3D:
+	if (BIKES[model] as Dictionary).has("file"):
+		return _build_sk_bike(model)
 	var root := Node3D.new()
 	var lean := Node3D.new()
 	lean.name = "Lean"
@@ -179,6 +186,69 @@ static func _build_bike(model: String) -> Node3D:
 	root.set_meta("bars", bars)
 	root.set_meta("stands", stands)   # Phase 10d: the kickstand, down only while parked (Car._update_stand)
 	var m: Dictionary = BIKES[model]
+	root.set_meta("box", AABB(Vector3(-m["wid"] * 0.5, 0, -m["len"] * 0.5), Vector3(m["wid"], 1.2, m["len"])))
+	return root
+
+## Phase 10cj step 3: a one-file bike from models_sk (the JAWA): turned front to -Z, scaled to its real
+## length, wheels on the ground, all its meshes merged by material once per model (shared by every copy)
+## under a "Lean" pivot like the 125. Nothing spins: the wheels are part of the frame mesh.
+static var _sk_bikes := {}
+static func _build_sk_bike(model: String) -> Node3D:
+	var m: Dictionary = BIKES[model]
+	var root := Node3D.new()
+	var lean := Node3D.new()
+	lean.name = "Lean"
+	root.add_child(lean)
+	if not _sk_bikes.has(model):
+		var inst: Node3D = _scene(m["file"], m["dir"]).instantiate()
+		var holder := Node3D.new()
+		holder.add_child(inst)
+		inst.rotation.y = deg_to_rad(float(m.get("yaw", 0.0)))
+		_strip_custom(inst)
+		var ms: Array = []
+		_meshes(inst, ms)
+		var box := AABB()
+		var first := true
+		for mi: MeshInstance3D in ms:
+			if mi.mesh == null or not mi.visible:
+				continue
+			var b := _rel_xform(mi, holder) * mi.get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+		var k: float = float(m["len"]) / maxf(box.size.z, 0.001)
+		var c := box.get_center()
+		var fit := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * k), Vector3(-c.x * k, -box.position.y * k, -c.z * k))
+		var tools := {}
+		var mats := {}
+		for mi: MeshInstance3D in ms:
+			if mi.mesh == null or not mi.visible:
+				continue
+			var xf := fit * _rel_xform(mi, holder)
+			for si in mi.mesh.get_surface_count():
+				if mi.mesh.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+					continue
+				var mat := mi.get_active_material(si)
+				var fmt: int = mi.mesh.surface_get_format(si) & (Mesh.ARRAY_FORMAT_NORMAL | Mesh.ARRAY_FORMAT_TANGENT | Mesh.ARRAY_FORMAT_COLOR | Mesh.ARRAY_FORMAT_TEX_UV | Mesh.ARRAY_FORMAT_TEX_UV2)
+				var key := "%d_%d" % [mat.get_instance_id() if mat else 0, fmt]
+				if not tools.has(key):
+					var st := SurfaceTool.new()
+					tools[key] = st
+					mats[key] = mat
+				(tools[key] as SurfaceTool).append_from(mi.mesh, si, xf)
+		var merged := ArrayMesh.new()
+		for key in tools:
+			merged = (tools[key] as SurfaceTool).commit(merged)
+			merged.surface_set_material(merged.get_surface_count() - 1, mats[key])
+		holder.free()
+		_sk_bikes[model] = merged
+	var body := MeshInstance3D.new()
+	body.name = "Body"
+	body.mesh = _sk_bikes[model]
+	body.visibility_range_end = BIKE_LOD1_END
+	lean.add_child(body)
+	root.set_meta("spin", [])
+	root.set_meta("bars", [])
+	root.set_meta("stands", [])
 	root.set_meta("box", AABB(Vector3(-m["wid"] * 0.5, 0, -m["len"] * 0.5), Vector3(m["wid"], 1.2, m["len"])))
 	return root
 

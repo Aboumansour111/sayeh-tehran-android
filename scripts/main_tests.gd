@@ -400,7 +400,10 @@ func _pedestrian_test() -> String:
 			var who: Object = col.get_collider() if col else null
 			print("PEDESTRIAN debug: car at %s speed %.1f, walker at %s, last hit %s %s" % [c.global_position, c.speed, n.global_position,
 				who, (who as Node).get_path() if who is Node else ""])
-		print("PEDESTRIAN pass %d: state %s, closest gap to the car box %.2f m, phase %s" % [pass_i, Npc.State.keys()[n.state], min_gap, Phase.keys()[phase]])
+		# B2: "phase" is the job's phase, not the test's result. Pass 1 runs a stunned walker over on purpose,
+		# and a run-over must fail the job, so FAILED there is the expected outcome (it was read as a test failure).
+		var want := "GOTO (dodged, job goes on)" if pass_i == 0 else "FAILED (run over: the job must fail)"
+		print("PEDESTRIAN pass %d: walker %s, closest gap to the car box %.2f m, job phase %s, expected %s" % [pass_i, Npc.State.keys()[n.state], min_gap, Phase.keys()[phase], want])
 	test_car = null
 	c.speed = 0.0
 	for pc in cars + traffic:
@@ -412,6 +415,9 @@ func _pedestrian_test() -> String:
 		return "walker did not dodge the car"
 	if results[1][0] != Npc.State.DOWN:
 		return "stunned walker was not run over"
+	if phase != Phase.FAILED:
+		return "run-over did not fail the job"
+	print("PEDESTRIAN OK: pass 0 dodged (gap %.2f m), pass 1 run over and the job failed as it must" % results[0][1])
 	return ""
 
 ## Minimap route: A* finds a route from the start to the marker, and walking along it recomputes it

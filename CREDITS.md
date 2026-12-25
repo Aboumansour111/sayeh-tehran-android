@@ -112,3 +112,18 @@ tools/dev/make_chenar_far.py (leaf colour bled into the clear pixels for mipmaps
   09_prop_light_pole, 09_prop_plane_tree, 09_prop_traffic_light, 09_prop_speed_bump, 09_prop_manhole), made for
   this project. Their places (assets/map/k_*.json) are computed from the OpenStreetMap-derived map tiles by
   tools/street_kit_place.py.
+- assets/models_sk/ (Phase 10cj, owner's Sketchfab picks, all CC-BY-4.0 unless noted; decimated and textures cut to 512 px
+  by assets/models_sk/optimize.py):
+  - civil_ambulance, civil_citybus, civil_fire_truck, civil_garbage_truck, civil_postvan, civil_rdservtruck,
+    civil_school_bus, civil_taxi, civil_towtruck: «Generic civil service vehicles pack» by Comrade1280
+    (https://sketchfab.com/comrade1280). The police sedan of the pack is left out by project rule.
+  - car_dodge_demon: «Dodge Challenger SRT DEMON SDC» by SDC PERFORMANCE (https://sketchfab.com/3Duae).
+  - car_peugeot_vgt: «Peugeot Vision GT Gr.3» by kevin (ケビン) (https://sketchfab.com/sohyalebret).
+  - car_peugeot3008: «Peugeot 3008» by iSteven (https://sketchfab.com/OneSteven), CC-BY-NC-4.0 (game is free).
+  - car_fairlady_z: «Nissan Fairlady Z S30(240Z) 1978» by Lexyc16 (https://sketchfab.com/Lexyc16), CC-BY-NC-4.0.
+  - bike_jawa: «Motorcycle - Custom Bike "JAWA" (LOW-POLY)» by kreems (https://sketchfab.com/kreems).
+  - helmet_arash: «Motor Helmet» by Tom Verbeeck (https://sketchfab.com/VerbeeckTom).
+  - train_tangara: «Tangara Sydney Trains T set» by PolyDucky (https://sketchfab.com/salphytheunemployed).
+  - tree_park_1, tree_park_2: trees from «Low Poly Tree Scene Free» by Nicholas-3D (https://sketchfab.com/Nicholas01).
+- assets/models_muse/ paykan_sedan, paykan_pickup, city_bus, delivery_box (Phase 10cj): the owner's own Muse pack 1,
+  made for this project (see README-fa.md there).

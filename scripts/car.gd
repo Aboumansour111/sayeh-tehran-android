@@ -47,6 +47,16 @@ const SIDE_RATE := 3.0
 ## Task 12: the player asked this traffic car to stop (to borrow it): it eases to a halt in its lane
 var pull_over := false
 const PULL_DECEL := 4.0   # m/s^2, a gentle stop (BRAKE is the hard one)
+## Task 11: the stop lines on this car's route (TrafficLights.plan): [route distance, junction, phase]
+## triples, each route point's distance, the next one to watch, the route size they were made for and
+## whether the driver has decided to go through the current one (amber too late to stop, or in the junction)
+var light_stops := PackedFloat32Array()
+var light_cum := PackedFloat32Array()
+var light_i := 0
+var light_n := -1
+var light_go := false
+const LIGHT_DECEL := 3.5   # m/s^2: a comfortable stop at a light
+const LIGHT_LOOK := 70.0   # metres: a light farther ahead does not slow the car yet
 var world: Node  # main, for obstacle queries
 
 const MAX_SPEED := 24.0
@@ -1379,6 +1389,32 @@ func _follow_path(delta: float, wheels: bool) -> void:
 	if wheels:
 		_spin(delta)
 
+## Task 11: the speed this car may still drive for the next traffic light on its route: INF when the
+## light is green, far, already passed or the car goes through it; else what lets it stop with its front
+## on the stop line at LIGHT_DECEL (0 once there). Amber: stop only when that is comfortable.
+func _light_cap() -> float:
+	if light_stops.is_empty() or light_n != path.size() or path_i >= light_cum.size():
+		return INF
+	var s := light_cum[path_i] + path_s + half_l   # the car's front, along the route
+	while light_i < light_stops.size() and s > light_stops[light_i] + 1.0:
+		light_i += 3
+		light_go = false
+	if light_i >= light_stops.size():
+		return INF
+	var gap := light_stops[light_i] - s
+	if gap > LIGHT_LOOK:
+		return INF
+	var st := TrafficLights.state(int(light_stops[light_i + 1]), int(light_stops[light_i + 2]))
+	if st == 0:
+		light_go = false
+		return INF
+	if light_go:
+		return INF
+	if gap < 0.0 or (st == 1 and speed * speed / (2.0 * LIGHT_DECEL) > gap + 1.0):
+		light_go = true   # over the line already, or amber too late to stop: go on through
+		return INF
+	return 0.0 if gap < 0.4 else sqrt(2.0 * LIGHT_DECEL * gap)
+
 ## Flat unit direction of path leg i (zero for a degenerate or missing leg).
 func _seg_dir(i: int) -> Vector3:
 	if i < 0 or i >= path.size() - 1:
@@ -1394,6 +1430,7 @@ func _traffic(delta: float, wheels := true) -> void:
 	var lead: Vector3 = world.lead_ahead(self) if world and world.has_method("lead_ahead") else Vector3(-1, 0, 0)
 	if lead.x >= 0.0:
 		target = minf(cruise, lead.y + maxf(lead.x - QUEUE_GAP, 0.0) * 0.6) if lead.x > QUEUE_GAP else 0.0
+	target = minf(target, _light_cap())
 	if pull_over:
 		target = 0.0
 	elif target < 0.5 and lead.x >= 0.0:

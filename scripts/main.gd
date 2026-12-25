@@ -195,8 +195,13 @@ func _ready() -> void:
 	mcs.position = Vector3(0, 30.0, 0)
 	mb.add_child(mcs)
 	milad.add_child(mb)
+	TrafficLights.load_data()   # task 11: before the first tile parse (its signal poles join the kit props)
 	streamer = Streamer.new()
 	add_child(streamer)
+	lights = TrafficLights.new()
+	lights.name = "TrafficLights"
+	lights.streamer = streamer
+	add_child(lights)
 	Places.build(self, streamer.index)
 	BootTrace.mark("places")
 	await _load_step(0.42)
@@ -856,6 +861,7 @@ const STREET_CARS_LOW := 16
 var street_active := STREET_CARS
 const STREET_LANE := 999.0
 var street_cars: Array[Car] = []
+var lights: TrafficLights   # task 11
 var _street_ids := PackedInt64Array()
 var _street_t := 0.0
 var _srng := RandomNumberGenerator.new()
@@ -996,6 +1002,7 @@ func _give_main_route(c: Car, from_id: int) -> bool:
 		c.path_side = side
 		c.path_i = 0
 		c.path_s = 0.0
+		TrafficLights.plan(c, ids)
 		return true
 	return false
 
@@ -1093,6 +1100,7 @@ func _give_route(c: Car, from_id: int) -> bool:
 	c.path_side = side
 	c.path_i = 0
 	c.path_s = 0.0
+	TrafficLights.plan(c, ids)   # task 11: the stop lines along it
 	return true
 
 ## Car: called at the end of a route.
@@ -3977,6 +3985,8 @@ func _smoke() -> void:
 		nc_err = await _extra_cars_test()
 	if nc_err == "":
 		nc_err = await _borrow_test()   # task 12
+	if nc_err == "":
+		nc_err = await _lights_test()   # task 11
 	if nc_err != "":
 		push_error("SMOKE FAIL: " + nc_err)
 		get_tree().quit(1)
@@ -4306,6 +4316,139 @@ func _borrow_test() -> String:
 		player.leave(true)
 	if not ok:
 		return "borrow: stopped=%s said=%s driver_out=%.1f in_car=%s driver_seated=%s" % [borrow_log.get("stopped", false), said, out_d, in_car, had_driver]
+	return ""
+
+## Task 11 smoke: the lit junctions (main / side), the lamps built round one, and two street cars sent
+## along an approach on red: the first stops within 10 m before the stop line, the second queues behind
+## it; on green the first drives on.
+func _lights_test() -> String:
+	var nj := TrafficLights.centers.size()
+	if nj == 0 or lights == null:
+		return "lights: no junction data"
+	if player.car:
+		player.leave(true)
+	var astar: AStar3D = ui.map.astar
+	# the lit approach nearest the player with 90 m of plain road behind it (not Enghelab's own)
+	var pick: Array = []
+	var best := INF
+	for ji in nj:
+		if TrafficLights.kinds[ji] == 2:
+			continue
+		var d := TrafficLights.centers[ji].distance_to(Vector2(player.global_position.x, player.global_position.z))
+		if d > best:
+			continue
+		for r: Array in TrafficLights.rows[ji]:
+			if int(r[7]) == 0:
+				continue
+			var back := PackedInt64Array([int(r[1]), int(r[0])])
+			var run := astar.get_point_position(int(r[0])).distance_to(astar.get_point_position(int(r[1])))
+			while run < 90.0 and back.size() < 40:
+				var cur := back[back.size() - 1]
+				var prev := back[back.size() - 2]
+				var nb := astar.get_point_connections(cur)
+				if nb.size() != 2:
+					break
+				var nx: int = nb[0] if nb[1] == prev else nb[1]
+				run += astar.get_point_position(cur).distance_to(astar.get_point_position(nx))
+				back.append(nx)
+			if run < 90.0:
+				continue
+			var exit := -1
+			for nb in astar.get_point_connections(int(r[1])):
+				if nb != int(r[0]) and not TrafficLights.approaches.has(int(r[1]) * 65536 + nb):
+					exit = nb
+			if exit < 0:
+				for nb in astar.get_point_connections(int(r[1])):
+					if nb != int(r[0]):
+						exit = nb
+			if exit < 0:
+				continue
+			back.reverse()
+			back.append(exit)
+			pick = [ji, r, back]
+			best = d
+			break
+	if pick.is_empty():
+		return "lights: no approach with 90 m of road behind it"
+	var ji: int = pick[0]
+	var row: Array = pick[1]
+	var ids: PackedInt64Array = pick[2]
+	var phase := int(row[2])
+	var cars2: Array[Car] = []
+	for k in street_cars.size():
+		var c: Car = street_cars[k]
+		if k < street_active and c.mode == Car.Mode.TRAFFIC and c.knock == Vector3.ZERO and not c.is_bike and cars2.size() < 2:
+			cars2.append(c)
+	if cars2.size() < 2:
+		return "lights: no two street cars"
+	var keep_pos := player.global_position
+	var jc := Vector3(TrafficLights.centers[ji].x, 0, TrafficLights.centers[ji].y)
+	var pole := Vector3(float(row[4]), 0, float(row[5]))
+	player.global_position = pole + (pole - jc).normalized() * 3.0 + Vector3(0, 0.3, 0)
+	player.velocity = Vector3.ZERO
+	streamer.stream_now(jc)
+	lights.rebuild(jc)
+	var lamps := lights.lamps_shown
+	# red for this direction for the next 15.5 s
+	TrafficLights.clock = fposmod(16.5 - TrafficLights.offsets[ji] + phase * TrafficLights.HALF, TrafficLights.CYCLE)
+	var route := PackedVector3Array()
+	var side := PackedFloat32Array()
+	for k in ids.size():
+		route.append(astar.get_point_position(ids[k]))
+		if k > 0:
+			side.append(ui.map.lane_shift(ids[k - 1], ids[k]))
+	var start_s := [0.0, 16.0]
+	for q in 2:
+		var c := cars2[q]
+		c.path = route
+		c.path_side = side
+		TrafficLights.plan(c, ids)
+		c.path_i = 0
+		c.path_s = 0.0
+		# start (stop line - 60 m) for the first car, 16 m behind it for the second
+		var want: float = c.light_stops[0] - 60.0 - start_s[q] if c.light_stops.size() > 0 else 0.0
+		while c.path_i < route.size() - 2 and c.light_cum[c.path_i + 1] < want:
+			c.path_i += 1
+		c.path_s = maxf(want - c.light_cum[c.path_i], 0.0)
+		c._side = -1.0
+		c._prev_d = Vector3.ZERO
+		c.rejoin = 1.0
+		c.speed = c.cruise
+		c._follow_path(0.0, false)
+	if cars2[0].light_stops.is_empty():
+		return "lights: no stop line on the test route"
+	var a := cars2[0]
+	var b := cars2[1]
+	var n := 0
+	while n < 900:
+		await get_tree().physics_frame
+		n += 1
+		if n > 120 and a.speed < 0.2 and b.speed < 0.2:
+			break
+	var line := a.light_stops[0]
+	var a_gap := line - (a.light_cum[a.path_i] + a.path_s + a.half_l)
+	var q_gap := a.global_position.distance_to(b.global_position)
+	var red_state := TrafficLights.state(ji, phase)
+	var stopped := a.speed < 0.3 and a_gap >= -0.5 and a_gap <= 10.0
+	var queued := b.speed < 0.3 and q_gap < 12.0
+	var p_red := a.global_position
+	var a_v := a.speed
+	var b_v := b.speed
+	TrafficLights.clock = fposmod(0.5 - TrafficLights.offsets[ji] + phase * TrafficLights.HALF, TrafficLights.CYCLE)
+	for i in 240:
+		await get_tree().physics_frame
+	var moved := a.global_position.distance_to(p_red)
+	var green_state := TrafficLights.state(ji, phase)
+	print("SMOKE LIGHTS junctions=%d main=%d side=%d approaches=%d lamps_here=%d rebuild=%.2f ms junction=%d kind=%d red=%d: car stopped %.1f m before the line (v %.2f, %d frames), queue of 2 gap %.1f m (v %.2f); green=%d: moved %.1f m in 4 s" % [
+		nj, TrafficLights.n_main, TrafficLights.n_side, TrafficLights.approaches.size(), lamps, lights.rebuild_us / 1000.0, ji, TrafficLights.kinds[ji],
+		red_state, a_gap, a_v, n, q_gap, b_v, green_state, moved])
+	for c in cars2:
+		c.path = PackedVector3Array()   # back to the street traffic's own routes
+	player.global_position = keep_pos
+	if TrafficLights.n_main < 30 or TrafficLights.n_side < 10 or lamps < 3:
+		return "lights: %d main, %d side junctions, %d lamps" % [TrafficLights.n_main, TrafficLights.n_side, lamps]
+	if not stopped or not queued or moved < 5.0:
+		return "lights: stopped=%s (%.1f m) queued=%s (%.1f m) moved on green %.1f m" % [stopped, a_gap, queued, q_gap, moved]
 	return ""
 
 ## Phase 10h smoke: walking up to a car parked along a street swaps in a real Car the button finds.

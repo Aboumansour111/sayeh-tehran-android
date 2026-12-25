@@ -1236,11 +1236,16 @@ static func _square() -> Node3D:
 			MeshKit.box(st, tp - Vector3(0.1, 0, 0.1), tp + Vector3(0.1, 4.2, 0.1), dark)
 			var hp := tp + Vector3(0, 3.0, 0)
 			MeshKit.box(st, hp - Vector3(0.22, 0, 0.22), hp + Vector3(0.22, 1.2, 0.22), dark)
+			# task 11: the lamps are TrafficLights' (lit by the junction's cycle): here only their dark
+			# visors, toward Kargar (z) and toward Azadi Street (x)
 			var face: float = -sz * 0.23
+			var face_x: float = -sx * 0.23
 			for i in 3:
-				var lc: Color = [Color(0.85, 0.15, 0.12), Color(0.90, 0.65, 0.10), Color(0.15, 0.75, 0.30)][i]
+				var lc := Color(0.10, 0.10, 0.11)
 				var c := hp + Vector3(0, 1.0 - 0.38 * i, face)
 				MeshKit.box(st, c - Vector3(0.13, 0.13, 0.02), c + Vector3(0.13, 0.13, 0.02), lc)
+				var cx := hp + Vector3(face_x, 1.0 - 0.38 * i, 0)
+				MeshKit.box(st, cx - Vector3(0.02, 0.13, 0.13), cx + Vector3(0.02, 0.13, 0.13), lc)
 			_wall(body, Vector3(0.3, 4.2, 0.3), tp + Vector3(0, 2.1, 0))
 	var labels: Array = []
 	for corner in [Vector2(1.0, -1.0), Vector2(-1.0, 1.0)]:

@@ -374,7 +374,7 @@ func _step(sync: bool) -> bool:
 ## cells) and find the road ends that enter another road's asphalt (stop line and zebra there).
 ## No scene access here.
 static func _parse(path: String, out: Array) -> void:
-	var kit := StreetKit.read_tile(path)
+	var kit := TrafficLights.add_poles(path, StreetKit.read_tile(path))   # task 11: + the signal poles
 	var f := FileAccess.open(path, FileAccess.READ)
 	var data: Dictionary = JSON.parse_string(f.get_as_text())
 	var segs := PackedFloat32Array()   # ax, az, bx, bz, half width, road index

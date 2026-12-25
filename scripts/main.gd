@@ -524,6 +524,9 @@ func _warm_up() -> void:
 	var warm_cars: Array = CarModels.model_names() + CarModels.premium_names()
 	for sm: String in CarModels.TRAFFIC_RULES:   # Phase 10cj: the special street cars
 		warm_cars.append(sm)
+	for sm: String in CarModels.extra_names():   # test build: the parked showcase row too
+		if SHOWCASE and not warm_cars.has(sm):
+			warm_cars.append(sm)
 	if not CarModels.no_vans:
 		if not warm_cars.has(CarModels.VAN):
 			warm_cars.append(CarModels.VAN)
@@ -705,6 +708,8 @@ func _spawn_cars() -> void:
 	jw.damaged.connect(_on_damaged.bind(jw))
 	cars.append(jw)
 	jawa = jw
+	if SHOWCASE:
+		_park_showcase()
 	# Traffic in three lanes
 	var models := CarModels.model_names()
 	for lane in 3:
@@ -725,6 +730,40 @@ func _spawn_cars() -> void:
 			c.speed = c.cruise
 			traffic.append(c)
 			_set_range(c, 160.0)
+
+## Phase 10cj test build (owner: «همه ماشین های خفن دور میدون آزادی فعلا پارک بشن برای تست»): one of
+## every CarModels.EXTRA car parked on the outer lane of the ring, north side, between the avenues
+## (10..80 and 100..170 degrees), spaced by each car's length. SHOWCASE off puts it back as it was.
+const SHOWCASE := true
+var showcase: Array[Car] = []
+func _park_showcase() -> void:
+	var g := Geo.ROAD_W - 2.2
+	var spans := [[10.0, 80.0], [100.0, 170.0]]
+	var si := 0
+	var a := deg_to_rad(spans[0][0])
+	for m: String in CarModels.extra_names():
+		if showcase.any(func(x: Car): return x.model == m):
+			continue
+		var ln := float(CarModels.spec(m).get("len", 4.5))
+		var arc := Vector2((Geo.PARK_RX + g) * sin(a), (Geo.PARK_RZ + g) * cos(a)).length()
+		var mid := a + (ln * 0.5 + 1.2) / arc
+		if mid + (ln * 0.5 + 1.2) / arc > deg_to_rad(spans[si][1]):
+			si += 1
+			if si >= spans.size():
+				break
+			a = deg_to_rad(spans[si][0])
+			mid = a + (ln * 0.5 + 1.2) / arc
+		var c := Car.new()
+		add_child(c)
+		c.setup(m, CarModels.PAINTS[showcase.size() % CarModels.PAINTS.size()])
+		c.global_transform = Transform3D(Basis.looking_at(Geo.ring_tangent(mid, g), Vector3.UP), Geo.ring_point(mid, g))
+		c.world = self
+		c.damaged.connect(_on_damaged.bind(c))
+		cars.append(c)
+		showcase.append(c)
+		_set_range(c, 160.0)
+		a = mid + (ln * 0.5 + 1.2) / arc
+	print("SHOWCASE parked %d of %d extra cars" % [showcase.size(), CarModels.extra_names().size()])
 
 # ---- v9.4 street traffic: STREET_CARS cars on the real streets round the player. A car more than
 # 450 m away is moved to a street point 180-380 m from him with a fresh route; at a route's end the
@@ -914,7 +953,9 @@ func _update_special_traffic(delta: float) -> void:
 		if not under or k >= limit or placed > 0 or _special_clock < float(c.get_meta("next_try", 0.0)):
 			continue
 		c.set_meta("next_try", _special_clock + SPECIAL_TRY)
-		if _srng.randf() >= CarModels.traffic_chance(c.model, hour):
+		# test build: every special car at least every other try (SHOWCASE)
+		var chance := maxf(CarModels.traffic_chance(c.model, hour), 0.5) if SHOWCASE else CarModels.traffic_chance(c.model, hour)
+		if _srng.randf() >= chance:
 			continue
 		var main_only: bool = CarModels.traffic_rule(c.model).get("main_only", false)
 		var id := _main_point_near(pp, 110.0, 260.0) if main_only else _street_point_near(pp, 110.0, 260.0, true, view_dir)

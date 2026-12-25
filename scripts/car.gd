@@ -550,6 +550,7 @@ func _lamp_spots(lo: Vector3, hi: Vector3) -> Dictionary:
 	return out
 
 ## Mesh 0: head and tail lamps. Mesh 1: reversing lamps.
+const LAMP_MAX_UP := 0.6   # F2: lamps no higher than 60% of the body height
 func _lamp_meshes_for() -> Array:
 	if _lamp_meshes.has(model):
 		return _lamp_meshes[model]
@@ -575,6 +576,13 @@ func _lamp_meshes_for() -> Array:
 	var bs := SurfaceTool.new()
 	bs.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var spots := _lamp_spots(lo, hi)
+	# F2 (owner: a white Pride showed a red light on its roof, which reads as a police beacon): a lamp
+	# spot found high on the body (a third brake lamp, a roof piece in a lamp material) is not used; the
+	# lamp then sits at the fitted tail/head height. No car carries a roof light of any kind.
+	for key in spots.keys():
+		var sc: Vector3 = spots[key][0]
+		if sc.y > lo.y + (hi.y - lo.y) * LAMP_MAX_UP:
+			spots.erase(key)
 	for x0: float in xs:
 		var side := "-1" if x0 < 0.0 else "1"
 		# front: the model's own headlamp when found, else the fitted spot
@@ -620,7 +628,7 @@ func _lamp_meshes_for() -> Array:
 		r.surface_set_material(0, _lamp_material())
 	var bm := bs.commit()
 	bm.surface_set_material(0, _lamp_material())
-	_lamp_meshes[model] = [m, r, lo.z, bm]
+	_lamp_meshes[model] = [m, r, lo.z, bm, lo.y, hi.y]   # F2: body height for the smoke test
 	return _lamp_meshes[model]
 
 func _add_lamps() -> void:

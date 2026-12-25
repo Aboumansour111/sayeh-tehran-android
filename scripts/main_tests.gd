@@ -1925,6 +1925,11 @@ func _smoke() -> void:
 		print("SMOKE FAIL: step 7 barriers or pars")
 		get_tree().quit(1)
 		return
+	var lamp_err := _roof_light_test()
+	if lamp_err != "":
+		print("SMOKE FAIL: " + lamp_err)
+		get_tree().quit(1)
+		return
 	var rail_err := await _railing_test()
 	if rail_err != "":
 		print("SMOKE FAIL: " + rail_err)
@@ -1954,6 +1959,45 @@ func _smoke() -> void:
 
 ## Task 12 smoke: the car button by a moving traffic car asks to borrow it: the car stops, Arash asks,
 ## the driver agrees, gets out and walks off (more than 2 m from the car), and Arash ends up driving it.
+## F2: no car shows a light on its roof (it read as a police beacon): every built car model's head, tail
+## and brake lamps sit in the lower 60% of its body, and no car node is a beacon, siren or light bar.
+func _roof_light_test() -> String:
+	var worst := ""
+	var worst_r := 0.0
+	var n := 0
+	for mdl in Car._lamp_meshes:
+		var lm: Array = Car._lamp_meshes[mdl]
+		if lm.size() < 6:
+			continue
+		var h: float = float(lm[5]) - float(lm[4])
+		if h <= 0.1:
+			continue
+		for k in [0, 3]:
+			var mesh := lm[k] as ArrayMesh
+			if mesh == null or mesh.get_surface_count() == 0:
+				continue
+			var top := mesh.get_aabb().end.y
+			var r := (top - float(lm[4])) / h
+			n += 1
+			if r > worst_r:
+				worst_r = r
+				worst = str(mdl)
+	var named := 0
+	var all: Array[Car] = []
+	all.append_array(cars)
+	all.append_array(traffic)
+	for c in all:
+		if c.visual == null:
+			continue
+		for nd in c.visual.find_children("*", "Node3D", true, false):
+			var nm := String(nd.name).to_lower()
+			if nm.contains("siren") or nm.contains("beacon") or nm.contains("lightbar") or nm.contains("police") or nm.contains("strobe"):
+				named += 1
+	print("SMOKE ROOFLIGHT lamp_meshes=%d highest=%.2f of body (%s) beacon_nodes=%d pride=%s" % [n, worst_r, worst, named, Car._lamp_meshes.has("pride")])
+	if n == 0 or worst_r > Car.LAMP_MAX_UP + 0.12 or named > 0:
+		return "roof light: lamp at %.2f of the body height on %s, %d beacon nodes" % [worst_r, worst, named]
+	return ""
+
 ## F1: the green-and-yellow median railing only on qualifying avenues (Azadi Street BRT, wide roads),
 ## none elsewhere; it is solid (a car driven at it full throttle stops short), and no street-traffic lane
 ## (graph.json edges, Car.LANE_OFF to the right) passes within a car's half width of it.

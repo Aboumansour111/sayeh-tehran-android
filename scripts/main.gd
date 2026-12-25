@@ -177,6 +177,7 @@ func _ready() -> void:
 	gun_sfx.volume_db = -4.0
 	add_child(gun_sfx)
 	City.build(self)
+	_median_barriers()
 	BootTrace.mark("city")
 	await _load_step(0.3)
 	var tower := Landmarks.azadi_tower()
@@ -731,6 +732,67 @@ func _spawn_cars() -> void:
 			c.speed = c.cruise
 			traffic.append(c)
 			_set_range(c, 160.0)
+
+## Phase 10cj step 7: the owner's road centre barrier («Urban Road Center Barrier», Graphend, Sketchfab
+## Standard, 544 tris) down the four avenue medians, 1 m off the centre line (clear of the median trees),
+## at half size (2.2 m panels, 1.25 m high). MultiMesh chunks of 16 panels, each drawn within 170 m.
+const BARRIER_GLB := "res://assets/models_sk/road_barrier.glb"
+const BARRIER_K := 0.5
+var barrier_count := 0
+func _median_barriers() -> void:
+	var ps := load(BARRIER_GLB) as PackedScene
+	if ps == null:
+		return
+	var src := ps.instantiate() as Node3D
+	var st_by_mat := {}
+	var mats := {}
+	for n in src.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		for si in mi.mesh.get_surface_count():
+			var mt := mi.mesh.surface_get_material(si)
+			var key := mt.get_instance_id() if mt else 0
+			if not st_by_mat.has(key):
+				var t := SurfaceTool.new()
+				t.begin(Mesh.PRIMITIVE_TRIANGLES)
+				st_by_mat[key] = t
+				mats[key] = mt
+			(st_by_mat[key] as SurfaceTool).append_from(mi.mesh, si, Transform3D(Basis().scaled(Vector3.ONE * BARRIER_K), Vector3.ZERO) * mi.transform)
+	var panel := ArrayMesh.new()
+	for key in st_by_mat:
+		(st_by_mat[key] as SurfaceTool).commit(panel)
+		panel.surface_set_material(panel.get_surface_count() - 1, mats[key])
+	src.free()
+	var step := 4.44 * BARRIER_K
+	var root := Node3D.new()
+	root.name = "MedianBarriers"
+	add_child(root)
+	for deg in Geo.AVENUES:
+		var a := deg_to_rad(deg)
+		var dir := Vector3(cos(a), 0, -sin(a))
+		var side := Vector3(-dir.z, 0, dir.x)
+		var start := Geo.ring_point(a, Geo.ROAD_W - 2.0) + side * 1.0
+		var xs: Array[Transform3D] = []
+		var d := 16.0
+		while d < Geo.AVENUE_LEN - 4.0:
+			# the model's panel runs along its x: turn x onto the avenue
+			xs.append(Transform3D(Basis(dir, Vector3.UP, dir.cross(Vector3.UP)), start + dir * (d + step * 0.5) + Vector3(0, 0.12, 0)))
+			d += step
+		var i := 0
+		while i < xs.size():
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = panel
+			var n := mini(16, xs.size() - i)
+			mm.instance_count = n
+			for j in n:
+				mm.set_instance_transform(j, xs[i + j])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.visibility_range_end = 170.0
+			root.add_child(mmi)
+			barrier_count += n
+			i += n
 
 ## Phase 10cj step 6: Arash's courier box (assets/models_muse/delivery_box.glb, 0.47 m) on the rack
 ## behind the 125's seat; two draws, only on this one bike.
@@ -3792,6 +3854,13 @@ func _smoke() -> void:
 	if mv:
 		mv_tris = (mv.get_node("Deck") as MeshInstance3D).mesh.get_faces().size() / 3 + (mv.get_node("Train") as MeshInstance3D).mesh.get_faces().size() / 3
 	var tangara := mv != null and (mv.get_node("Train") as MeshInstance3D).mesh.get_surface_count() > 1
+	# 10cj step 7: the median barriers and the owner's Pars
+	var pars_ok: bool = CarModels.spec("pars").get("file", "") == "car_pars" and ResourceLoader.exists("res://assets/models_sk/car_pars.glb")
+	print("SMOKE STEP7 barriers=%d pars=%s" % [barrier_count, pars_ok])
+	if barrier_count < 100 or not pars_ok:
+		print("SMOKE FAIL: step 7 barriers or pars")
+		get_tree().quit(1)
+		return
 	print("SMOKE METRO viaduct=%s tris=%d train_at=%s tangara=%s" % [mv != null, mv_tris, (mv.get_node("Train") as Node3D).global_position if mv else Vector3.ZERO, tangara])
 	# 10cj step 5: the owner's Tangara train (about 11k tris, drawn only within 450 m)
 	if mv == null or mv_tris > 16000 or not tangara:

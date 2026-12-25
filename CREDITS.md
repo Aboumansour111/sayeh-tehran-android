@@ -125,5 +125,10 @@ tools/dev/make_chenar_far.py (leaf colour bled into the clear pixels for mipmaps
   - helmet_arash: «Motor Helmet» by Tom Verbeeck (https://sketchfab.com/VerbeeckTom).
   - train_tangara: «Tangara Sydney Trains T set» by PolyDucky (https://sketchfab.com/salphytheunemployed).
   - tree_park_1, tree_park_2: trees from «Low Poly Tree Scene Free» by Nicholas-3D (https://sketchfab.com/Nicholas01).
+  - car_pars: «Pars free پارس رایگان» by mahdi0098.2o2 (https://sketchfab.com/mahdi0098.2o2), CC-BY-4.0
+    (http://creativecommons.org/licenses/by/4.0/). Changed: cabin, engine and lettering removed, cut from
+    597k to 20k triangles, textures 512 px (tools/gt_optimize.mjs).
+  - road_barrier: «Urban Road Center Barrier | Low Poly Game Ready» by Graphend (https://sketchfab.com/Graphend),
+    Sketchfab Standard licence.
 - assets/models_muse/ paykan_sedan, paykan_pickup, city_bus, delivery_box (Phase 10cj): the owner's own Muse pack 1,
   made for this project (see README-fa.md there).

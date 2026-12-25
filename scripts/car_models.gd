@@ -673,6 +673,10 @@ const PREMIUM := {
 ## blend that are really solid paint (drawn opaque, so they sort and cast shadows). Muse files carry LOD0
 ## and LOD1 in one file; only LOD0 is kept (the far body is CarModels' own far mesh).
 const EXTRA := {
+	# Phase 10cj step 7: the owner's Pars («Pars free», mahdi0098.2o2, CC-BY-4.0), cut from 597k to 20k
+	# tris (no cabin, engine or lettering; 512 px textures) with tools in docs; it takes the place of the
+	# borrowed p405 file under "pars" (spec() reads EXTRA first). "405" keeps its own model.
+	"pars": {"top_kmh": 200, "fa": "پژو پارس", "dir": "sk", "file": "car_pars", "len": 4.49, "wid": 1.75, "wheel_r": 0.31, "front_pos_z": true, "paint": ["Pars_body"], "pitch": 0.98, "speed": 1.08, "accel": 1.05, "no_wheels": true},
 	# civil pack (models_sk)
 	"citybus": {"top_kmh": 85, "fa": "اتوبوس شهری", "dir": "sk", "file": "civil_citybus", "len": 12.0, "wid": 2.55, "wheel_r": 0.50, "front_pos_z": true, "paint": [], "pitch": 0.62, "speed": 0.7, "accel": 0.45, "no_wheels": true, "no_doors": true, "heavy": true},
 	"garbage": {"top_kmh": 80, "fa": "کامیون زباله", "dir": "sk", "file": "civil_garbage_truck", "yaw": -35.0, "len": 8.0, "wid": 2.50, "wheel_r": 0.50, "front_pos_z": true, "paint": [], "pitch": 0.6, "speed": 0.65, "accel": 0.4, "no_wheels": true, "no_doors": true, "heavy": true},

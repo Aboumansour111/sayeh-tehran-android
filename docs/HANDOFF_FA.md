@@ -274,3 +274,9 @@ CI: هر push بیلد و smoke را اجرا می‌کند (حدود ۸۴ ثا�
 • لگ تصادف: hit-stop فاز 9f (time_scale 0.05 به مدت ۶۰ ms) حذف شد. warm-up حالا شیدر رنگ آسیب را روی بدنهٔ هر مدل می‌کشد (Car._paint_mat_for static شد).
 • ضربه: KNOCK_MAX=9 m/s، چرخش ۰٫۳۵→۰٫۱۲ با سقف ۱٫۸ rad/s، KNOCK_FRICTION ۸، SPIN_FRICTION ۳٫۵، ضربه = closing × share × 1.15.
 • اسموک: SMOKE ROLLOVER sweep و SMOKE CRASH (hit_frame_ms=3.7، other_v=5.5 محلی).
+
+## فاز 10cj مرحله‌های ۵، ۶ و ۷ (یک بیلد، به خواست صاحب پروژه)
+• ۵: قطار تانگارا (models_sk/train_tangara.glb) در metro_viaduct.gd یک مش شد (۷ سطح، ۱۱٬۲۱۰ مثلث، ۵۴ متر، ریل شرقی)، سرعت ۱۶٫۷ m/s (۶۰ km/h)، فقط تا ۴۵۰ متر دوربین کشیده می‌شود. جعبه‌های قدیمی پشتیبان ماندند. smoke METRO tangara=true.
+• ۶: paykan (۲ تا)، paykan_pickup و citybus_muse (main_only) در TRAFFIC_RULES؛ باکس پیک delivery_box.glb روی Lean موتور ۱۲۵ (main._add_delivery_box).
+• ۷: پارس صاحب پروژه (assets/models_sk/car_pars.glb، ۲۰٬۳۰۰ مثلث، ۸۸۶ کیلوبایت) در EXTRA["pars"] جای فایل p405 را گرفت؛ "405" دست نخورد. نردهٔ وسط خیابان (road_barrier.glb) با MultiMesh در ۴ بلوار میدان، ۱ متر کنار خط وسط، ۴۳۶ پنل. سبک‌سازی بدون Blender با tools/gt_optimize.mjs (gltf-transform). میدان آزادی صاحب پروژه انجام نشد: simplify معمولی روی برج کار نکرد و نسخهٔ sloppy برای برج زشت است؛ Blender لازم است.
+• تست: SHOWCASE (همهٔ مدل‌های EXTRA پارک‌شده ضلع شمالی میدان، شانس ترافیک ویژه حداقل ۰٫۵) هنوز روشن است؛ بعد از تست صاحب پروژه خاموش شود.

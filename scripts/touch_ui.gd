@@ -36,6 +36,7 @@ var wallet_lbl: Label   # phase 2: money and reputation, under the minimap
 var clock_lbl: Label    # Phase 10h: the game clock over the minimap
 var level_lbl: Label    # Phase 10be: top bar level number
 var rep_lbl: Label      # Phase 10be: top bar reputation
+var hud_text: HudText   # B1
 var _paused := false    # Phase 10be: the pause button stopped game time
 const TOP_BAR := Rect2(16, 14, 420, 48)
 const TOP_AVATAR := Vector2(40, 38)
@@ -151,6 +152,10 @@ func _ready() -> void:
 	clock_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	clock_lbl.visible = false
 	root.add_child(clock_lbl)
+	hud_text = HudText.new()   # B1: draws the five labels above in two canvas draws
+	hud_text.name = "HudText"
+	hud_text.setup(font_r, [timer_lbl, wallet_lbl, level_lbl, rep_lbl, clock_lbl] as Array[Label])
+	root.add_child(hud_text)
 	# v8 stage 5a: minimap (tap = full map)
 	map = Minimap.new()
 	map.visible = false
@@ -730,6 +735,9 @@ func _process_timed(_d: float) -> void:
 	if _area_t > 0.0:
 		_area_t = maxf(_area_t - _d, 0.0)
 		area_lbl.modulate.a = clampf(minf((4.0 - _area_t) / 0.6, _area_t / 0.9), 0.0, 1.0)
+	area_lbl.visible = _area_t > 0.0   # B1: a faded-out area name is not drawn at all
+	if hud_text:
+		hud_text.refresh()
 	Profiler.on = fps_lbl.visible or Profiler.force   # Phase 10aa: per-part script timing only while the stats line shows (or BENCH)
 	if Profiler.on:
 		Profiler.frame()

@@ -1396,6 +1396,24 @@ func _smoke() -> void:
 		print("SMOKE FAIL: top bar")
 		get_tree().quit(1)
 		return
+	# B1: the five small HUD numbers are drawn by HudText (outlines then fills: 2 canvas draws) and the
+	# Labels themselves are culled by the viewport's canvas_cull_mask. Headless draws nothing, so the draw
+	# counts below are estimates from the structure (a Label with an outline = 2 texture switches).
+	await _wait(3)
+	var ht: HudText = ui.hud_text
+	var culled := 0
+	var shown := 0
+	for l: Label in ht.labels:
+		if l.visibility_layer == HudText.HIDDEN_LAYER:
+			culled += 1
+		if l.is_visible_in_tree() and l.text != "":
+			shown += 1
+	var masked := (get_viewport().canvas_cull_mask & HudText.HIDDEN_LAYER) == 0
+	print("SMOKE HUDDRAW texts=%d drawn=%d culled_labels=%d mask_ok=%s est_text_draws_before=%d est_after=2" % [shown, ht.drawn, culled, masked, shown * 2])
+	if culled != 5 or not masked or ht.drawn != shown or shown < 4:
+		print("SMOKE FAIL: hud text")
+		get_tree().quit(1)
+		return
 	# Phase 10an: compass and speedometer. West (heading +90 degrees) at 20 m/s must read W / 72 km/h,
 	# and the whole of it is one mesh (one HUD draw call).
 	var gg = ui.gauges

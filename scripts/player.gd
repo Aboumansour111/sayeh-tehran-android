@@ -191,10 +191,8 @@ var bot := false   # benchmark auto-driver (main.bench)
 
 func _on_crash(strength: float) -> void:
 	shake = maxf(shake, clampf(strength / 26.0, 0.08, 0.4))   # v8: gentler (owner: too violent)
-	# Phase 9f: a hard hit freezes the world for 60 ms (hit-stop) so the impact reads
-	if strength >= 8.0 and Engine.time_scale == 1.0:
-		Engine.time_scale = 0.05
-		get_tree().create_timer(0.06, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
+	# Phase 10cj 4b: the 9f hit-stop (the world frozen for 60 ms on a hard hit) is gone: on the phone it
+	# read as a lag right at the moment of the crash (owner, build 297)
 	# Phase 9a: a hard hit on a motorbike throws the rider off; a light one does not (owner)
 	if car and car.is_bike and strength > THROW_SPEED and busy <= 0.0:
 		_throw_off.call_deferred(strength)

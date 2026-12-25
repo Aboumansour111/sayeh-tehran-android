@@ -233,7 +233,7 @@ func repair() -> void:
 	_show_damage()
 
 ## The damaged paint: this car's own shader copy of its paint (scratches round the hits, bonnet lift).
-func _paint_mat_for(src: BaseMaterial3D) -> ShaderMaterial:
+static func _paint_mat_for(src: BaseMaterial3D) -> ShaderMaterial:
 	if _paint_shader == null:
 		_paint_shader = load("res://shaders/car_paint.gdshader")
 	var m := ShaderMaterial.new()
@@ -738,18 +738,23 @@ var _honk_cool := 3.0   # 0 right after a shove, back to 1 as traffic blends int
 var crash_cool := 0.0
 signal crashed(strength: float)
 
-const KNOCK_FRICTION := 7.0
-const SPIN_FRICTION := 3.0
+const KNOCK_FRICTION := 8.0   # 4b: was 7 (sliding tyres hold about 0.8 g)
+const SPIN_FRICTION := 3.5    # 4b: was 3
+const KNOCK_MAX := 9.0
+const SPIN_MAX := 1.8
 
 ## Pushes this car (impulse already divided by mass: m/s) at world point `at`.
 func shove(dv: Vector3, at: Vector3) -> void:
 	set_physics_process(true)   # Phase 10ab: wake a sleeping parked car
 	dv.y = 0.0
 	knock += dv
+	# Phase 10cj 4b (owner: the car in front flew off unnaturally): a shove never leaves a car sliding
+	# faster than KNOCK_MAX (about 32 km/h), and the spin from an off-centre hit is a third of before,
+	# capped at SPIN_MAX (about 100 degrees a second)
+	knock = knock.limit_length(KNOCK_MAX)
 	var r := at - global_position
 	r.y = 0.0
-	# spin from the off-centre hit, capped so a car turns at most about half a circle
-	knock_spin = clampf(knock_spin + r.cross(dv).y * 0.35, -4.0, 4.0)
+	knock_spin = clampf(knock_spin + r.cross(dv).y * 0.12, -SPIN_MAX, SPIN_MAX)
 	speed *= 0.4
 	rejoin = 0.0
 	_update_collision()
@@ -796,8 +801,9 @@ func _handle_hits(vel: Vector3) -> void:
 			# v8: softer (owner: crashes too violent). A glancing hit keeps most of the speed.
 			# Phase 9f: momentum shared by mass (a motorbike hitting a car bounces off, a van ploughs on)
 			var share := mass() / (mass() + oc.mass())
-			var j := closing * share
-			oc.shove(-n * j + vel.normalized() * closing * 0.1, col.get_position())
+			# 4b: momentum along the hit line with restitution 0.15, the glancing push 0.05 (was 0.1)
+			var j := closing * share * 1.15
+			oc.shove(-n * j + vel.normalized() * closing * 0.05, col.get_position())
 			knock += n * closing * (1.0 - share) * 0.4
 			var head := absf(-global_transform.basis.z.dot(n))
 			speed *= lerpf(0.85, 0.4, head)
@@ -806,6 +812,7 @@ func _handle_hits(vel: Vector3) -> void:
 			take_hit(closing, col.get_position())
 			oc.take_hit(closing * 0.8, col.get_position())
 			_impact_sound(closing)
+			_crash_tip(closing, n, oc.mass() / mass())
 			crashed.emit(closing)
 		elif closing > 1.0 and not hit_any:
 			hit_any = true
@@ -931,7 +938,12 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 		var lat_cap: float = float(hd["grip"]) * (1.0 + maxf(15.0 - absf(speed), 0.0) / 5.0)
 		if want_lat > lat_cap:
 			turn *= lat_cap / want_lat
-		_tip_check(minf(want_lat, maxf(lat_cap, float(hd["flip"]) + 1.0)), turn, hd, delta)
+		# Phase 10cj 4b (owner: the Iranian cars rolled over far too easily, 81% of a sweep of hard turns
+		# at 60..140 km/h): the body is loaded by the pull the tyres actually give (they slide past their
+		# grip) plus a small share of what the wheel asks beyond it, and the tipping pull is TIP_MARGIN
+		# times the model's (a lower centre of mass), held TIP_HOLD s. Now about a fifth as often (smoke).
+		var got_lat := minf(want_lat, lat_cap)
+		_tip_check(got_lat + maxf(want_lat - got_lat, 0.0) * TIP_OVER, turn, hd, delta)
 	# 10bg: the yaw rate itself is eased too, so the body follows the wheels without a jerk
 	yaw_rate = lerpf(yaw_rate, turn * signf(speed if absf(speed) > 0.01 else 1.0), clampf(delta * YAW_EASE, 0.0, 1.0))
 	# a standing car cannot keep yawing (a teleported or stopped car kept its old rate: CI 250 crash test)
@@ -1154,19 +1166,44 @@ var _flip_t := 0.0
 var _flip_side := 1.0
 var _flip_to := PI * 0.5
 signal rolled_over
+const TIP_MARGIN := 1.55
+const TIP_OVER := 0.15
+const TIP_HOLD := 0.6
+
+## 4b: a hard side hit at speed can still roll a cheap car (the player's): struck on its flank at
+## CRASH_TIP closing speed or more by something at least as heavy.
+const CRASH_TIP := 16.0   # m/s, about 58 km/h
+func _crash_tip(closing: float, n: Vector3, heavier: float) -> void:
+	if no_tip or flipped or is_bike or mode != Mode.PLAYER or closing < CRASH_TIP or heavier < 0.9:
+		return
+	var hd: Dictionary = CarModels.handling(model)
+	if float(hd["flip_kmh"]) <= 0.0:
+		return
+	var side := global_transform.basis.x.dot(n)
+	if absf(side) < 0.6:
+		return
+	flipped = true
+	_flip_t = 0.0
+	_tip_t = 0.0
+	_flip_side = -signf(side)
+	_flip_to = PI * 0.5
+	_jolt = Vector2.ZERO
+	_jolt_v = Vector2.ZERO
+	rolled_over.emit()
 
 func _tip_check(lat: float, turn: float, hd: Dictionary, delta: float) -> void:
 	if no_tip or mode != Mode.PLAYER or float(hd["flip_kmh"]) <= 0.0 or absf(speed) * 3.6 < float(hd["flip_kmh"]):
 		_tip_t = maxf(_tip_t - delta * 2.0, 0.0)
 		return
-	if lat > float(hd["flip"]):
+	var flip_at := float(hd["flip"]) * TIP_MARGIN
+	if lat > flip_at:
 		_tip_t += delta
-		if _tip_t >= 0.3:
+		if _tip_t >= TIP_HOLD:
 			flipped = true
 			_flip_t = 0.0
 			_tip_t = 0.0
 			_flip_side = signf(turn) if turn != 0.0 else 1.0
-			_flip_to = PI if lat > float(hd["flip"]) * 1.5 else PI * 0.5
+			_flip_to = PI if lat > flip_at * 1.5 else PI * 0.5
 			_jolt = Vector2.ZERO
 			_jolt_v = Vector2.ZERO
 			rolled_over.emit()

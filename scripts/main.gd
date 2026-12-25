@@ -229,6 +229,7 @@ func _ready() -> void:
 		cars.append(bc)
 	BootTrace.mark("cars")
 	_spawn_street_traffic()
+	_spawn_special_traffic()   # Phase 10cj step 2
 	BootTrace.mark("traffic")
 	await _load_step(0.62)
 	_spawn_people()
@@ -520,6 +521,8 @@ func _warm_up() -> void:
 	var x := -6.0
 	hold.global_transform = cam.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -1.0, -12.0))
 	var warm_cars: Array = CarModels.model_names() + CarModels.premium_names()
+	for sm: String in CarModels.TRAFFIC_RULES:   # Phase 10cj: the special street cars
+		warm_cars.append(sm)
 	if not CarModels.no_vans:
 		if not warm_cars.has(CarModels.VAN):
 			warm_cars.append(CarModels.VAN)
@@ -771,6 +774,140 @@ func _spawn_street_traffic() -> void:
 		street_cars.append(c)
 		_set_range(c, 160.0)
 
+## Phase 10cj step 2: special street cars (CarModels.TRAFFIC_RULES): one Car per entry, kept under the
+## world until its rule lets it drive (hour, rarity); buses only on the main roads (_main_astar). Every
+## SPECIAL_TRY seconds a waiting one asks again. On the low graphics level only the first half are used.
+const SPECIAL_TRY := 20.0
+var special_cars: Array[Car] = []
+var _special_clock := 0.0
+func _spawn_special_traffic() -> void:
+	for mdl: String in CarModels.traffic_specials():
+		var c := Car.new()
+		add_child(c)
+		c.setup(mdl, CarModels.PAINTS[_srng.randi() % CarModels.PAINTS.size()])
+		c.mode = Car.Mode.TRAFFIC
+		c.world = self
+		c.damaged.connect(_on_damaged.bind(c))
+		c.lane_grow = STREET_LANE
+		var heavy: bool = CarModels.spec(mdl).get("heavy", false)
+		c.cruise = _srng.randf_range(7.5, 10.0) if heavy else _srng.randf_range(10.0, 14.0)
+		c.speed = 0.0
+		c.global_position = Vector3(0, -50, 0)
+		c.set_meta("next_try", _srng.randf_range(2.0, SPECIAL_TRY))
+		traffic.append(c)
+		special_cars.append(c)
+		_set_range(c, 200.0 if heavy else 160.0)
+
+## Main roads: the divided avenues (assets/map/lanes.json, one-way per carriageway), as their own graph
+## so a bus route never leaves them.
+var _main_astar: AStar3D
+func _main_graph() -> AStar3D:
+	if _main_astar == null and ui.map.astar:
+		_main_astar = AStar3D.new()
+		for key: int in ui.map._lanes:
+			var a := key / 65536
+			var b := key % 65536
+			for id in [a, b]:
+				if not _main_astar.has_point(id):
+					_main_astar.add_point(id, ui.map.astar.get_point_position(id))
+			_main_astar.connect_points(a, b, false)
+	return _main_astar
+
+## A route for car c from main-road point from_id, staying on the main roads; false when none.
+func _give_main_route(c: Car, from_id: int) -> bool:
+	var g := _main_graph()
+	if g == null or not g.has_point(from_id):
+		return false
+	# the carriageways are one-way and broken at the map's edges: walk what is reachable from here
+	# (breadth first, up to 400 points) and pick a goal 200-900 m away among those
+	var p := g.get_point_position(from_id)
+	var seen := {from_id: true}
+	var queue: Array = [from_id]
+	var goals: Array = []
+	var best := -1
+	var best_d := 0.0
+	while not queue.is_empty() and seen.size() < 400:
+		var cur: int = queue.pop_front()
+		for nb in g.get_point_connections(cur):
+			if seen.has(nb):
+				continue
+			seen[nb] = true
+			queue.append(nb)
+			var dn := g.get_point_position(nb).distance_to(p)
+			if dn > 200.0 and dn < 900.0:
+				goals.append(nb)
+			if dn > best_d:
+				best_d = dn
+				best = nb
+	if goals.is_empty() and best_d > 120.0:
+		goals.append(best)
+	for t in mini(goals.size(), 6):
+		var to: int = goals[_srng.randi() % goals.size()]
+		var ids := g.get_id_path(from_id, to)
+		if ids.size() < 2:
+			continue
+		var route := PackedVector3Array()
+		var side := PackedFloat32Array()
+		for k in ids.size():
+			route.append(g.get_point_position(ids[k]))
+			if k > 0:
+				side.append(ui.map.lane_shift(ids[k - 1], ids[k]))
+		c.path = route
+		c.path_side = side
+		c.path_i = 0
+		c.path_s = 0.0
+		return true
+	return false
+
+## A main-road point between lo and hi metres from p, or -1.
+func _main_point_near(p: Vector3, lo: float, hi: float) -> int:
+	var g := _main_graph()
+	if g == null or g.get_point_count() == 0:
+		return -1
+	var ids := g.get_point_ids()
+	for t in 32:
+		var id: int = ids[_srng.randi() % ids.size()]
+		var q := g.get_point_position(id)
+		var d := Vector2(q.x - p.x, q.z - p.z).length()
+		if d > lo and d < hi:
+			return id
+	return -1
+
+func _update_special_traffic(delta: float) -> void:
+	if special_cars.is_empty() or ui.map.astar == null:
+		return
+	_special_clock += delta
+	var pp := player.global_position
+	var hour := day_night.hour if day_night else 12.0
+	var limit := special_cars.size() if street_active >= STREET_CARS else special_cars.size() / 2
+	var placed := 0
+	for k in special_cars.size():
+		var c: Car = special_cars[k]
+		if c.mode != Car.Mode.TRAFFIC or c.knock != Vector3.ZERO:
+			continue
+		var under := c.global_position.y < -40.0
+		var dist := Vector2(c.global_position.x - pp.x, c.global_position.z - pp.z).length()
+		if not under and (dist > 360.0 or c.path.size() < 2):
+			c.path = PackedVector3Array()   # out of sight: back under the world, it asks again later
+			c.global_position = Vector3(0, -50, 0)
+			c.speed = 0.0
+			c.set_meta("next_try", _special_clock + SPECIAL_TRY)
+			continue
+		if not under or k >= limit or placed > 0 or _special_clock < float(c.get_meta("next_try", 0.0)):
+			continue
+		c.set_meta("next_try", _special_clock + SPECIAL_TRY)
+		if _srng.randf() >= CarModels.traffic_chance(c.model, hour):
+			continue
+		var main_only: bool = CarModels.traffic_rule(c.model).get("main_only", false)
+		var id := _main_point_near(pp, 110.0, 260.0) if main_only else _street_point_near(pp, 110.0, 260.0, true, view_dir)
+		var ok := id >= 0 and (_give_main_route(c, id) if main_only else _give_route(c, id))
+		if ok:
+			c.global_position = c.path[0]
+			c._side = -1.0
+			c.speed = c.cruise
+			c.rejoin = 1.0
+			placed += 1
+
 func _street_points() -> PackedInt64Array:
 	if _street_ids.is_empty() and ui.map.astar:
 		_street_ids = ui.map.astar.get_point_ids()
@@ -818,6 +955,12 @@ func _give_route(c: Car, from_id: int) -> bool:
 
 ## Car: called at the end of a route.
 func next_route(c: Car) -> void:
+	if CarModels.traffic_rule(c.model).get("main_only", false):
+		# Phase 10cj: a bus keeps to the main roads; with no main route left it waits under the world
+		var g := _main_graph()
+		if g == null or not _give_main_route(c, g.get_closest_point(c.global_position)):
+			c.path = PackedVector3Array()
+		return
 	var from := ui.map.astar.get_closest_point(c.global_position)
 	if not _give_route(c, from):
 		c.path = PackedVector3Array()
@@ -1028,6 +1171,7 @@ func _process_timed(delta: float) -> void:
 			ui.clock_text = day_night.clock_fa()
 	var t_tr := Time.get_ticks_usec()
 	_update_street_traffic(delta)
+	_update_special_traffic(delta)
 	var t_amb := Time.get_ticks_usec()
 	_update_ambience(delta)
 	if Profiler.on:   # Phase 10aa: moved from 'main' to their own parts
@@ -3299,6 +3443,8 @@ func _smoke() -> void:
 		nc_err = _parked_lamps_test()
 	if nc_err == "":
 		nc_err = _street_swap_test()
+	if nc_err == "":
+		nc_err = await _extra_cars_test()
 	if nc_err != "":
 		push_error("SMOKE FAIL: " + nc_err)
 		get_tree().quit(1)
@@ -3723,6 +3869,83 @@ func _new_cars_test() -> String:
 		print("SMOKE NEWCAR %s file=%s wheels=%d parked=yes drives=%s traffic_pool=%s" % [m, file, wheels, moved, pool.has(m)])
 		if wheels != 4 or not moved or not pool.has(m):
 			return "new car %s: wheels=%d drives=%s pool=%s" % [m, wheels, moved, pool.has(m)]
+	return ""
+
+## Phase 10cj step 2 smoke: one line per new model (models_sk, models_muse): it builds, its body is
+## its real length (front to back along Z) and not wider than long, a model with its own wheels has two
+## at the front (-Z), it drives, and its top speed is the owner's. Then the traffic rules.
+const EXTRA_TOP := {"paykan": 120, "citybus": 85, "garbage": 80, "ambulance": 140, "firetruck": 140,
+	"p3008": 200, "fairlady": 210, "dodge": 320, "vgt": 330}
+func _extra_cars_test() -> String:
+	var pride_top := float(CarModels.spec("pride")["top_kmh"])
+	var spot := player.global_position + Vector3(0, 0, 0)
+	for m: String in CarModels.extra_names():
+		var sp: Dictionary = CarModels.spec(m)
+		var path := "res://assets/%s/%s.glb" % [CarModels.EXTRA_DIRS[sp["dir"]], sp["file"]]
+		if not ResourceLoader.exists(path):
+			return "extra car %s: %s missing" % [m, path]
+		var c := Car.new()
+		add_child(c)
+		c.setup(m, CarModels.PAINTS[1])
+		c.global_position = spot + Vector3(0, 0, -400.0)
+		var box: AABB = c.visual.get_meta("box") if c.visual.has_meta("box") else AABB()
+		var L: float = sp["len"]
+		var len_ok := absf(box.size.z - L) < L * 0.12 and box.size.x < box.size.z and box.size.y > 0.5
+		var spin: Array = c.visual.get_meta("spin") if c.visual.has_meta("spin") else []
+		var fronts := 0
+		for w: Dictionary in spin:
+			if w.get("front", false):
+				fronts += 1
+		var wheels_ok := spin.is_empty() or (spin.size() == 4 and fronts == 2)
+		c.mode = Car.Mode.PLAYER
+		c.no_tip = true
+		for i in 30:
+			c.drive(1.0, 0.0, 1.0 / 60.0)
+		var drives := c.speed > 0.5
+		var top := float(sp["top_kmh"])
+		var top_ok: bool = not EXTRA_TOP.has(m) or is_equal_approx(top, float(EXTRA_TOP[m]))
+		if not sp.get("heavy", false) and not sp.get("work", false) and top < pride_top:
+			top_ok = false   # the Pride stays the slowest car
+		print("SMOKE EXTRACAR %s dir=%s len=%.2f/%.2f wid=%.2f h=%.2f wheels=%d front=%d drives=%s top=%d ok=%s" % [
+			m, sp["dir"], box.size.z, L, box.size.x, box.size.y, spin.size(), fronts, drives, int(top), len_ok and wheels_ok and drives and top_ok])
+		c.queue_free()
+		if not (len_ok and wheels_ok and drives and top_ok):
+			return "extra car %s: len %.2f/%.2f wid %.2f wheels %d front %d drives %s top %d" % [m, box.size.z, L, box.size.x, spin.size(), fronts, drives, int(top)]
+	await get_tree().process_frame
+	# traffic rules
+	var sb_night := CarModels.traffic_chance("schoolbus", 3.0)
+	var sb_morning := CarModels.traffic_chance("schoolbus", 7.5)
+	var sb_noon := CarModels.traffic_chance("schoolbus", 13.0)
+	var gb_early := CarModels.traffic_chance("garbage", 6.0)
+	var gb_day := CarModels.traffic_chance("garbage", 14.0)
+	var rare := maxf(CarModels.traffic_chance("dodge", 12.0), CarModels.traffic_chance("vgt", 12.0))
+	var g := _main_graph()
+	var bus: Car = null
+	for c: Car in special_cars:
+		if c.model == "citybus":
+			bus = c
+			break
+	var on_main := false
+	if bus != null and g != null:
+		var id := _main_point_near(player.global_position, 0.0, 1.0e6)
+		if id >= 0 and _give_main_route(bus, id):
+			on_main = true
+			for k in range(1, bus.path.size()):
+				var a := ui.map.astar.get_closest_point(bus.path[k - 1])
+				var b := ui.map.astar.get_closest_point(bus.path[k])
+				if ui.map.lane_shift(a, b) == 0.0 and not ui.map._lanes.has(a * 65536 + b):
+					on_main = false
+			bus.path = PackedVector3Array()
+	var no_police := not CarModels.EXTRA.has("police") and not CarModels.MODELS.has("police")
+	var tip_ok := true
+	for c: Car in special_cars:
+		tip_ok = tip_ok and c.mode == Car.Mode.TRAFFIC   # traffic never tips (Car tips in PLAYER mode only)
+	var rules_ok := sb_night == 0.0 and sb_morning > 0.5 and sb_noon > 0.5 and gb_early > 3.0 * gb_day and rare < 0.05 \
+		and on_main and no_police and tip_ok and special_cars.size() == CarModels.traffic_specials().size()
+	print("SMOKE TRAFFICRULES specials=%d main_nodes=%d bus_on_main=%s school 3h=%.2f 7h30=%.2f 13h=%.2f garbage 6h=%.2f 14h=%.2f rare=%.3f no_police=%s ok=%s" % [
+		special_cars.size(), g.get_point_count() if g else 0, on_main, sb_night, sb_morning, sb_noon, gb_early, gb_day, rare, no_police, rules_ok])
+	if not rules_ok:
+		return "traffic rules"
 	return ""
 
 ## Phase 10aa: script time of this part for the HUD's cpu-by-part line (Profiler.part_line).

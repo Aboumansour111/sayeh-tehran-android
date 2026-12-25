@@ -80,6 +80,23 @@ const HANDLING := {
 	"xantia":     {"grip": 9.3, "roll": 0.0070, "lift": 6.5, "flip": 8.8, "flip_kmh": 90},
 	"benz190":    {"grip": 11.5, "roll": 0.0045, "lift": 9.5, "flip": 99.0, "flip_kmh": 0},
 	"porsche930": {"grip": 12.5, "roll": 0.0040, "lift": 10.5, "flip": 99.0, "flip_kmh": 0},
+	# Phase 10cj step 2: the new models. Tall heavy vehicles tip early; the fast cars hold the road best.
+	"paykan":        {"grip": 8.0, "roll": 0.0110, "lift": 4.8, "flip": 6.8, "flip_kmh": 55},
+	"paykan_pickup": {"grip": 7.8, "roll": 0.0120, "lift": 4.5, "flip": 6.5, "flip_kmh": 55},
+	"citybus":       {"grip": 6.0, "roll": 0.0140, "lift": 3.6, "flip": 5.0, "flip_kmh": 40},
+	"citybus_muse":  {"grip": 6.0, "roll": 0.0140, "lift": 3.6, "flip": 5.0, "flip_kmh": 40},
+	"schoolbus":     {"grip": 6.0, "roll": 0.0140, "lift": 3.6, "flip": 5.0, "flip_kmh": 40},
+	"garbage":       {"grip": 5.8, "roll": 0.0150, "lift": 3.4, "flip": 4.8, "flip_kmh": 40},
+	"firetruck":     {"grip": 6.2, "roll": 0.0135, "lift": 3.8, "flip": 5.2, "flip_kmh": 45},
+	"towtruck":      {"grip": 6.5, "roll": 0.0130, "lift": 4.0, "flip": 5.6, "flip_kmh": 45},
+	"ambulance":     {"grip": 7.0, "roll": 0.0125, "lift": 4.2, "flip": 6.0, "flip_kmh": 50},
+	"rdserv":        {"grip": 7.2, "roll": 0.0120, "lift": 4.4, "flip": 6.2, "flip_kmh": 50},
+	"postvan":       {"grip": 7.2, "roll": 0.0120, "lift": 4.4, "flip": 6.2, "flip_kmh": 50},
+	"taxi_sk":       {"grip": 9.0, "roll": 0.0080, "lift": 6.2, "flip": 8.4, "flip_kmh": 85},
+	"p3008":         {"grip": 10.0, "roll": 0.0065, "lift": 7.0, "flip": 9.4, "flip_kmh": 110},
+	"fairlady":      {"grip": 11.0, "roll": 0.0050, "lift": 9.0, "flip": 99.0, "flip_kmh": 0},
+	"dodge":         {"grip": 12.0, "roll": 0.0042, "lift": 10.0, "flip": 99.0, "flip_kmh": 0},
+	"vgt":           {"grip": 13.5, "roll": 0.0030, "lift": 12.0, "flip": 99.0, "flip_kmh": 0},
 }
 const HANDLING_DEFAULT := {"grip": 9.0, "roll": 0.0080, "lift": 6.2, "flip": 8.4, "flip_kmh": 85}
 static func handling(model: String) -> Dictionary:
@@ -88,6 +105,8 @@ static func handling(model: String) -> Dictionary:
 static func spec(model: String) -> Dictionary:
 	if VANS.has(model):
 		return VANS[model]
+	if EXTRA.has(model):
+		return EXTRA[model]
 	return BIKES[model] if BIKES.has(model) else (PREMIUM[model] if PREMIUM.has(model) else MODELS[model])
 
 ## Lamp glow 0 (day) .. 1 (night).
@@ -348,6 +367,10 @@ static func _far_mesh(root: Node3D, body: Array, spin: Array) -> ArrayMesh:
 				painted = true
 				continue
 			var col := Color(0.5, 0.5, 0.5)
+			if mat is BaseMaterial3D and (mat as BaseMaterial3D).vertex_color_use_as_albedo \
+					and mi.mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_COLOR:
+				rest.append_from(_vc_surface(mi.mesh, s), 0, xf)   # Phase 10cj: Muse cars keep their vertex colours
+				continue
 			if mat is BaseMaterial3D:
 				var b := mat as BaseMaterial3D
 				if b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
@@ -401,6 +424,16 @@ static func _blob_mesh() -> QuadMesh:
 		_blob.orientation = PlaneMesh.FACE_Y
 		_blob.material = mat
 	return _blob     # model -> {"mesh": ArrayMesh, "shadow": ArrayMesh, "paint": [surface ids]}
+
+static var _opaques := {}
+## Phase 10cj: a solid body material the export marked alpha blend (the ambulance), drawn opaque.
+static func _opaque_mat(src: BaseMaterial3D) -> BaseMaterial3D:
+	var key := src.get_instance_id()
+	if not _opaques.has(key):
+		var nm: BaseMaterial3D = src.duplicate()
+		nm.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+		_opaques[key] = nm
+	return _opaques[key]
 
 static func _paint_mat(src: BaseMaterial3D, col: Color, two_sided: bool) -> BaseMaterial3D:
 	var key := "%d|%s|%s" % [src.get_instance_id(), col.to_html(), two_sided]
@@ -485,6 +518,19 @@ static func set_flat_lamps(night: float) -> void:
 		if String(key).begins_with("headl"):
 			(_flats[key] as StandardMaterial3D).emission_energy_multiplier = g
 
+## Phase 10cj: surface s of mesh with only position, normal, index and its own vertex colours.
+static func _vc_surface(mesh: Mesh, s: int) -> ArrayMesh:
+	var a := mesh.surface_get_arrays(s)
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = a[Mesh.ARRAY_VERTEX]
+	out[Mesh.ARRAY_NORMAL] = a[Mesh.ARRAY_NORMAL]
+	out[Mesh.ARRAY_INDEX] = a[Mesh.ARRAY_INDEX]
+	out[Mesh.ARRAY_COLOR] = a[Mesh.ARRAY_COLOR]
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return am
+
 ## Surface s of mesh with only position, normal and index, every vertex coloured col.
 static func _coloured(mesh: Mesh, s: int, col: Color) -> ArrayMesh:
 	var a := mesh.surface_get_arrays(s)
@@ -548,18 +594,128 @@ const PREMIUM := {
 	"porsche930": {"top_kmh": 300, "fa": "توربو ۷۵", "len": 4.29, "wid": 1.78, "wheel_r": 0.32, "file": "porsche930", "front_pos_z": true, "paint": [], "pitch": 1.05, "speed": 1.8, "accel": 2.0},
 }
 
+## Phase 10cj step 2: the owner's Sketchfab picks (assets/models_sk, CC-BY / CC-BY-NC, see CREDITS.md)
+## and the Muse pack (assets/models_muse). Kept out of MODELS so the everyday traffic and the parked rows
+## never pick them at random: TRAFFIC_RULES says when and where each one drives (main.gd special cars).
+## dir: "sk" or "muse". yaw: degrees the source model is turned on the ground before it is measured (some
+## of the civil pack lie diagonally); the 3008's wheels are 20 loose parts, so they stay in the body too. heavy / work: buses, trucks and work vans (slower than the Pride is fine). no_wheels: the wheels are part of the body mesh (none borrowed, none
+## spin). no_doors: no front door split off the shell (buses, trucks). opaque: materials exported as alpha
+## blend that are really solid paint (drawn opaque, so they sort and cast shadows). Muse files carry LOD0
+## and LOD1 in one file; only LOD0 is kept (the far body is CarModels' own far mesh).
+const EXTRA := {
+	# civil pack (models_sk)
+	"citybus": {"top_kmh": 85, "fa": "اتوبوس شهری", "dir": "sk", "file": "civil_citybus", "len": 12.0, "wid": 2.55, "wheel_r": 0.50, "front_pos_z": true, "paint": [], "pitch": 0.62, "speed": 0.7, "accel": 0.45, "no_wheels": true, "no_doors": true, "heavy": true},
+	"garbage": {"top_kmh": 80, "fa": "کامیون زباله", "dir": "sk", "file": "civil_garbage_truck", "yaw": -35.0, "len": 8.0, "wid": 2.50, "wheel_r": 0.50, "front_pos_z": true, "paint": [], "pitch": 0.6, "speed": 0.65, "accel": 0.4, "no_wheels": true, "no_doors": true, "heavy": true},
+	"ambulance": {"top_kmh": 140, "fa": "آمبولانس", "dir": "sk", "file": "civil_ambulance", "yaw": -71.0, "len": 6.0, "wid": 2.30, "wheel_r": 0.40, "front_pos_z": true, "paint": [], "pitch": 0.85, "speed": 0.95, "accel": 0.8, "no_wheels": true, "no_doors": true, "opaque": ["ambulance"]},
+	"firetruck": {"top_kmh": 140, "fa": "آتش‌نشانی", "dir": "sk", "file": "civil_fire_truck", "yaw": 34.0, "len": 9.0, "wid": 2.50, "wheel_r": 0.50, "front_pos_z": true, "paint": [], "pitch": 0.6, "speed": 0.9, "accel": 0.6, "no_wheels": true, "no_doors": true, "heavy": true},
+	"towtruck": {"top_kmh": 90, "fa": "یدک‌کش", "dir": "sk", "file": "civil_towtruck", "yaw": -71.0, "len": 7.0, "wid": 2.40, "wheel_r": 0.45, "front_pos_z": false, "paint": [], "pitch": 0.65, "speed": 0.75, "accel": 0.5, "no_wheels": true, "no_doors": true, "heavy": true},
+	"rdserv": {"top_kmh": 90, "fa": "خودروی امداد جاده", "dir": "sk", "file": "civil_rdservtruck", "len": 5.3, "wid": 2.00, "wheel_r": 0.42, "front_pos_z": false, "paint": [], "pitch": 0.75, "speed": 0.8, "accel": 0.6, "no_wheels": true, "no_doors": true, "work": true},
+	"postvan": {"top_kmh": 90, "fa": "ون پست", "dir": "sk", "file": "civil_postvan", "yaw": 72.5, "len": 5.0, "wid": 2.00, "wheel_r": 0.38, "front_pos_z": false, "paint": [], "pitch": 0.8, "speed": 0.8, "accel": 0.6, "no_wheels": true, "no_doors": true, "work": true},
+	"schoolbus": {"top_kmh": 85, "fa": "اتوبوس مدرسه", "dir": "sk", "file": "civil_school_bus", "yaw": 71.5, "len": 9.0, "wid": 2.40, "wheel_r": 0.48, "front_pos_z": true, "paint": [], "pitch": 0.62, "speed": 0.7, "accel": 0.45, "no_wheels": true, "no_doors": true, "heavy": true},
+	"taxi_sk": {"top_kmh": 160, "fa": "تاکسی", "dir": "sk", "file": "civil_taxi", "yaw": 41.0, "len": 4.8, "wid": 1.95, "wheel_r": 0.33, "front_pos_z": false, "paint": [], "pitch": 0.95, "speed": 0.95, "accel": 0.9, "no_wheels": true},
+	# fast cars (models_sk), drivable; very rare in traffic
+	"p3008": {"top_kmh": 200, "fa": "پژو ۳۰۰۸", "dir": "sk", "file": "car_peugeot3008", "len": 4.45, "wid": 1.84, "wheel_r": 0.35, "front_pos_z": true, "paint": ["CarPaint_Flip1"], "pitch": 1.05, "speed": 1.12, "accel": 1.15, "no_wheels": true},
+	"fairlady": {"top_kmh": 210, "fa": "فرلیدی ۲۴۰زد", "dir": "sk", "file": "car_fairlady_z", "len": 4.1, "wid": 1.63, "wheel_r": 0.30, "front_pos_z": true, "paint": [], "pitch": 1.1, "speed": 1.15, "accel": 1.2, "no_wheels": true},
+	"dodge": {"top_kmh": 320, "fa": "دوج دیمن", "dir": "sk", "file": "car_dodge_demon", "len": 5.0, "wid": 1.92, "wheel_r": 0.36, "front_pos_z": true, "paint": [], "pitch": 0.9, "speed": 1.7, "accel": 1.9, "no_wheels": true},
+	"vgt": {"top_kmh": 330, "fa": "پژو ویژن جی‌تی", "dir": "sk", "file": "car_peugeot_vgt", "len": 4.8, "wid": 2.00, "wheel_r": 0.36, "front_pos_z": true, "paint": [], "pitch": 1.2, "speed": 1.8, "accel": 2.0, "no_wheels": true},
+	# Muse pack (models_muse): front -Z, origin on the floor, own wheels (Wheel_FL..RR) and doors
+	"paykan": {"top_kmh": 120, "fa": "پیکان", "dir": "muse", "file": "paykan_sedan", "len": 4.28, "wid": 1.62, "wheel_r": 0.30, "front_pos_z": false, "paint": [], "pitch": 0.92, "speed": 0.85, "accel": 0.8,
+		"door_nodes": {"L": ["Door_Left"], "R": ["Door_Right"]}},
+	"paykan_pickup": {"top_kmh": 110, "fa": "پیکان وانت", "dir": "muse", "file": "paykan_pickup", "len": 4.32, "wid": 1.62, "wheel_r": 0.30, "front_pos_z": false, "paint": [], "pitch": 0.9, "speed": 0.82, "accel": 0.78, "work": true,
+		"door_nodes": {"L": ["Door_Left"], "R": ["Door_Right"]}},
+	"citybus_muse": {"top_kmh": 85, "fa": "اتوبوس شهری", "dir": "muse", "file": "city_bus", "len": 12.0, "wid": 2.55, "wheel_r": 0.50, "front_pos_z": false, "paint": [], "pitch": 0.62, "speed": 0.7, "accel": 0.45, "no_doors": true, "heavy": true},
+}
+const EXTRA_DIRS := {"sk": "models_sk", "muse": "models_muse"}
+
+## Phase 10cj step 2 (owner's traffic rules): chance per try (a free street car slot asks about every
+## 20 s) that the special car drives now, by the hour. Buses only on the main roads (the divided avenues;
+## the map has no BRT lane), the garbage truck mostly early morning, ambulance, fire truck and tow truck
+## rare, the school bus mornings and midday, the Dodge and the Vision GT very rare. Muse cars join the
+## traffic in step 6. Traffic never tips over (Car only tips in PLAYER mode).
+const TRAFFIC_RULES := {
+	"citybus":   {"main_only": true, "count": 2},
+	"garbage":   {},
+	"ambulance": {},
+	"firetruck": {},
+	"towtruck":  {},
+	"schoolbus": {},
+	"postvan":   {},
+	"taxi_sk":   {},
+	"p3008":     {},
+	"fairlady":  {},
+	"dodge":     {},
+	"vgt":       {},
+}
+
+static func extra_names() -> Array:
+	return EXTRA.keys()
+
+## The special cars main.gd keeps for the street traffic, one entry per car (a model with count 2 twice).
+static func traffic_specials() -> Array:
+	var out: Array = []
+	for m: String in TRAFFIC_RULES:
+		for i in int((TRAFFIC_RULES[m] as Dictionary).get("count", 1)):
+			out.append(m)
+	return out
+
+static func traffic_rule(model: String) -> Dictionary:
+	return TRAFFIC_RULES.get(model, {})
+
+## Chance 0..1 that the special car `model` is on the streets at hour h (0..24).
+static func traffic_chance(model: String, h: float) -> float:
+	h = fposmod(h, 24.0)
+	match model:
+		"citybus":
+			return 0.75 if h >= 5.5 and h < 23.0 else 0.1
+		"garbage":
+			if h >= 4.5 and h < 8.5:
+				return 0.85   # early morning rounds
+			return 0.25 if h >= 22.0 or h < 4.5 else 0.06
+		"schoolbus":
+			return 0.8 if (h >= 6.5 and h < 8.5) or (h >= 12.0 and h < 14.5) else 0.0
+		"ambulance":
+			return 0.06
+		"firetruck":
+			return 0.04
+		"towtruck":
+			return 0.06
+		"postvan":
+			return 0.4 if h >= 8.0 and h < 18.0 else 0.05
+		"taxi_sk":
+			return 0.35
+		"p3008":
+			return 0.3
+		"fairlady":
+			return 0.08
+		"dodge":
+			return 0.02
+		"vgt":
+			return 0.015
+	return 0.0
+
 static func model_names() -> Array:
 	return MODELS.keys()
 
 static func premium_names() -> Array:
 	return PREMIUM.keys()
 
-static func _scene(file: String) -> PackedScene:
+static func _scene(file: String, extra_dir := "") -> PackedScene:
 	if not _scenes.has(file):
 		# Phase 9j: the classy cars live in assets/cars_v2 (assets/cars is kept as it is)
 		var dir := "cars_v2" if V2_FILES.has(file) else "cars"
+		if extra_dir != "":
+			dir = EXTRA_DIRS[extra_dir]   # Phase 10cj: models_sk / models_muse
 		_scenes[file] = load("res://assets/%s/%s.glb" % [dir, file])
 	return _scenes[file]
+
+## Phase 10cj: a Muse file holds LOD0 and LOD1 side by side; LOD1 roots (and anything named *_LOD1) go.
+static func _drop_lod1(n: Node) -> void:
+	for c in n.get_children():
+		if String(c.name).ends_with("_LOD1"):
+			n.remove_child(c)
+			c.free()
+		else:
+			_drop_lod1(c)
 
 static func _meshes(n: Node, out: Array) -> void:
 	if n is MeshInstance3D:
@@ -583,13 +739,17 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 		return _build_bike(model)
 	if VANS.has(model):
 		return _build_van(model)
-	var m: Dictionary = PREMIUM[model] if PREMIUM.has(model) else MODELS[model]
+	var m: Dictionary = spec(model)
 	var root := Node3D.new()
 	var pivot := Node3D.new()
 	pivot.name = "Model"
 	root.add_child(pivot)
-	var inst: Node3D = _scene(m["file"]).instantiate()
+	var inst: Node3D = _scene(m["file"], m.get("dir", "")).instantiate()
 	pivot.add_child(inst)
+	if m.get("dir", "") == "muse":
+		_drop_lod1(inst)
+	if m.has("yaw"):
+		inst.rotation.y = deg_to_rad(float(m["yaw"]))   # Phase 10cj: lay a diagonal source model straight
 	_strip_custom(inst)
 	var meshes: Array = []
 	_meshes(inst, meshes)
@@ -614,6 +774,9 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 					var ds: BaseMaterial3D = mat.duplicate()
 					ds.cull_mode = BaseMaterial3D.CULL_DISABLED
 					mi.set_surface_override_material(s, ds)
+				for key in m.get("opaque", []):
+					if mat.resource_name == key and mat is BaseMaterial3D and mi.get_surface_override_material(s) == null:
+						mi.set_surface_override_material(s, _opaque_mat(mat as BaseMaterial3D))
 				for key in m["paint"]:
 					if mat.resource_name.contains(key) and mat is BaseMaterial3D:
 						mi.set_surface_override_material(s, _paint_mat(mat, body_col, m.get("two_sided", false)))
@@ -642,7 +805,8 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 	var lift: float = m.get("clearance", 0.0)
 	pivot.position = Vector3(off.x, -aabb.position.y * k + lift, off.z)
 	var height := aabb.size.y * k + lift
-	_find_wheels(inst, spin)
+	if not m.get("no_wheels", false):
+		_find_wheels(inst, spin)   # Phase 10cj: no_wheels models keep wheels (or wheel parts) in the body
 	# Front wheels (root-space z < 0) also steer, about the car's up axis expressed in the wheel's frame.
 	for w: Dictionary in spin:
 		var g: Node3D = w["node"]
@@ -651,7 +815,7 @@ static func build(model: String, paint: Color, taxi := false) -> Node3D:
 		w["front"] = centre_root.z < 0.0
 		var parent_to_root := pivot.transform * _rel_xform(g, pivot) * g.transform.affine_inverse()
 		w["up"] = (parent_to_root.basis.inverse() * Vector3.UP).normalized()
-	if spin.is_empty():
+	if spin.is_empty() and not m.get("no_wheels", false):
 		_borrow_wheels(root, m, spin)
 	root.set_meta("spin", spin)
 	_merge_body(root, pivot, spin, model, body_col, m.get("two_sided", false))
@@ -741,7 +905,7 @@ static func _merge_body(root: Node3D, pivot: Node3D, spin: Array, model: String,
 			"y0": bb.position.y + bb.size.y * float(cfg.get("door_y0", 0.18)), "y1": bb.position.y + bb.size.y * float(cfg.get("door_y1", 0.93)),
 			"xl": bb.position.x + bb.size.x * float(cfg.get("door_side", DOOR_SIDE)), "xr": bb.end.x - bb.size.x * float(cfg.get("door_side", DOOR_SIDE))}
 		var names: Dictionary = cfg.get("door_nodes", {})
-		zone["names_only"] = not names.is_empty()
+		zone["names_only"] = not names.is_empty() or cfg.get("no_doors", false)
 		var groups := {"": [{}, {}, {}], "L": [{}, {}, {}], "R": [{}, {}, {}]}   # tools, mats, paint keys
 		var dbox := {"L": [], "R": []}
 		var shadow := SurfaceTool.new()

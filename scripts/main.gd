@@ -538,6 +538,13 @@ func _warm_up() -> void:
 		var wbm := c.get_node_or_null("Body") as MeshInstance3D
 		if wbm and wbm.mesh is ArrayMesh:
 			CarDamage.prewarm(wbm.mesh as ArrayMesh)
+		# Phase 10cj 4b: the damaged-paint shader drawn on this very body once, so the first hit in
+		# this model compiles nothing (the crash lag on the phone, build 297)
+		if wbm:
+			for si in wbm.get_surface_override_material_count():
+				var pm := wbm.get_surface_override_material(si)
+				if pm is BaseMaterial3D and pm.has_meta("paint"):
+					wbm.set_surface_override_material(si, Car._paint_mat_for(pm as BaseMaterial3D))
 		await get_tree().process_frame
 	for pm in Person.MODELS + [Person.PLAYER_MODEL]:
 		BootTrace.mark("warm person " + str(pm))
@@ -2701,10 +2708,18 @@ func _crash_test() -> String:
 	for t0 in others:
 		c.add_collision_exception_with(t0)
 	c.add_collision_exception_with(player)
+	var hit_ms := 0.0
+	var tgt_v := 0.0
 	for i in 150:
+		var t0 := Time.get_ticks_usec()
+		var before_hit: bool = float(crashes[0]) == 0.0
 		c.drive(1.0, 0.0, 1.0 / 60.0)
+		if before_hit and float(crashes[0]) > 0.0:
+			hit_ms = (Time.get_ticks_usec() - t0) / 1000.0
 		if crashes[0] == 0.0:
 			hit_speed = c.speed
+		else:
+			tgt_v = maxf(tgt_v, tgt.knock.length())
 		await get_tree().physics_frame
 	c.crashed.disconnect(on_crash)
 	for t0 in others:
@@ -2715,8 +2730,13 @@ func _crash_test() -> String:
 	var ahead := (c.global_position - tgt.global_position).dot(fwd)
 	print("CRASH: hit at %.1f m/s (impact %.1f), parked car shoved %.2f m, turned %.0f deg; 405 now %.1f m/s, %.1f m behind its centre"
 		% [hit_speed, crashes[0], moved, rad_to_deg(turned), c.speed, -ahead])
+	# Phase 10cj 4b: the frame of the hit stays short (no hit-stop, no first-time build) and the parked
+	# car is pushed at a believable speed
+	print("SMOKE CRASH hit_frame_ms=%.1f other_v=%.1f max=%.1f time_scale=%.2f" % [hit_ms, tgt_v, Car.KNOCK_MAX, Engine.time_scale])
 	if crashes[0] < 3.0:
 		return "crash test: no impact registered"
+	if tgt_v > Car.KNOCK_MAX + 0.01 or Engine.time_scale != 1.0 or hit_ms > 60.0:
+		return "crash test: hit frame %.1f ms, other car %.1f m/s, time scale %.2f" % [hit_ms, tgt_v, Engine.time_scale]
 	if moved < 1.0:
 		return "crash test: parked car was not shoved"
 	if ahead > 0.0:
@@ -3864,7 +3884,35 @@ func _rollover_test() -> String:
 		c.queue_free()
 	if not got["pride"] or got["benz190"] or got["traffic"]:
 		return "rollover: pride=%s benz190=%s traffic=%s" % [got["pride"], got["benz190"], got["traffic"]]
+	# Phase 10cj step 4b: how often the cheap Iranian cars tip over, over a sweep of speeds (60..140
+	# km/h) and wheel inputs (0.3..1.0) held for 1.5 s. Before 4b this was ROLL_RATE_OLD of the tries.
+	var tries := 0
+	var flips := 0
+	for m in ROLL_SWEEP_MODELS:
+		for kmh in range(60, 150, 10):
+			for st10 in range(3, 11):
+				var c := Car.new()
+				add_child(c)
+				c.setup(m, Color(0.8, 0.8, 0.8), false)
+				c.world = self
+				c.global_transform = Transform3D(Basis(), Vector3(9000, 0, 9000))
+				c.mode = Car.Mode.PLAYER
+				c.speed = float(kmh) / 3.6
+				var f := false
+				for i in 90:
+					c.drive(0.3, float(st10) / 10.0, 1.0 / 60.0)
+					f = f or c.flipped
+				tries += 1
+				flips += 1 if f else 0
+				c.queue_free()
+	var rate := float(flips) / float(tries)
+	print("SMOKE ROLLOVER sweep flips=%d tries=%d rate=%.3f old=%.3f ratio=%.2f" % [flips, tries, rate, ROLL_RATE_OLD, rate / ROLL_RATE_OLD])
+	if rate / ROLL_RATE_OLD > 0.3 or flips == 0:
+		return "rollover sweep: rate %.3f (old %.3f)" % [rate, ROLL_RATE_OLD]
 	return ""
+
+const ROLL_SWEEP_MODELS := ["pride", "paykan", "paykan_pickup", "tondar", "206", "405", "pars", "samand", "taxi_sk"]
+const ROLL_RATE_OLD := 0.812   # build 297 (1898496): 526 of 648 tries
 
 func _new_cars_test() -> String:
 	var pool := CarModels.model_names()

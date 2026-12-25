@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "d1"
+line = "free"
+kind = "follow"
+title = "روز اسباب‌کشی"
+intro = "خانوادهٔ رضایی امروز اسباب‌کشی دارند. وانت اثاثشان جلو می‌رود و جعبه‌های شکستنی پیش توست. آقای رضایی: «پشت سر وانت بیا، آدرس خانهٔ تازه را بلد نیستی.»"
+objective = "پشت سر وانت آبی بمان تا به خانهٔ تازه برسید."
+start = "azadi_south"
+goal = "apadana"
+goal_fa = "آپادانا"
+outro = "جعبه‌ها سالم رسید و خانم رضایی یک لیوان شربت آورد."
+time = 300.0
+reward = 160
+rep = 2
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a2")
+enabled = true
+repeatable = true
+max_damage = 0.0
+stops = PackedStringArray()
+time_bonus = false

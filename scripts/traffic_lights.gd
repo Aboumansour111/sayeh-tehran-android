@@ -104,6 +104,84 @@ static func state(ji: int, phase: int) -> int:
 		return 0
 	return 1 if t < GREEN + AMBER else 2
 
+## Phase 10aq: stop lines for cars that drive by hand (the player, a mission's lead car). Built once per
+## junction from the route graph: [stop point (x, z), approach direction (x, z), phase] for each row.
+static var _lines := {}
+
+static func _stop_lines(ji: int, astar: AStar3D) -> Array:
+	if _lines.has(ji):
+		return _lines[ji]
+	var out := []
+	for r: Array in rows[ji]:
+		var a := int(r[0])
+		var b := int(r[1])
+		if not (astar.has_point(a) and astar.has_point(b)):
+			continue
+		var pa := astar.get_point_position(a)
+		var pb := astar.get_point_position(b)
+		var dir := Vector2(pb.x - pa.x, pb.z - pa.z)
+		if dir.length() < 0.5:
+			continue
+		dir = dir.normalized()
+		out.append([Vector2(pb.x, pb.z) - dir * float(r[3]), dir, int(r[2])])
+	_lines[ji] = out
+	return out
+
+## Phase 10aq: the junction with lights within `r` m of p, or -1.
+static func junction_near(p: Vector3, r := 45.0) -> int:
+	var q := Vector2(p.x, p.z)
+	var best := -1
+	var bd := r * r
+	for i in centers.size():
+		var d2 := centers[i].distance_squared_to(q)
+		if d2 < bd:
+			bd = d2
+			best = i
+	return best
+
+## Phase 10aq: true when the move from a to b (one frame of a car) crossed a stop line on red, driving
+## along that line's approach (within 45 degrees) and within 7 m of its lane centre. Amber is not red.
+static func crossed_red(a: Vector3, b: Vector3, astar: AStar3D) -> bool:
+	if centers.is_empty() or astar == null:
+		return false
+	var ji := junction_near(b)
+	if ji < 0:
+		return false
+	var mv := Vector2(b.x - a.x, b.z - a.z)
+	if mv.length() < 0.01:
+		return false
+	var md := mv.normalized()
+	for l: Array in _stop_lines(ji, astar):
+		var sp: Vector2 = l[0]
+		var dir: Vector2 = l[1]
+		if md.dot(dir) < 0.7:
+			continue
+		var da := (Vector2(a.x, a.z) - sp).dot(dir)
+		var db := (Vector2(b.x, b.z) - sp).dot(dir)
+		if da < 0.0 and db >= 0.0 and absf((Vector2(b.x, b.z) - sp).cross(dir)) < 7.0 and state(ji, int(l[2])) == 2:
+			return true
+	return false
+
+## Phase 10aq: true when a red (or amber) stop line lies within `ahead` m in front of p along fwd, for a
+## lead car that keeps to the lights.
+static func stop_ahead(p: Vector3, fwd: Vector3, ahead: float, astar: AStar3D) -> bool:
+	if centers.is_empty() or astar == null:
+		return false
+	var ji := junction_near(p, 60.0)
+	if ji < 0:
+		return false
+	var f := Vector2(fwd.x, fwd.z).normalized()
+	var q := Vector2(p.x, p.z)
+	for l: Array in _stop_lines(ji, astar):
+		var dir: Vector2 = l[1]
+		if f.dot(dir) < 0.7:
+			continue
+		var sp: Vector2 = l[0]
+		var d := (sp - q).dot(dir)
+		if d > 0.5 and d < ahead and absf((q - sp).cross(dir)) < 7.0 and state(ji, int(l[2])) != 0:
+			return true
+	return false
+
 ## Parse thread (Streamer._parse): the tile's kit props plus the new signal poles standing in it.
 static func add_poles(tile_path: String, kit: Dictionary) -> Dictionary:
 	var file := tile_path.get_file()

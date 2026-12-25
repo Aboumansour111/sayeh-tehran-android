@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "d2"
+line = "free"
+kind = "smooth"
+title = "کیک عروسی"
+intro = "قنادی صادقیه یک کیک سه‌طبقهٔ عروسی دارد که باید به تالاری در اکباتان برسد. قناد: «یواش ترمز کن، یواش بپیچ. کیک کج شود، عروسی خراب می‌شود.»"
+objective = "کیک را آرام به اکباتان برسان"
+start = "sadeghieh"
+goal = "ekbatan"
+goal_fa = "اکباتان"
+outro = "کیک صاف و سالم رسید و داماد دو بار دستت را فشرد."
+time = 300.0
+reward = 200
+rep = 2
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a4")
+enabled = true
+repeatable = true
+max_damage = 0.0
+stops = PackedStringArray()
+time_bonus = false

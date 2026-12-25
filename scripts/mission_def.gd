@@ -7,7 +7,9 @@ extends Resource
 ## Story line: "a" courier company, "b" legal street races, "c" the reporter's mystery, "free" repeatable jobs.
 @export var line := "free"
 ## How it plays: "deliver" (drive to the goal), "ride" (pick someone up at start, drop at goal),
-## "chase" (the old v9.3 suspect chase; kept for the tests, disabled in the new story).
+## "chase" (the old v9.3 suspect chase; kept for the tests, disabled in the new story),
+## Phase 10aq: "follow" (keep up with a lead pickup from start to goal; it waits and keeps to the lights),
+## "smooth" (a delicate load to the goal; hard braking, hard turns and hits wear its comfort down).
 @export var kind := "deliver"
 @export var title := ""
 @export_multiline var intro := ""

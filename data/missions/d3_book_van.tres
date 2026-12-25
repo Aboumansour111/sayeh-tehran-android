@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "d3"
+line = "free"
+kind = "follow"
+title = "وانت کتاب‌ها"
+intro = "کتاب‌فروشی پیر انقلاب کارتن‌های کتاب را به نمایشگاه کوچکی در پارک لاله می‌برد. وانتش راه را بلد است؛ تو بقیهٔ کارتن‌ها را داری."
+objective = "پشت سر وانت آبی تا پارک لاله برو."
+start = "enghelab_west"
+goal = "laleh"
+goal_fa = "پارک لاله"
+outro = "کارتن‌ها به موقع رسید و غرفه پیش از آمدن مردم آماده شد."
+time = 240.0
+reward = 180
+rep = 2
+checkpoint_m = 160.0
+bonus_per_s = 0.5
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a7")
+enabled = true
+repeatable = true
+max_damage = 0.0
+stops = PackedStringArray()
+time_bonus = false

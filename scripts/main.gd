@@ -3659,6 +3659,53 @@ func _gate3_test() -> String:
 			player.global_position = c.global_position + Vector3(2, 0, 0)
 			player.enter(c, true)
 			await _wait(2)
+		elif d["kind"] == "follow":
+			# Phase 10aq: the lead pickup drives, waits while Arash is far behind, and the job ends behind it
+			var lc: Car = missions.lead_car
+			if lc == null:
+				return "follow %s: no lead car" % d["id"]
+			var l0 := lc.global_position
+			for k in 240:
+				c.global_transform = Transform3D(lc.global_transform.basis, lc.global_position + lc.global_transform.basis.z * 9.0)
+				c.speed = 0.0
+				await get_tree().physics_frame
+			var lmoved := lc.global_position.distance_to(l0)
+			c.global_transform = Transform3D(Basis.IDENTITY, lc.global_position + Vector3(0, 0, 90.0))
+			c.speed = 0.0
+			for k in 150:
+				await get_tree().physics_frame
+			var lspeed := absf(lc.speed)
+			print("MISSION follow %s: lead drove %.0f m in 4 s, speed %.1f m/s while Arash was 90 m behind, route %d points" % [d["id"], lmoved, lspeed, missions._route.size()])
+			if lmoved < 15.0 or lspeed > 1.5:
+				return "follow %s: lead moved %.0f m, did not wait (%.1f m/s)" % [d["id"], lmoved, lspeed]
+			var endp: Vector3 = missions._route[missions._route.size() - 1]
+			streamer.stream_now(endp)
+			missions._route_i = missions._route.size() - 1
+			lc.global_transform = Transform3D(Basis.IDENTITY, endp + Vector3(0, 0.3, 0))
+			lc.speed = 0.0
+			c.global_transform = Transform3D(Basis.IDENTITY, endp + Vector3(0, 0, 14.0))
+			c.speed = 0.0
+			await _wait(4)
+		elif d["kind"] == "smooth":
+			# Phase 10aq: a sudden jolt costs comfort, the load still arrives
+			await _wait(2)
+			c.speed = 0.0
+			await _wait(2)
+			var cf0 := missions.comfort
+			c.speed = 9.0
+			await get_tree().process_frame
+			await get_tree().process_frame
+			c.speed = 0.0
+			await _wait(2)
+			var cf1 := missions.comfort
+			var gp2: Vector3 = missions.points[d["goal"]]
+			streamer.stream_now(gp2)
+			c.global_transform = Transform3D(Basis.IDENTITY, gp2 + Vector3(0, 0, 1.5))
+			c.speed = 0.0
+			await _wait(4)
+			print("MISSION smooth %s: comfort %.0f -> %.0f after a jolt" % [d["id"], cf0, cf1])
+			if cf1 >= cf0 or cf1 <= 0.0:
+				return "smooth %s: comfort %.0f -> %.0f" % [d["id"], cf0, cf1]
 		elif d["kind"] == "multi":
 			# Phase 10ak: each drop in turn
 			for k in d["stops"].size():
@@ -3695,6 +3742,9 @@ func _gate3_test() -> String:
 		if missions.result != "ok:" + String(d["id"]):
 			return "mission %s not won (%s, state %d)" % [d["id"], missions.result, missions.state]
 	missions.force_enabled.clear()
+	var cd := await _smoke_clean_driving(c)
+	if cd != "":
+		return cd
 	day_night.set_hour(23.0)
 	var night_sun := day_night._sun.light_energy
 	var night_shadow := day_night._sun.shadow_enabled
@@ -3839,6 +3889,60 @@ func _tile_rect(file: String) -> Array:
 		if t["file"] == file:
 			return t["rect"]
 	return [0, 0, 0, 0]
+
+## Phase 10aq: the stop-line test (red crosses, green does not), a red light during a job (reputation,
+## bonus gone) and the clean-driving bonus. Returns "" when it passes.
+func _smoke_clean_driving(c: Car) -> String:
+	var astar: AStar3D = ui.map.astar
+	var line_ok := false
+	var red_hit := false
+	var green_hit := true
+	for ji in TrafficLights.centers.size():
+		var lines: Array = TrafficLights._stop_lines(ji, astar)
+		if lines.is_empty():
+			continue
+		var sp: Vector2 = lines[0][0]
+		var dir: Vector2 = lines[0][1]
+		var phase: int = lines[0][2]
+		var a := Vector3(sp.x - dir.x * 2.0, 0, sp.y - dir.y * 2.0)
+		var b := Vector3(sp.x + dir.x * 2.0, 0, sp.y + dir.y * 2.0)
+		var keep := TrafficLights.clock
+		TrafficLights.clock = fposmod(16.5 - TrafficLights.offsets[ji] + phase * TrafficLights.HALF, TrafficLights.CYCLE)
+		red_hit = TrafficLights.crossed_red(a, b, astar)
+		TrafficLights.clock = fposmod(0.5 - TrafficLights.offsets[ji] + phase * TrafficLights.HALF, TrafficLights.CYCLE)
+		green_hit = TrafficLights.crossed_red(a, b, astar)
+		TrafficLights.clock = keep
+		line_ok = true
+		break
+	var idx := -1
+	for i in Missions.DEFS.size():
+		if Missions.DEFS[i]["id"] == "courier":
+			idx = i
+	if idx < 0 or player.car == null:
+		return "clean driving: no courier job or no car"
+	missions.begin(idx)
+	var rep0: int = Progress.rep
+	missions.red_light()
+	var reds := missions.reds
+	var rep_lost := rep0 - int(Progress.rep)
+	var red_clean := missions.clean
+	missions.fail("smoke")
+	missions.begin(idx)
+	missions._drove = true
+	missions.clean = true
+	var m0 := Progress.money
+	missions.succeed("")
+	var want := maxi(Missions.CLEAN_MIN, int(int(Missions.DEFS[idx]["reward"]) * Missions.CLEAN_SHARE))
+	print("CLEANDRIVE stop line red %s green %s; red light during a job: reps %d, reputation -%d, clean %s; clean bonus +%d (want %d), paid %d" % [
+		red_hit, green_hit, reds, rep_lost, red_clean, missions.clean_paid, want, Progress.money - m0])
+	missions.open()
+	if not line_ok or not red_hit or green_hit:
+		return "clean driving: stop line red %s green %s" % [red_hit, green_hit]
+	if red_clean or (rep_lost != Missions.RED_REP and rep0 > 0):
+		return "clean driving: red light kept the bonus or reputation (-%d)" % rep_lost
+	if missions.clean_paid != want:
+		return "clean driving: bonus %d, want %d" % [missions.clean_paid, want]
+	return ""
 
 func _smoke() -> void:
 	await _wait(5)

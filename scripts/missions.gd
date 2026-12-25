@@ -17,7 +17,8 @@ const FILES := ["courier", "student", "taxi", "chase_legacy", "rush_azadi", "rac
 	"b1_club_azadi", "b2_club_ekbatan", "c1_niloufar", "c2_cargo_photo",
 	"a7_univ_contract", "a8_enghelab_books", "a9_univ_rival", "b3_club_enghelab", "c3_old_bookseller", "c4_laleh_bench",
 	"a10_team_shirts", "a11_late_fan", "a12_stadium_contract", "b4_club_stadium", "c5_aunt_arrives", "c6_letters_home",
-	"a13_antique_glass", "a14_hot_pizza", "b5_courier_race", "c7_mehdi_stuck", "a15_five_parcels"]
+	"a13_antique_glass", "a14_hot_pizza", "b5_courier_race", "c7_mehdi_stuck", "a15_five_parcels",
+	"d1_moving_day", "d2_wedding_cake", "d3_book_van", "d4_fish_tank"]
 ## Phase 4: chapter 1 ends when these are done.
 const CHAPTER1 := ["a6", "b2", "c2"]
 ## Phase 5: each chapter ends when the last job of its three lines is done: [jobs, save flag, closing line].
@@ -81,6 +82,39 @@ var chapter4_end := false  # phase 10ak
 var stop_i := 0            # phase 10ak: next drop of a "multi" job
 var _health0 := 100.0      # phase 10ak: car health when a fragile job started
 var result := ""          # last outcome, for the smoke test: "ok:<id>" or "fail:<id>"
+## Phase 10aq: clean driving. A job done by car with no crash and no red light pays CLEAN_SHARE of its
+## reward on top (at least CLEAN_MIN). Running a red light during a job costs RED_REP reputation, a line
+## on screen and the bonus; nobody chases Arash.
+const CLEAN_SHARE := 0.2
+const CLEAN_MIN := 20
+const RED_REP := 1
+var clean := true
+var reds := 0              # red lights run in this job (smoke test)
+var clean_paid := 0        # the last clean-driving bonus (smoke test)
+var _drove := false
+var _clean_car: Car
+var _clean_h := 100.0
+var _prev_p := Vector3.INF
+var _red_cool := 0.0
+## Phase 10aq: "follow": a lead pickup drives from start to goal and Arash keeps up with it.
+const LEAD_TOP := 11.0      # m/s on straights (about 40 km/h)
+const LEAD_WAIT := 55.0     # the lead slows to a stop while Arash is further behind than this
+const LEAD_LOST := 130.0    # further than this for LEAD_LOST_S seconds fails the job
+const LEAD_LOST_S := 12.0
+var lead_car: Car
+var _lead_far_t := 0.0
+var _lead_warned := false
+## Phase 10aq: "smooth": a delicate load (a cake, a fish tank). Comfort starts at 100 and drops with hard
+## braking, hard turns and hits; at 0 the job fails, and the reward scales with what is left.
+const SMOOTH_ACC := 3.2     # m/s² of braking or speeding up the load takes without a mark
+const SMOOTH_LAT := 3.6     # m/s² sideways
+const SMOOTH_RATE := 4.0    # comfort lost per second for each m/s² over
+const SMOOTH_HIT := 0.8     # comfort lost per point of car health lost
+var comfort := 100.0
+var _sm_speed := 0.0
+var _sm_yaw := 0.0
+var _sm_h := 100.0
+var _sm_car: Car
 
 func setup(p_main: Node, index: Dictionary) -> void:
 	main = p_main
@@ -183,6 +217,8 @@ func goal() -> Vector3:
 	if state == State.RUN:
 		if def()["kind"] == "chase" and is_instance_valid(suspect_car):
 			return suspect_car.global_position
+		if def()["kind"] == "follow" and is_instance_valid(lead_car):
+			return lead_car.global_position
 		if def()["kind"] == "race" and not cps.is_empty():
 			return cps[0]
 		if def()["kind"] == "rush":
@@ -230,6 +266,13 @@ func begin(i: int) -> void:
 	main.say(d["title"] + ": " + d["intro"], 6.0)
 	var c0: Car = main.player.car
 	_health0 = c0.health if c0 else 100.0
+	clean = true
+	reds = 0
+	clean_paid = 0
+	_drove = false
+	_clean_car = null
+	_prev_p = Vector3.INF
+	_red_cool = 0.0
 	match String(d["kind"]):
 		"deliver":
 			state = State.RUN
@@ -253,6 +296,17 @@ func begin(i: int) -> void:
 		"visit", "photo":
 			state = State.RUN
 			main.ui.objective.text = d["objective"]
+			_show_goal(points[d["goal"]])
+		"follow":
+			state = State.RUN
+			_spawn_lead()
+			main.ui.objective.text = d["objective"]
+			goal_marker.visible = false
+		"smooth":
+			state = State.RUN
+			comfort = 100.0
+			_sm_car = null
+			main.ui.objective.text = _smooth_line()
 			_show_goal(points[d["goal"]])
 		"chase":
 			state = State.RUN
@@ -278,6 +332,9 @@ func _spawn_rider(p: Vector3) -> void:
 
 func _tick(pp: Vector3, car: Car, delta: float) -> void:
 	var d := def()
+	_watch_driving(car, delta)
+	if state == State.OVER:
+		return   # the watch can end the job (never today; kept safe)
 	if state == State.PICKUP:
 		if car != null and absf(car.speed) < 2.5 and _flat(car.global_position, points[d["start"]]) < GOAL_R:
 			rider.visible = false
@@ -293,6 +350,9 @@ func _tick(pp: Vector3, car: Car, delta: float) -> void:
 		return
 	if d["kind"] == "race":
 		_race(car)
+		return
+	if d["kind"] == "follow":
+		_follow(pp, car, delta)
 		return
 	if d["kind"] == "visit":
 		if _flat(pp, points[d["goal"]]) < GOAL_R + 4.0:
@@ -318,6 +378,10 @@ func _tick(pp: Vector3, car: Car, delta: float) -> void:
 			main.ui.objective.text = _multi_line()
 			_show_goal(points[String(d["stops"][stop_i])])
 		return
+	if d["kind"] == "smooth":
+		_smooth(car, delta)
+		if state != State.RUN:
+			return
 	var gp: Vector3 = points["rush_goal"] if d["kind"] == "rush" else points[d["goal"]]
 	if absf(car.speed) < 3.0 and _flat(car.global_position, gp) < GOAL_R:
 		var extra := ""
@@ -413,7 +477,12 @@ func _spawn_suspect() -> void:
 	_close_t = 0.0
 
 func _physics_process_timed(delta: float) -> void:
-	if state != State.RUN or current < 0 or def()["kind"] != "chase" or not is_instance_valid(suspect_car):
+	if state != State.RUN or current < 0:
+		return
+	if def()["kind"] == "follow" and is_instance_valid(lead_car):
+		_drive_lead(delta)
+		return
+	if def()["kind"] != "chase" or not is_instance_valid(suspect_car):
 		return
 	drive_suspect(delta)
 
@@ -464,7 +533,14 @@ func succeed(text: String) -> void:
 	var pay := int(d["reward"]) + _fare
 	if d["kind"] in ["race", "rush", "multi"] or bool(d.get("time_bonus", false)):
 		pay += int(maxf(t_left, 0.0) * float(d["bonus_per_s"]))
+	if d["kind"] == "smooth":
+		pay = int(pay * (0.5 + 0.5 * comfort / 100.0))
 	_fare = 0
+	var clean_line := ""
+	if clean and _drove and not (d["kind"] in ["visit", "photo"]):
+		clean_paid = maxi(CLEAN_MIN, int(int(d["reward"]) * CLEAN_SHARE))
+		pay += clean_paid
+		clean_line = " پاداش رانندگی تمیز (بدون تصادف و چراغ قرمز): +%s هزار تومان." % Progress.fa_num(clean_paid)
 	Progress.add_money(pay)
 	Progress.add_rep(int(d["rep"]))
 	Progress.finish(d["id"])
@@ -495,7 +571,7 @@ func succeed(text: String) -> void:
 	Sfx.play(main, "mission-success", -3.0)
 	var paid := (" +%s هزار تومان." % Progress.fa_num(pay)) if pay > 0 and d["id"] != "taxi" else ""
 	var outro := String(d["outro"])
-	main.say("مأموریت «" + d["title"] + "» انجام شد. " + text + paid + ("\n" + outro if outro != "" else ""), 7.0 if outro != "" else 5.0)
+	main.say("مأموریت «" + d["title"] + "» انجام شد. " + text + paid + clean_line + ("\n" + outro if outro != "" else ""), 7.0 if outro != "" else 5.0)
 	_end()
 	if ch_line != "":
 		get_tree().create_timer(7.5).timeout.connect(func(): main.say(ch_line, 9.0))
@@ -516,6 +592,9 @@ func _end() -> void:
 	if is_instance_valid(suspect_car):
 		suspect_car.queue_free()
 	suspect_car = null
+	if is_instance_valid(lead_car):
+		lead_car.queue_free()
+	lead_car = null
 	if is_instance_valid(rider):
 		var r := rider
 		get_tree().create_timer(4.0).timeout.connect(func(): if is_instance_valid(r): r.queue_free())
@@ -553,3 +632,135 @@ func _physics_process(delta: float) -> void:
 func _multi_line() -> String:
 	var d := def()
 	return "%s (%s از %s)" % [d["objective"], Progress.fa_num(stop_i + 1), Progress.fa_num(d["stops"].size())]
+
+# ---------------------------------------------------------------- phase 10aq: clean driving, follow, smooth
+
+## Every frame of a job: a crash (the car lost health) or a red light ends the clean-driving bonus; a red
+## light also costs RED_REP reputation. Teleports (over 15 m in a frame, the tests) are not counted.
+func _watch_driving(car: Car, delta: float) -> void:
+	_red_cool = maxf(_red_cool - delta, 0.0)
+	if car == null:
+		_prev_p = Vector3.INF
+		return
+	_drove = true
+	var p := car.global_position
+	if car != _clean_car:
+		_clean_car = car
+		_clean_h = car.health
+		_prev_p = p
+		return
+	if car.health < _clean_h - 0.5:
+		if clean:
+			main.say("تصادف کردی؛ پاداش رانندگی تمیز این مأموریت از دست رفت.", 2.5)
+		clean = false
+	_clean_h = car.health
+	if _prev_p != Vector3.INF and _red_cool <= 0.0 and _flat(_prev_p, p) < 15.0 \
+			and TrafficLights.crossed_red(_prev_p, p, main.ui.map.astar):
+		red_light()
+	_prev_p = p
+
+## A red light run during a job (also called by the smoke test).
+func red_light() -> void:
+	reds += 1
+	_red_cool = 3.0
+	clean = false
+	Progress.add_rep(-RED_REP)
+	Sfx.play(main, "mission-fail", -14.0)
+	main.say("از چراغ قرمز رد شدی؛ یک امتیاز از اعتبارت کم شد و پاداش رانندگی تمیز رفت.", 3.0)
+
+func _spawn_lead() -> void:
+	lead_car = Car.new()
+	main.add_child(lead_car)
+	lead_car.setup(CarModels.VAN, CarModels.VAN_PAINT, false)
+	lead_car.world = main
+	var a: Vector3 = points[def()["start"]]
+	var b: Vector3 = points[def()["goal"]]
+	var astar: AStar3D = main.ui.map.astar
+	_route = astar.get_point_path(astar.get_closest_point(a), astar.get_closest_point(b))
+	var k := 0
+	var acc := 0.0
+	while k < _route.size() - 2 and acc < 25.0:
+		acc += _route[k].distance_to(_route[k + 1])
+		k += 1
+	_route_i = mini(k + 1, _route.size() - 1)
+	var f := (_route[k + 1] - _route[k]).normalized() if _route.size() > k + 1 else Vector3.FORWARD
+	lead_car.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP), _route[k] if _route.size() > 0 else a)
+	_lead_far_t = 0.0
+	_lead_warned = false
+
+## The lead keeps to LEAD_TOP, slows for bends, stops for red and amber lights, waits for Arash and
+## parks at the end of its route.
+func _drive_lead(delta: float) -> void:
+	var c := lead_car
+	var p := c.global_position
+	if _route.size() < 2 or c.dead:
+		c.drive(-1.0 if c.speed > 0.5 else 0.0, 0.0, delta)
+		return
+	while _route_i < _route.size() - 1 and _flat(p, _route[_route_i]) < 12.0:
+		_route_i += 1
+	var tgt := _route[_route_i]
+	var f := -c.global_transform.basis.z
+	var want := Vector3(tgt.x - p.x, 0, tgt.z - p.z).normalized()
+	var ang := -atan2(f.cross(want).y, f.dot(want))
+	var st := clampf(ang * 2.2, -1.0, 1.0)
+	var top := LEAD_TOP if absf(ang) < 0.25 else 7.0
+	var at_end := _route_i >= _route.size() - 1 and _flat(p, _route[_route.size() - 1]) < 14.0
+	var hold: bool = at_end or _flat(main.player.global_position, p) > LEAD_WAIT \
+		or TrafficLights.stop_ahead(p, f, 6.0 + c.speed * 1.4, main.ui.map.astar)
+	if hold:
+		c.drive(-1.0 if c.speed > 0.5 else 0.0, st, delta)
+	else:
+		c.drive(1.0 if c.speed < top else -0.3, st, delta)
+
+func lead_done() -> bool:
+	return is_instance_valid(lead_car) and _route.size() > 1 and _route_i >= _route.size() - 1 \
+		and _flat(lead_car.global_position, _route[_route.size() - 1]) < 16.0
+
+func _follow(pp: Vector3, _car: Car, delta: float) -> void:
+	if not is_instance_valid(lead_car):
+		fail("وانت از دست رفت.")
+		return
+	var d := _flat(pp, lead_car.global_position)
+	if lead_done() and d < 40.0:
+		succeed("پشت سر وانت رسیدی؛ بار سالم به مقصد رسید.")
+		return
+	if d > LEAD_LOST:
+		_lead_far_t += delta
+		if not _lead_warned:
+			_lead_warned = true
+			main.say("عقب افتادی؛ وانت منتظرت می‌ماند، زود به آن برس.", 3.0)
+		if _lead_far_t > LEAD_LOST_S:
+			fail("وانت را گم کردی.")
+	else:
+		_lead_far_t = maxf(_lead_far_t - delta * 0.5, 0.0)
+		if d < LEAD_WAIT:
+			_lead_warned = false
+
+func _smooth_line() -> String:
+	return "%s (سلامت بار: %s٪)" % [def()["objective"], Progress.fa_num(int(round(comfort)))]
+
+## Comfort of the load: hard braking or speeding up, hard turns and hits wear it down.
+func _smooth(car: Car, delta: float) -> void:
+	if delta <= 0.0:
+		return
+	var yaw := car.global_rotation.y
+	if car != _sm_car:
+		_sm_car = car
+		_sm_speed = car.speed
+		_sm_yaw = yaw
+		_sm_h = car.health
+		return
+	var acc := absf(car.speed - _sm_speed) / delta
+	var lat := absf(car.speed * wrapf(yaw - _sm_yaw, -PI, PI) / delta)
+	var lost := (maxf(acc - SMOOTH_ACC, 0.0) + maxf(lat - SMOOTH_LAT, 0.0)) * SMOOTH_RATE * delta
+	lost += maxf(_sm_h - car.health, 0.0) * SMOOTH_HIT
+	_sm_speed = car.speed
+	_sm_yaw = yaw
+	_sm_h = car.health
+	if lost > 0.0:
+		var before := int(comfort)
+		comfort = maxf(comfort - minf(lost, 40.0), 0.0)
+		if int(comfort) != before:
+			main.ui.objective.text = _smooth_line()
+	if comfort <= 0.0:
+		fail("بار آسیب دید؛ رانندگی خیلی تند بود.")

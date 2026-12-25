@@ -416,7 +416,7 @@ func _dynamic_scale(delta: float) -> void:
 		_dyn = maxf(_dyn - 0.05, 0.8)
 	elif avg < 1.0 / 40.0:
 		_dyn = minf(_dyn + 0.05, 1.0)
-	get_viewport().scaling_3d_scale = maxf(_base_scale * _dyn * _tier_scale, MIN_SCALE)
+	get_viewport().scaling_3d_scale = tier_render_scale(_base_scale * _dyn, _tier)
 	_auto_fallback(avg)
 
 ## Phase 10o (lag fallbacks): graphics level 0 = automatic, 1 = low, 2 = medium, 3 = high (from the settings).
@@ -455,28 +455,46 @@ func apply_quality(q: int) -> void:
 	_quality = clampi(q, 0, 3)
 	_apply_tier(_auto_tier if _quality == 0 else _quality)
 
+## D2: the graphics levels in one table (index 1 low, 2 medium, 3 high; 0 is unused). "mult" is the old
+## multiplier on the phone's base render scale and "cap" the most the 3D scale may be at that level
+## (AUDIT_FA.md, Android: economy 0.6, mid-range 0.75), so no level renders more pixels than before;
+## "shadow_px" is the sun's shadow map size (high keeps the project's 2048). The high level is unchanged.
+const QUALITY_LEVELS := [
+	{},
+	{"mult": 0.8, "cap": 0.6, "shadows": false, "shadow_px": 512, "shadow_m": 50.0, "msaa": false, "lod": 4.0, "range": 0.7, "fps": 30, "low_density": true},
+	{"mult": 0.9, "cap": 0.75, "shadows": true, "shadow_px": 1024, "shadow_m": 50.0, "msaa": false, "lod": 2.0, "range": 0.85, "fps": 45, "low_density": false},
+	{"mult": 1.0, "cap": 1.0, "shadows": true, "shadow_px": 2048, "shadow_m": 80.0, "msaa": true, "lod": 1.0, "range": 1.0, "fps": 60, "low_density": false},
+]
+var _tier := 3
+
+static func tier_render_scale(base_dyn: float, t: int) -> float:
+	var q: Dictionary = QUALITY_LEVELS[clampi(t, 1, 3)]
+	return maxf(minf(base_dyn * float(q["mult"]), float(q["cap"])), MIN_SCALE)
+
 func _apply_tier(t: int) -> void:
+	t = clampi(t, 1, 3)
+	_tier = t
+	var q: Dictionary = QUALITY_LEVELS[t]
 	if _sun_ref:
-		_sun_ref.directional_shadow_max_distance = 80.0 if t >= 3 else 50.0
+		_sun_ref.directional_shadow_max_distance = float(q["shadow_m"])
+	RenderingServer.directional_shadow_atlas_set_size(int(q["shadow_px"]), true)
 	if day_night:
-		day_night.shadows_allowed = t >= 2
+		day_night.shadows_allowed = bool(q["shadows"])
 		day_night._apply()
 	# Phase 10p: the low level also halves the street traffic and the sidewalk walkers
-	_low_density = t <= 1
+	_low_density = bool(q["low_density"])
 	_apply_density()
-	# Phase 10r (owner, build 192: the levels looked the same): the levels also change the 3D render
-	# scale (phones) and how early meshes drop to their simpler LODs
-	_tier_scale = [1.0, 0.8, 0.9, 1.0][clampi(t, 0, 3)]
-	get_viewport().mesh_lod_threshold = [1.0, 4.0, 2.0, 1.0][clampi(t, 0, 3)]
+	# Phase 10r: the levels also change the 3D render scale (phones) and how early meshes drop to LODs
+	_tier_scale = float(q["mult"])
+	get_viewport().mesh_lod_threshold = float(q["lod"])
 	if OS.has_feature("mobile") and not BootTrace.render_is_off("scale"):
-		get_viewport().scaling_3d_scale = maxf(_base_scale * _dyn * _tier_scale, MIN_SCALE)
-	get_viewport().msaa_3d = Viewport.MSAA_2X if t >= 3 else Viewport.MSAA_DISABLED
-	# Phase 10y (roadmap 2-1, 2-2): draw distance of streamed buildings, trees and props, and a frame
-	# cap for steadier frames (low 30, medium 45, high 60 FPS); headless smoke keeps its own pace
+		get_viewport().scaling_3d_scale = tier_render_scale(_base_scale * _dyn, _tier)
+	get_viewport().msaa_3d = Viewport.MSAA_2X if bool(q["msaa"]) else Viewport.MSAA_DISABLED
+	# Phase 10y: draw distance of streamed buildings, trees and props, and a frame cap (headless keeps its pace)
 	if streamer:
-		streamer.set_range_scale([1.0, 0.7, 0.85, 1.0][clampi(t, 0, 3)])
+		streamer.set_range_scale(float(q["range"]))
 	if DisplayServer.get_name() != "headless":
-		Engine.max_fps = [60, 30, 45, 60][clampi(t, 0, 3)]
+		Engine.max_fps = int(q["fps"])
 	print("QUALITY level %d (setting %d)" % [t, _quality])
 
 ## Phase 10p (living city, step 2): how busy the streets are by the hour. Phase 10cj task 10 (owner: busier

@@ -1172,6 +1172,32 @@ func _tilt_test() -> String:
 		return "tilt steering"
 	return ""
 
+## D2: the graphics level table. Low and medium are capped at the audit's render scales (0.6 / 0.75), no
+## level renders more than its old multiplier did, and the high level is the old one.
+func _quality_table_test() -> String:
+	var caps_ok := is_equal_approx(tier_render_scale(1.0, 1), 0.6) and is_equal_approx(tier_render_scale(1.0, 2), 0.75) \
+		and is_equal_approx(tier_render_scale(1.0, 3), 1.0) and is_equal_approx(tier_render_scale(0.667, 3), 0.667)
+	var never_more := true
+	for i in 9:
+		var b := 0.6 + i * 0.05
+		for t in [1, 2, 3]:
+			var old := maxf(b * [1.0, 0.8, 0.9, 1.0][t], MIN_SCALE)
+			if tier_render_scale(b, t) > old + 0.0001:
+				never_more = false
+	var h: Dictionary = QUALITY_LEVELS[3]
+	var high_same: bool = h["mult"] == 1.0 and h["shadows"] and h["shadow_px"] == 2048 and h["shadow_m"] == 80.0 and h["msaa"] and h["lod"] == 1.0 and h["range"] == 1.0 and h["fps"] == 60 and not h["low_density"]
+	var t0 := _tier
+	apply_quality(2)
+	var mid_ok := _tier == 2 and get_viewport().mesh_lod_threshold == 2.0
+	apply_quality(1)
+	var low_ok := _tier == 1 and _low_density
+	apply_quality(_quality)
+	apply_quality(0)
+	print("SMOKE QUALITY caps=%s never_more_pixels=%s high_unchanged=%s mid=%s low=%s (tier back to %d, was %d)" % [caps_ok, never_more, high_same, mid_ok, low_ok, _tier, t0])
+	if not (caps_ok and never_more and high_same and mid_ok and low_ok):
+		return "quality levels"
+	return ""
+
 ## B3: a long road segment is cut into pieces of at most Streamer.ROAD_PIECE_M; the original points are
 ## kept, in order, and only they get a round cap (flag 0).
 func _road_piece_test() -> String:
@@ -1397,6 +1423,8 @@ func _smoke() -> void:
 			eco_err = _tutor_test()   # C3
 		if eco_err == "":
 			eco_err = _tilt_test()   # D1
+		if eco_err == "":
+			eco_err = _quality_table_test()   # D2
 		if eco_err != "":
 			push_error("SMOKE FAIL: " + eco_err)
 			get_tree().quit(1)

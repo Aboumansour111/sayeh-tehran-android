@@ -1,3 +1,10 @@
+## Godot 4.8 probes P10–P12 — owner phone result (2026-12-26)
+- Owner tested all three builds on Huawei ALI-NX1 / Adreno 710: P10, P11, and P12 all closed during the initial loading phase.
+- P10 disabled both SubViewport paths; P11 disabled only the minimap cache; P12 disabled only map-tile baking. None reached the menu.
+- Together with P6–P9, the two additional probe rounds did not isolate the cause. The SubViewport hypothesis is weakened; no root cause is confirmed.
+- Per the project instruction to stop after two inconclusive new probe rounds, no further 4.8 probe APKs or code changes will be started. Godot 4.8 remains blocked on this device. Recommended path: keep main on Godot 4.3 and perform Stage H there, unless the owner later explicitly authorizes a different investigation.
+- The P10–P12 CI run (365) was green, but CI success does not imply phone compatibility. Main was not changed or merged.
+
 # Phone tests (owner, Huawei with Adreno)
 
 What the owner saw when testing each build on his phone. Only the owner tests on the phone; nothing

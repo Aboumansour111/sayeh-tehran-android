@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(github.ref_name == 'godot-4.8' && '["P1","P2","P3","P4"]' || '["main"]') }}
+        variant: ${{ fromJSON(github.ref_name == 'godot-4.8' && '["P5"]' || '["main"]') }}
     env:
       GV: ${{ github.ref_name == 'godot-4.8' && '4.8' || '4.3' }}
       VARIANT: ${{ matrix.variant }}
@@ -49,7 +49,7 @@ jobs:
         if: env.VARIANT != 'main'
         run: |
           low=$(echo $VARIANT | tr A-Z a-z)
-          case $VARIANT in P1) col=red;; P2) col=blue;; P3) col=green;; *) col=purple;; esac
+          case $VARIANT in P1) col=red;; P2) col=blue;; P3) col=green;; P5) col=orange;; *) col=purple;; esac
           convert icon_192.png -fill $col -colorize 55% -gravity center -font fonts/Vazirmatn-Bold.ttf -pointsize 72 -fill white -stroke black -strokewidth 3 -annotate 0 "$VARIANT" /tmp/icon_probe.png
           if [ "$VARIANT" = "P1" ]; then
             # P1 is its own tiny project with the game's renderer and Android export settings
@@ -101,7 +101,9 @@ jobs:
       - name: Smoke test (mission, car)
         if: env.VARIANT != 'P1'
         run: |
+          if [ -f probe.txt ]; then mv probe.txt /tmp/probe.txt; fi   # the smoke runs the game itself
           timeout 180 $GODOT --headless --path . -- --smoke 2>&1 | tee smoke.log || true
+          if [ -f /tmp/probe.txt ]; then mv /tmp/probe.txt probe.txt; fi
           grep -q "SMOKE OK" smoke.log
           if grep -E "SCRIPT ERROR" smoke.log; then exit 1; fi
 

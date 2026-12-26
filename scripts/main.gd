@@ -101,6 +101,9 @@ func _ready() -> void:
 	# Touch the Progress class once on the main thread before any threaded loading starts
 	# (bisect: first touching it from the HUD during loading crashed on an Adreno phone).
 	Progress.reset()
+	if BootTrace.probe == "P5":   # Godot 4.8 probe round 2 (branch godot-4.8 only): the material steps, no game
+		add_child(load("res://scripts/probe_steps.gd").new())
+		return
 	rng.seed = 20261218
 	# Loading screen first: building the city takes a few seconds on a phone, then shaders are warmed up
 	# behind it so the first car or walker that comes into view does not stall a frame.

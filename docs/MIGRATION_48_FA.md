@@ -58,3 +58,11 @@ main روی Godot 4.3 می‌ماند تا صاحب پروژه اجرای 4.8 ر
 - P6 (زرد): مدل‌های بزرگ و بافت‌هایشان بدون نخ بارگذاری (load روی نخ اصلی). مظنون اصلی، حدود ۴۵٪: P5 همان مهرآباد را روی نخ اصلی بار کرد و سالم بود.
 - P7 (فیروزه‌ای): بدون multimesh و ذرات. P8 (قهوه‌ای): فقط زمین، جاده و ساختمان‌های Streamer. P9 (خاکستری): بدون هیچ شیء سه‌بعدی.
 - [ ] نتیجهٔ گوشی P6..P9 — منتظر صاحب پروژه. اگر P6 اجرا شد: اصلاح = بارگذاری بدون نخ (یا load روی نخ اصلی در چند گام) روی 4.8.
+
+
+## ممیزی اولیهٔ CopyShaderGLES3 (2026-12-26)
+- Issue رسمی Godot #116744 دقیقاً Android 15 + Adreno 710 + Compatibility renderer و خطای `CopyShaderGLES3: Program linking failed` را گزارش می‌کند؛ Issue باز است و هنگام بررسی پاسخی ندارد: https://github.com/godotengine/godot/issues/116744.
+- مقایسهٔ `drivers/gles3/shaders/effects/copy.glsl` در 4.3-stable و 4.8-stable: 4.8 دو mode تازه اضافه کرده است: `mode_lens_distortion` (با `APPLY_LENS_DISTORTION` و sampler آرایه‌ای) و `mode_apply_linear_exposure_to_srgb` (با `APPLY_LINEAR_EXPOSURE_TO_SRGB`). همچنین specialization تازهٔ `CONVERT_LINEAR_TO_SRGB` و تابع `linear_to_srgb()` اضافه شده است.
+- `CopyEffects` در 4.8 API تازهٔ `copy_with_lens_distortion()` و `copy_with_exposure()` دارد و `copy_to_rect()` / `copy_to_rect_3d()` اکنون پارامتر `p_linear_to_srgb` دارند. در 4.3 این modeها و پارامترها وجود ندارند.
+- مسیرهای قابل‌ردیابی در 4.8: `CopyEffects` هنگام ساخت فقط نسخهٔ shader را initialize و `MODE_DEFAULT` را bind می‌کند؛ سپس `copy_to_rect` / `copy_to_rect_3d` / `copy_to_and_from_rect` / `copy_screen` / `copy_with_exposure` / تبدیل cubemap از مسیرهای رندر و TextureStorage فراخوانی می‌شوند. `rasterizer_scene_gles3.cpp` از `copy_cube_to_panorama`, `copy_screen`, `copy_with_exposure`, و کپی atlas سایه استفاده می‌کند؛ `texture_storage.cpp` در readback تکسچرها، atlasها و SDF/backbuffer از copy effects استفاده می‌کند. مسیرهای SubViewport بازی باید به این نقاط فراخوانی متصل شوند.
+- نکتهٔ تشخیصی: خطای لینک به‌تنهایی نام mode/specialization را در متن لاگ فعلی نشان نمی‌دهد؛ لازم است نسخهٔ موتور درایور/renderer log را کامل روی صفحه ذخیره و نمایش دهد. هنوز علت قطعی واریانت شکست‌خورده مشخص نیست.

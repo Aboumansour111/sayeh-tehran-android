@@ -108,6 +108,10 @@ func _step() -> int:
 				_paths = [DIR + model + "_LOD0.glb", DIR + model + "_LOD1.glb"]
 				_paths.append_array(_tex_paths(model))
 				_reqd = 0
+			if BootTrace.probe == "P6":   # 4.8 probe: no loader thread (models and their textures load on the main thread)
+				_req = 0
+				_state = 10
+				return 1
 			ResourceLoader.load_threaded_request(_paths[_reqd])
 			_reqd += 1
 			if _reqd >= _paths.size():

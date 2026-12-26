@@ -97,6 +97,20 @@ func _notification(what: int) -> void:
 				Progress.save()
 			get_tree().quit()
 
+## Godot 4.8 probes round 3 (branch godot-4.8 only): P7 draws no multimesh or particles, P8 draws only
+## what the streamer builds (ground, roads, buildings), P9 draws no 3D geometry at all (sky, HUD only).
+func _probe_hide(n: Node) -> void:
+	match BootTrace.probe:
+		"P7":
+			if n is MultiMeshInstance3D or n is CPUParticles3D:
+				(n as Node3D).visible = false
+		"P8":
+			if n is GeometryInstance3D and not (streamer != null and streamer.is_ancestor_of(n)):
+				(n as Node3D).visible = false
+		"P9":
+			if n is Camera3D:
+				(n as Camera3D).cull_mask = 0
+
 func _ready() -> void:
 	# Touch the Progress class once on the main thread before any threaded loading starts
 	# (bisect: first touching it from the HUD during loading crashed on an Adreno phone).
@@ -104,6 +118,8 @@ func _ready() -> void:
 	if BootTrace.probe == "P5":   # Godot 4.8 probe round 2 (branch godot-4.8 only): the material steps, no game
 		add_child(load("res://scripts/probe_steps.gd").new())
 		return
+	if BootTrace.probe in ["P7", "P8", "P9"]:   # 4.8 probes round 3: leave parts of the world out of the first frames
+		get_tree().node_added.connect(_probe_hide)
 	rng.seed = 20261218
 	# Loading screen first: building the city takes a few seconds on a phone, then shaders are warmed up
 	# behind it so the first car or walker that comes into view does not stall a frame.

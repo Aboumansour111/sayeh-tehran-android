@@ -67,9 +67,6 @@ jobs:
             fi
             echo "WORKDIR=." >> $GITHUB_ENV
           fi
-          cd ${WORKDIR:-$( [ "$VARIANT" = P1 ] && echo probes/p1 || echo . )}
-          sed -i "0,/^package\/unique_name=.*/s||package/unique_name=\"ir.sayeh.tehran.g48$low\"|; 0,/^package\/name=.*/s||package/name=\"سایه‌ها 4.8 $VARIANT\"|" export_presets.cfg
-          grep -E "^package/(unique_name|name)=" export_presets.cfg | head -2
           grep -E "rendering_method|ggx|specular_occ|features" project.godot
 
       - name: Cache export templates
@@ -136,6 +133,11 @@ jobs:
           sed -i "s|^version/code=.*|version/code=${{ github.run_number }}|; s|^version/name=.*|version/name=\"0.1.${{ github.run_number }}\"|" export_presets.cfg
           grep -E "^version/(code|name)=" export_presets.cfg
           grep -qx "version/code=${{ github.run_number }}" export_presets.cfg
+          if [ "$VARIANT" != "main" ]; then   # probes: own package id and name (after the smoke, which checks the presets)
+            low=$(echo $VARIANT | tr A-Z a-z)
+            sed -i "0,/^package\/unique_name=.*/s||package/unique_name=\"ir.sayeh.tehran.g48$low\"|; 0,/^package\/name=.*/s||package/name=\"سایه‌ها 4.8 $VARIANT\"|" export_presets.cfg
+            grep -E "^package/(unique_name|name)=" export_presets.cfg | head -2
+          fi
 
       - name: Export debug APK
         env:

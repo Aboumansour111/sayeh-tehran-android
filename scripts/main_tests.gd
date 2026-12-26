@@ -1995,6 +1995,11 @@ func _smoke() -> void:
 		print("SMOKE FAIL: " + fs_err)
 		get_tree().quit(1)
 		return
+	var tb_err := _turbo_test()
+	if tb_err != "":
+		print("SMOKE FAIL: " + tb_err)
+		get_tree().quit(1)
+		return
 	var lamp_err := _roof_light_test()
 	if lamp_err != "":
 		print("SMOKE FAIL: " + lamp_err)
@@ -2080,6 +2085,80 @@ func _foreign_steer_test() -> String:
 		return "foreign cars too twitchy at top speed (%.2f rad/s)" % max24
 	if absf(p405 - pride5) > 0.05:
 		return "Iranian cars' low-speed steering changed"
+	return ""
+
+## G2: turbo. Gas pressed twice within 0.35 s on a turbo model (player) boosts ~5x pull for 2 s with
+## exhaust flames, then a 6 s cooldown; one press or a non-turbo car does nothing new.
+func _tb_step(c: Car, thr: float, n: int, keep: Transform3D, hold_v := -1.0) -> float:
+	var dv := 0.0
+	for i in n:
+		if hold_v >= 0.0:
+			c.speed = hold_v
+		c.drive(thr, 0.0, 1.0 / 60.0)
+		if hold_v >= 0.0:
+			dv = c.speed - hold_v
+		c.global_transform = keep
+		c.damage_level = 0
+	return dv
+
+func _turbo_test() -> String:
+	var c: Car = cars[3]
+	var keep := c.global_transform
+	var keep_m := c.model
+	var keep_dmg: int = c.damage_level
+	var keep_mode := c.mode
+	c.mode = Car.Mode.PLAYER
+	c.no_tip = true
+	c.damage_level = 0
+	c.model = "porsche930"
+	c.boost_t = 0.0
+	c.boost_cool = 0.0
+	var n0 := c.boost_count
+	var base_dv := _tb_step(c, 1.0, 1, keep, 5.0)   # one press, held: the stock pull
+	_tb_step(c, 1.0, 20, keep, 5.0)
+	var single_ok := c.boost_count == n0 and c.boost_t == 0.0
+	_tb_step(c, 0.0, 30, keep, 5.0)   # released 0.5 s: too long ago for a double tap
+	_tb_step(c, 1.0, 4, keep, 5.0)
+	_tb_step(c, 0.0, 8, keep, 5.0)    # 0.13 s gap
+	var boost_dv := _tb_step(c, 1.0, 1, keep, 5.0)
+	var boosted := c.boost_count == n0 + 1 and c.boost_t > 1.9
+	var flames_on: bool = c._flames != null and c._flames.visible
+	var ratio := boost_dv / maxf(base_dv, 0.0001)
+	_tb_step(c, 1.0, 125, keep, 5.0)  # ~2.1 s: the boost is over
+	var ended := c.boost_t == 0.0 and c.boost_cool > 5.5
+	var flames_off: bool = not c._flames.visible
+	_tb_step(c, 0.0, 6, keep, 5.0)
+	_tb_step(c, 1.0, 3, keep, 5.0)
+	_tb_step(c, 0.0, 6, keep, 5.0)
+	_tb_step(c, 1.0, 3, keep, 5.0)    # double tap during the cooldown
+	var cool_ok := c.boost_count == n0 + 1
+	_tb_step(c, 0.0, 6 * 60, keep, 5.0)
+	_tb_step(c, 1.0, 3, keep, 5.0)
+	_tb_step(c, 0.0, 6, keep, 5.0)
+	_tb_step(c, 1.0, 3, keep, 5.0)    # after the cooldown it works again
+	var again := c.boost_count == n0 + 2
+	c.boost_t = 0.0
+	c.boost_cool = 0.0
+	_tb_step(c, 0.0, 1, keep, 0.0)
+	c.model = "pride"
+	_tb_step(c, 1.0, 3, keep, 5.0)
+	_tb_step(c, 0.0, 6, keep, 5.0)
+	_tb_step(c, 1.0, 3, keep, 5.0)
+	var pride_no := c.boost_count == n0 + 2 and c.boost_t == 0.0
+	var tcars := 0
+	for m in ["benz190", "porsche930", "p3008", "fairlady", "dodge", "vgt", "pride", "405", "samand", "pars", "dena", "tara"]:
+		if bool(CarModels.spec(m).get("turbo", false)):
+			tcars += 1
+	c.model = keep_m
+	c.speed = 0.0
+	c.velocity = Vector3.ZERO
+	c.global_transform = keep
+	c.damage_level = keep_dmg
+	c.mode = keep_mode
+	c.no_tip = false
+	print("SMOKE TURBO single_ok=%s boosted=%s ratio=%.2f flames_on=%s ended=%s flames_off=%s cooldown_ok=%s again=%s pride_no_boost=%s turbo_models=%d" % [single_ok, boosted, ratio, flames_on, ended, flames_off, cool_ok, again, pride_no, tcars])
+	if not (single_ok and boosted and flames_on and ended and flames_off and cool_ok and again and pride_no) or ratio < 4.5 or ratio > 6.0 or tcars != 3:
+		return "turbo boost"
 	return ""
 
 func _release_cfg_test() -> String:

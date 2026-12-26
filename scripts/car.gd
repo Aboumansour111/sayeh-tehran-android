@@ -916,7 +916,12 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 	# 10br (owner): no more jumping to 200 at a touch. The pull is per model (spec accel) and fades as the
 	# car nears its top speed, so a 405 needs about ten seconds to 100 and much longer to 200, a Pride
 	# struggles past 100, and only the 190 and the 75 pull hard all the way up.
+	_turbo_step(throttle, sp, delta)
+	if boost_t > 0.0:
+		top *= TURBO_TOP
 	acc_k *= PULL / ACCEL * clampf(1.0 - pow(maxf(speed, 0.0) / maxf(top, 1.0), 1.7), 0.06, 1.0)
+	if boost_t > 0.0:
+		acc_k *= TURBO_ACC
 	if damage_level >= 3 and absf(speed) > 2.0:
 		steer_in = clampf(steer_in + pull, -1.0, 1.0)   # bent suspension pulls to one side
 	if damage_level >= 3:
@@ -1055,6 +1060,86 @@ func _spin(delta: float) -> void:
 ## The "Engine" bus always has a 6 kHz low-pass (whistle); the 900 Hz one is for the in-car camera only.
 var _eng: Array[AudioStreamPlayer3D] = []
 var _thr := 0.0
+# G2 (owner): turbo boost. A model marked "turbo" in CarModels (porsche930, p3008, vgt) driven by the
+# player boosts when the gas is pressed twice within TURBO_TAP s: TURBO_ACC times the pull for
+# TURBO_TIME s, top speed +25% (it eases back by drag afterwards), then TURBO_COOL s before the next one.
+# Exhaust flames are two tiny unshaded additive cones per pipe, built on the first boost and hidden
+# otherwise (no draw when idle; no light, no glow). Traffic never boosts.
+const TURBO_TAP := 0.35
+const TURBO_TIME := 2.0
+const TURBO_COOL := 6.0
+const TURBO_ACC := 5.0
+const TURBO_TOP := 1.25
+var boost_t := 0.0        # seconds of boost left
+var boost_cool := 0.0     # seconds until the next boost may start
+var boost_count := 0      # boosts started (smoke)
+var _gas_was := false
+var _gas_tap_t := 99.0    # seconds since the last gas press
+var _flames: Node3D
+
+func _turbo_step(throttle: float, sp: Dictionary, delta: float) -> void:
+	var gas := throttle > 0.5
+	_gas_tap_t += delta
+	if mode != Mode.PLAYER:
+		boost_t = 0.0
+	if boost_t > 0.0:
+		boost_t = maxf(boost_t - delta, 0.0)
+		if boost_t == 0.0:
+			boost_cool = TURBO_COOL
+	elif boost_cool > 0.0:
+		boost_cool = maxf(boost_cool - delta, 0.0)
+	if gas and not _gas_was:
+		if _gas_tap_t <= TURBO_TAP and boost_t == 0.0 and boost_cool == 0.0 and mode == Mode.PLAYER \
+				and bool(sp.get("turbo", false)) and not dead:
+			boost_t = TURBO_TIME
+			boost_count += 1
+			_gas_tap_t = 99.0
+		else:
+			_gas_tap_t = 0.0
+	_gas_was = gas
+	_flame_step()
+
+func _flame_step() -> void:
+	var on := boost_t > 0.0 and visual != null
+	if not on:
+		if _flames:
+			_flames.visible = false
+		return
+	if _flames == null:
+		_flames = _make_flames(CarModels.spec(model).get("exhaust_x", [0.35]))
+		add_child(_flames)
+	_flames.visible = true
+	var f := 0.8 + 0.4 * absf(sin(float(Time.get_ticks_msec()) * 0.037))
+	for k in _flames.get_children():
+		(k as Node3D).scale = Vector3(1.0, f, 1.0)
+
+func _make_flames(xs: Array) -> Node3D:
+	var root := Node3D.new()
+	root.name = "TurboFlames"
+	for x in xs:
+		for inner in [false, true]:
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.0
+			cm.bottom_radius = 0.07 if inner else 0.11
+			cm.height = 0.28 if inner else 0.55
+			cm.radial_segments = 8
+			cm.rings = 1
+			cm.cap_top = false
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.no_depth_test = false
+			m.albedo_color = Color(0.35, 0.55, 1.0) if inner else Color(1.0, 0.45, 0.1)
+			cm.material = m
+			var mi := MeshInstance3D.new()
+			mi.mesh = cm
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.rotation_degrees = Vector3(90, 0, 0)   # cone tip points backwards (+Z, the rear)
+			mi.position = Vector3(float(x), 0.32, half_l + cm.height * 0.5)
+			root.add_child(mi)
+	root.visible = false
+	return root
 var rpm := 800.0
 var gear := 1
 var _rpm_s := 800.0

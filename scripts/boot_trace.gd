@@ -62,7 +62,7 @@ static func _previous() -> String:
 	if not head.is_empty():
 		out += "\n".join(head) + "\n...\n"
 	out += "\n".join(lines.slice(maxi(lines.size() - 6, 0)))
-	var logs := _log_tail(12)
+	var logs := _log_tail(20 if probe != "" else 12)
 	if logs != "":
 		out += "\n--- log ---\n" + logs
 	return out
@@ -118,7 +118,7 @@ static func _log_tail(n: int) -> String:
 		elif "ERROR" in l or "SCRIPT" in l or "at:" in l or "signal" in l.to_lower() or "crash" in l.to_lower() or "OpenGL API" in l:
 			keep.append(l.substr(0, 110))
 		if "linking failed" in l or "compilation failed" in l:
-			after = 3
+			after = 8 if probe != "" else 3   # 4.8 probes: all of the driver's words
 	return "\n".join(keep.slice(maxi(keep.size() - n, 0)))
 
 const SAFE := "user://safe_mode.json"

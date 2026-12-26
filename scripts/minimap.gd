@@ -266,6 +266,9 @@ func _process_timed(delta: float) -> void:
 	if full_open:
 		queue_redraw()
 		return
+	if BootTrace.probe in ["P10", "P11"]:   # 4.8 probe round 4: no SubViewport cache, the minimap draws live
+		queue_redraw()
+		return
 	if _cache_vp == null:
 		_make_cache()
 	var sig := _signature()

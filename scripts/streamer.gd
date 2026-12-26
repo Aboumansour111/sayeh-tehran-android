@@ -1791,7 +1791,7 @@ static func map_twin(mi: MeshInstance3D, c: Color) -> MeshInstance3D:
 func _bake_step() -> void:
 	if _bake_q.is_empty() and _bake_file == "":
 		return
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or BootTrace.probe in ["P10", "P12"]:   # P10/P12: no bake SubViewport
 		_bake_q.clear()
 		return
 	if _bake_vp == null:

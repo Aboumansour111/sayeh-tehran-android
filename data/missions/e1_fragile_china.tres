@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "e1"
+line = "free"
+kind = "deliver"
+title = "بستهٔ شکستنی"
+intro = "یک مغازهٔ ظروف در ارم سرویس چینی را برای خانه‌ای نزدیک پارک لاله فرستاده. صاحب مغازه: «آرام برو، هر ضربه یعنی یک بشقاب کمتر.»"
+objective = "سرویس چینی را به پارک لاله برسان؛ هر ضربه از پاداش کم می‌کند."
+start = "eram"
+goal = "laleh"
+goal_fa = "پارک لاله"
+outro = "بسته رسید و مشتری ظرف‌ها را یکی‌یکی شمرد."
+time = 420.0
+reward = 220
+rep = 2
+checkpoint_m = 160.0
+bonus_per_s = 0.0
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a1")
+enabled = true
+repeatable = true
+max_damage = 0.0
+stops = PackedStringArray()
+time_bonus = false
+hit_penalty = 4.0
+decay_per_s = 0.0
+free_order = false

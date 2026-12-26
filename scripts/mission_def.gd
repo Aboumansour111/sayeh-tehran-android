@@ -50,9 +50,16 @@ extends Resource
 @export var stops := PackedStringArray()
 ## Phase 10ak: a "deliver" job that pays bonus_per_s for every second left (hot food).
 @export var time_bonus := false
+## H5 variable courier jobs: thousand toman off the pay per point of car health lost (fragile; 0: off),
+## thousand toman off per second since the start (hot food; 0: off), and a "multi" job whose drops the
+## player takes in any order. The pay never falls under PAY_FLOOR of the reward.
+@export var hit_penalty := 0.0
+@export var decay_per_s := 0.0
+@export var free_order := false
 
 func to_dict() -> Dictionary:
 	return {"id": id, "line": line, "kind": kind, "title": title, "intro": intro, "objective": objective,
 		"start": start, "goal": goal, "goal_fa": goal_fa, "time": time, "reward": reward, "rep": rep,
 		"checkpoint_m": checkpoint_m, "bonus_per_s": bonus_per_s, "cost": cost, "sets": sets, "rider_model": rider_model, "outro": outro, "requires": requires, "enabled": enabled, "repeatable": repeatable,
-		"max_damage": max_damage, "stops": stops, "time_bonus": time_bonus}
+		"max_damage": max_damage, "stops": stops, "time_bonus": time_bonus,
+		"hit_penalty": hit_penalty, "decay_per_s": decay_per_s, "free_order": free_order}

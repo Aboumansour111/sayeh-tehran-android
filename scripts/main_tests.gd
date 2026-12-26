@@ -1241,6 +1241,16 @@ func _quality_table_test() -> String:
 	print("SMOKE RESOLUTION default_unchanged=%s choices=%s" % [r_def, r_pick])
 	if not (r_def and r_pick):
 		return "resolution setting"
+	# H5: the three variable courier jobs (fragile: hits cost pay; hot food: waiting costs pay; free order)
+	var e := {}
+	for dd in Missions.DEFS:
+		e[dd["id"]] = dd
+	var fr_ok := e.has("e1") and Missions.variable_pay(e["e1"], 220, 10.0, 0.0) == 180 and Missions.variable_pay(e["e1"], 220, 0.0, 99.0) == 220 and Missions.variable_pay(e["e1"], 220, 500.0, 0.0) == 66
+	var hot_ok := e.has("e2") and Missions.variable_pay(e["e2"], 240, 0.0, 100.0) == 180 and Missions.variable_pay(e["e2"], 240, 50.0, 0.0) == 240 and Missions.variable_pay(e["e2"], 240, 0.0, 1000.0) == 72
+	var mu_ok := e.has("e3") and bool(e["e3"]["free_order"]) and e["e3"]["stops"].size() in [2, 3] and e["e3"]["kind"] == "multi"
+	print("SMOKE COURIER fragile=%s hot=%s multi_free_order=%s" % [fr_ok, hot_ok, mu_ok])
+	if not (fr_ok and hot_ok and mu_ok):
+		return "courier variable jobs"
 	return ""
 
 ## E1: the haze and grade values are the GRADE table's, on passes that were already on; no glow.

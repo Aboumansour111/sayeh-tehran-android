@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="MissionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mission_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "e2"
+line = "free"
+kind = "deliver"
+title = "غذای داغ"
+intro = "یک آش‌فروشی در صادقیه سفارش ناهار دارد که باید به اکباتان برسد. آشپز: «آش سرد شود، کسی پولش را نمی‌دهد.»"
+objective = "تا آش سرد نشده به اکباتان برس؛ پاداش با گذشت زمان کم می‌شود."
+start = "sadeghieh"
+goal = "ekbatan"
+goal_fa = "اکباتان"
+outro = "آش هنوز بخار داشت و مشتری راضی بود."
+time = 240.0
+reward = 240
+rep = 2
+checkpoint_m = 160.0
+bonus_per_s = 0.0
+cost = 0
+sets = ""
+rider_model = "npc_business"
+requires = PackedStringArray("a1")
+enabled = true
+repeatable = true
+max_damage = 0.0
+stops = PackedStringArray()
+time_bonus = false
+hit_penalty = 0.0
+decay_per_s = 0.6
+free_order = false

@@ -18,7 +18,8 @@ const FILES := ["courier", "student", "taxi", "chase_legacy", "rush_azadi", "rac
 	"a7_univ_contract", "a8_enghelab_books", "a9_univ_rival", "b3_club_enghelab", "c3_old_bookseller", "c4_laleh_bench",
 	"a10_team_shirts", "a11_late_fan", "a12_stadium_contract", "b4_club_stadium", "c5_aunt_arrives", "c6_letters_home",
 	"a13_antique_glass", "a14_hot_pizza", "b5_courier_race", "c7_mehdi_stuck", "a15_five_parcels",
-	"d1_moving_day", "d2_wedding_cake", "d3_book_van", "d4_fish_tank"]
+	"d1_moving_day", "d2_wedding_cake", "d3_book_van", "d4_fish_tank",
+	"e1_fragile_china", "e2_hot_ash", "e3_three_parcels"]
 ## Phase 4: chapter 1 ends when these are done.
 const CHAPTER1 := ["a6", "b2", "c2"]
 ## Phase 5: each chapter ends when the last job of its three lines is done: [jobs, save flag, closing line].
@@ -81,6 +82,16 @@ var chapter3_end := false
 var chapter4_end := false  # phase 10ak
 var stop_i := 0            # phase 10ak: next drop of a "multi" job
 var _health0 := 100.0      # phase 10ak: car health when a fragile job started
+var dmg_taken := 0.0       # H5: most car health lost since the start of this job
+var stops_left: Array = [] # H5: drops still to make of a free-order "multi" job
+const PAY_FLOOR := 0.3
+
+## H5: the pay of a variable job after its hits and its waiting (never under PAY_FLOOR of the reward).
+static func variable_pay(d: Dictionary, pay: int, dmg: float, elapsed: float) -> int:
+	var cut := dmg * float(d.get("hit_penalty", 0.0)) + elapsed * float(d.get("decay_per_s", 0.0))
+	if cut <= 0.0:
+		return pay
+	return maxi(pay - int(cut), int(int(d["reward"]) * PAY_FLOOR))
 var result := ""          # last outcome, for the smoke test: "ok:<id>" or "fail:<id>"
 ## Phase 10aq: clean driving. A job done by car with no crash and no red light pays CLEAN_SHARE of its
 ## reward on top (at least CLEAN_MIN). Running a red light during a job costs RED_REP reputation, a line
@@ -224,7 +235,7 @@ func goal() -> Vector3:
 		if def()["kind"] == "rush":
 			return points["rush_goal"]
 		if def()["kind"] == "multi":
-			return points[String(def()["stops"][mini(stop_i, def()["stops"].size() - 1)])]
+			return points[_next_stop()]
 		return points[def()["goal"]]
 	return Vector3.INF
 
@@ -266,6 +277,7 @@ func begin(i: int) -> void:
 	main.say(d["title"] + ": " + d["intro"], 6.0)
 	var c0: Car = main.player.car
 	_health0 = c0.health if c0 else 100.0
+	dmg_taken = 0.0
 	clean = true
 	reds = 0
 	clean_paid = 0
@@ -281,8 +293,9 @@ func begin(i: int) -> void:
 		"multi":
 			state = State.RUN
 			stop_i = 0
+			stops_left = Array(d["stops"]) if bool(d.get("free_order", false)) else []
 			main.ui.objective.text = _multi_line()
-			_show_goal(points[String(d["stops"][0])])
+			_show_goal(points[_next_stop()])
 		"rush":
 			state = State.RUN
 			points["rush_goal"] = _rush_goal(points[d["start"]])
@@ -363,20 +376,22 @@ func _tick(pp: Vector3, car: Car, delta: float) -> void:
 	if car == null:
 		return   # the job is done by car
 	# Phase 10ak: a fragile load breaks once the car has taken too much
+	dmg_taken = maxf(dmg_taken, _health0 - car.health)
 	if float(d.get("max_damage", 0.0)) > 0.0 and _health0 - car.health > float(d["max_damage"]):
 		fail("بار شکست؛ ضربه‌ها زیاد بود.")
 		return
 	if d["kind"] == "multi":
-		var sp: Vector3 = points[String(d["stops"][stop_i])]
-		if absf(car.speed) < 3.0 and _flat(car.global_position, sp) < GOAL_R:
+		var sk := _stop_here(car.global_position, d)
+		if absf(car.speed) < 3.0 and sk != "":
 			stop_i += 1
+			stops_left.erase(sk)
 			Sfx.play(main, "mission-success", -12.0)
 			if stop_i >= d["stops"].size():
 				succeed("همهٔ بسته‌ها رسید. زمان باقی‌مانده: " + main._clock(t_left) + ".")
 				return
 			main.say("بستهٔ %s تحویل شد." % Progress.fa_num(stop_i), 2.0)
 			main.ui.objective.text = _multi_line()
-			_show_goal(points[String(d["stops"][stop_i])])
+			_show_goal(points[_next_stop()])
 		return
 	if d["kind"] == "smooth":
 		_smooth(car, delta)
@@ -535,6 +550,7 @@ func succeed(text: String) -> void:
 		pay += int(maxf(t_left, 0.0) * float(d["bonus_per_s"]))
 	if d["kind"] == "smooth":
 		pay = int(pay * (0.5 + 0.5 * comfort / 100.0))
+	pay = variable_pay(d, pay, dmg_taken, float(d["time"]) - t_left)   # H5
 	_fare = 0
 	var clean_line := ""
 	if clean and _drove and not (d["kind"] in ["visit", "photo"]):
@@ -630,6 +646,28 @@ func _physics_process(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_physics_process_timed(delta)
 	Profiler.add("miss", Time.get_ticks_usec() - t0)
+
+## H5: the drop shown next: in order, or for a free-order job the nearest one still to make.
+func _next_stop() -> String:
+	var d := def()
+	if not bool(d.get("free_order", false)) or stops_left.is_empty():
+		return String(d["stops"][mini(stop_i, d["stops"].size() - 1)])
+	var from: Vector3 = main.player.global_position if main and main.get("player") else points[d["start"]]
+	var best := String(stops_left[0])
+	for s in stops_left:
+		if _flat(from, points[String(s)]) < _flat(from, points[best]):
+			best = String(s)
+	return best
+
+## H5: the drop the car is at ("" when none): the next one, or any left of a free-order job.
+func _stop_here(p: Vector3, d: Dictionary) -> String:
+	if bool(d.get("free_order", false)):
+		for s in stops_left:
+			if _flat(p, points[String(s)]) < GOAL_R:
+				return String(s)
+		return ""
+	var k := String(d["stops"][stop_i])
+	return k if _flat(p, points[k]) < GOAL_R else ""
 
 ## Phase 10ak: the objective line of a "multi" job: which drop is next.
 func _multi_line() -> String:

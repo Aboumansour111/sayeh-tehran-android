@@ -1235,6 +1235,12 @@ func _quality_table_test() -> String:
 	print("SMOKE QUALITY caps=%s never_more_pixels=%s high_unchanged=%s mid=%s low=%s (tier back to %d, was %d)" % [caps_ok, never_more, high_same, mid_ok, low_ok, _tier, t0])
 	if not (caps_ok and never_more and high_same and mid_ok and low_ok):
 		return "quality levels"
+	# H4: the resolution setting; 0 keeps every level's own scale, the others are the player's choice
+	var r_def := res_choice == 0 and is_equal_approx(_scale_now(), tier_render_scale(_base_scale * _dyn, _tier))
+	var r_pick := is_equal_approx(user_render_scale(0.70, 1.0), 0.70) and is_equal_approx(user_render_scale(0.60, 0.8), MIN_SCALE) and RES_CHOICES.size() == 4
+	print("SMOKE RESOLUTION default_unchanged=%s choices=%s" % [r_def, r_pick])
+	if not (r_def and r_pick):
+		return "resolution setting"
 	return ""
 
 ## E1: the haze and grade values are the GRADE table's, on passes that were already on; no glow.

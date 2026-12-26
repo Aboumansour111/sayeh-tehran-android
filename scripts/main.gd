@@ -140,7 +140,7 @@ func _ready() -> void:
 	var cf := ConfigFile.new()
 	var stats_on := cf.load(TouchUI.SETTINGS_PATH) == OK and bool(cf.get_value("controls", "show_stats", false))
 	# 10bw: shown without the stats setting too when the last start died (for a screenshot to the owner)
-	if prev_boot != "" and (stats_on or BootTrace.prev_last != ""):
+	if prev_boot != "" and OS.is_debug_build() and (stats_on or BootTrace.prev_last != ""):   # H4: never in a release build
 		var pl := Label.new()
 		pl.text = prev_boot
 		pl.add_theme_font_override("font", load("res://fonts/Vazirmatn-Bold.ttf"))
@@ -229,6 +229,8 @@ func _ready() -> void:
 	add_child(ui)
 	ui.button.connect(_on_button)
 	ui.quality_changed.connect(apply_quality)
+	ui.resolution_changed.connect(apply_resolution)   # H4
+	res_choice = ui.res_choice
 	ui.garage_rows = garage_rows   # C2
 	if ui.gfx_quality != 0:
 		apply_quality(ui.gfx_quality)
@@ -423,7 +425,7 @@ func _dynamic_scale(delta: float) -> void:
 		_dyn = maxf(_dyn - 0.05, 0.8)
 	elif avg < 1.0 / 40.0:
 		_dyn = minf(_dyn + 0.05, 1.0)
-	get_viewport().scaling_3d_scale = tier_render_scale(_base_scale * _dyn, _tier)
+	get_viewport().scaling_3d_scale = _scale_now()
 	_auto_fallback(avg)
 
 ## Phase 10o (lag fallbacks): graphics level 0 = automatic, 1 = low, 2 = medium, 3 = high (from the settings).
@@ -485,6 +487,25 @@ static func tier_render_scale(base_dyn: float, t: int) -> float:
 	var q: Dictionary = QUALITY_LEVELS[clampi(t, 1, 3)]
 	return maxf(minf(base_dyn * float(q["mult"]), float(q["cap"])), MIN_SCALE)
 
+## H4: the player's own resolution setting (settings: 0 = the level's own scale, unchanged; else 0.60/0.70/0.80).
+## Only the player's choice moves the scale; the dynamic step still lowers it under load (never below MIN_SCALE).
+const RES_CHOICES := [0.0, 0.60, 0.70, 0.80]
+var res_choice := 0
+
+static func user_render_scale(choice: float, dyn: float) -> float:
+	return maxf(choice * dyn, MIN_SCALE)
+
+func _scale_now() -> float:
+	if res_choice > 0:
+		return user_render_scale(float(RES_CHOICES[res_choice]), _dyn)
+	return tier_render_scale(_base_scale * _dyn, _tier)
+
+func apply_resolution(i: int) -> void:
+	res_choice = clampi(i, 0, RES_CHOICES.size() - 1)
+	if OS.has_feature("mobile") and not BootTrace.render_is_off("scale"):
+		get_viewport().scaling_3d_scale = _scale_now()
+	print("RESOLUTION setting %d scale %.2f" % [res_choice, _scale_now()])
+
 func _apply_tier(t: int) -> void:
 	t = clampi(t, 1, 3)
 	_tier = t
@@ -502,7 +523,7 @@ func _apply_tier(t: int) -> void:
 	_tier_scale = float(q["mult"])
 	get_viewport().mesh_lod_threshold = float(q["lod"])
 	if OS.has_feature("mobile") and not BootTrace.render_is_off("scale"):
-		get_viewport().scaling_3d_scale = tier_render_scale(_base_scale * _dyn, _tier)
+		get_viewport().scaling_3d_scale = _scale_now()
 	get_viewport().msaa_3d = Viewport.MSAA_2X if bool(q["msaa"]) else Viewport.MSAA_DISABLED
 	# Phase 10y: draw distance of streamed buildings, trees and props, and a frame cap (headless keeps its pace)
 	if streamer:

@@ -6,6 +6,8 @@ extends CanvasLayer
 signal button(name: String)
 signal quality_changed(level: int)   # Phase 10o: 0 automatic, 1 low, 2 medium, 3 high
 var gfx_quality := 0
+signal resolution_changed(i: int)   # H4: 0 the level's own, 1 0.60, 2 0.70, 3 0.80
+var res_choice := 0
 
 var move := Vector2.ZERO
 var look := Vector2.ZERO   # accumulated drag since last read
@@ -992,9 +994,12 @@ func _load_settings() -> void:
 	station = cf.get_value("audio", "station", "drive")
 	show_stats = cf.get_value("controls", "show_stats", false)
 	gfx_quality = clampi(cf.get_value("graphics", "quality", 0), 0, 3)
+	res_choice = clampi(cf.get_value("graphics", "resolution", 0), 0, 3)
 	tilt_steer = bool(cf.get_value("controls", "tilt_steer", false))
 	if not station in Music.STATIONS:
 		station = "drive"
+	if not OS.is_debug_build():
+		show_stats = false   # H4: the English stats line never shows in a release build
 
 func _save_settings() -> void:
 	var cf := ConfigFile.new()
@@ -1008,6 +1013,7 @@ func _save_settings() -> void:
 	cf.set_value("audio", "station", station)
 	cf.set_value("controls", "show_stats", show_stats)
 	cf.set_value("graphics", "quality", gfx_quality)
+	cf.set_value("graphics", "resolution", res_choice)
 	cf.set_value("controls", "tilt_steer", tilt_steer)
 	var old := ConfigFile.new()
 	if old.load(SETTINGS_PATH) == OK and old.has_section_key("progress", "tutorial_done"):
@@ -1139,13 +1145,17 @@ func _build_settings() -> void:
 	_toggle_row(box, "فرمان", ["لغزنده (آنالوگ)", "دکمهٔ چپ و راست"], 0 if steer_slider else 1, func(i): steer_slider = i == 0)
 	_toggle_row(box, "فرمان با شیب گوشی", ["خاموش", "روشن"], 1 if tilt_steer else 0, func(i): tilt_steer = i == 1)
 	_toggle_row(box, "چیدمان رانندگی", ["فرمان چپ، پدال راست", "فرمان راست، پدال چپ"], 1 if left_handed else 0, func(i): left_handed = i == 1)
-	_toggle_row(box, "آمار فنی (FPS)", ["خاموش", "روشن"], 1 if show_stats else 0, func(i):
-		show_stats = i == 1
-		if fps_lbl:
-			fps_lbl.visible = show_stats)
+	if OS.is_debug_build():   # H4: the English stats line is for test builds only
+		_toggle_row(box, "آمار فنی (FPS)", ["خاموش", "روشن"], 1 if show_stats else 0, func(i):
+			show_stats = i == 1
+			if fps_lbl:
+				fps_lbl.visible = show_stats)
 	_toggle_row(box, "کیفیت گرافیک", ["خودکار", "کم", "متوسط", "زیاد"], gfx_quality, func(i):
 		gfx_quality = i
 		quality_changed.emit(i))
+	_toggle_row(box, "وضوح تصویر", ["پیش‌فرض", "۰٫۶۰", "۰٫۷۰", "۰٫۸۰"], res_choice, func(i):
+		res_choice = i
+		resolution_changed.emit(i))
 	_slider_row(box, "بلندی موسیقی", music_vol, 0.0, 1.0, func(v):
 		music_vol = v
 		Sfx.set_volume("Music", v))

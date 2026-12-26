@@ -50,7 +50,7 @@ jobs:
         run: |
           low=$(echo $VARIANT | tr A-Z a-z)
           case $VARIANT in P1) col=red;; P2) col=blue;; P3) col=green;; *) col=purple;; esac
-          convert icon_192.png -fill $col -colorize 55% -gravity center -pointsize 72 -fill white -stroke black -strokewidth 3 -annotate 0 "$VARIANT" /tmp/icon_probe.png
+          convert icon_192.png -fill $col -colorize 55% -gravity center -font fonts/Vazirmatn-Bold.ttf -pointsize 72 -fill white -stroke black -strokewidth 3 -annotate 0 "$VARIANT" /tmp/icon_probe.png
           if [ "$VARIANT" = "P1" ]; then
             # P1 is its own tiny project with the game's renderer and Android export settings
             cp fonts/Vazirmatn-Bold.ttf probes/p1/ && cp /tmp/icon_probe.png probes/p1/icon_192.png

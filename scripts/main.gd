@@ -1529,6 +1529,7 @@ func _process_timed(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		Car.focus = cam.global_position
+		Car.focus_fwd = -cam.global_transform.basis.z   # H2: far traffic out of view steps less often
 		_tree_shadow_t -= delta   # H1: ring tree cells cast only within 30 m, checked 4 times a second
 		if _tree_shadow_t <= 0.0:
 			_tree_shadow_t = 0.25

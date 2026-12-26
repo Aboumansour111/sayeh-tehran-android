@@ -2000,6 +2000,11 @@ func _smoke() -> void:
 		print("SMOKE FAIL: " + tb_err)
 		get_tree().quit(1)
 		return
+	var tv_err := _traffic_view_test()   # H2
+	if tv_err != "":
+		print("SMOKE FAIL: " + tv_err)
+		get_tree().quit(1)
+		return
 	var sh_err := _shadow_policy_test()   # H1
 	if sh_err != "":
 		print("SMOKE FAIL: " + sh_err)
@@ -3009,3 +3014,28 @@ func _shadow_policy_test() -> String:
 		return "H1 car shadow mesh range"
 	return ""
 
+
+## H2: street traffic past NEAR_M steps every 6th frame when out of the camera's view; near cars and cars in
+## view keep their tiers; the physics rate stays 60 (no 3D physics interpolation in Godot 4.3).
+func _traffic_view_test() -> String:
+	var f0 := Car.focus
+	var w0 := Car.focus_fwd
+	Car.focus = Vector3(100, 0, 100)
+	Car.focus_fwd = Vector3(0, 0, -1)
+	var ahead := Car.tier_every(Car.focus + Vector3(0, 0, -100))
+	var behind := Car.tier_every(Car.focus + Vector3(0, 0, 100))
+	var side := Car.tier_every(Car.focus + Vector3(100, 0, 5))
+	var near_behind := Car.tier_every(Car.focus + Vector3(0, 0, 30))
+	var mid_ahead := Car.tier_every(Car.focus + Vector3(0, 0, -200))
+	var far := Car.tier_every(Car.focus + Vector3(0, 0, 400))
+	Car.focus_fwd = Vector3.ZERO
+	var unknown := Car.tier_every(Car.focus + Vector3(0, 0, 100))
+	Car.focus = f0
+	Car.focus_fwd = w0
+	var ticks := Engine.physics_ticks_per_second
+	print("SMOKE TRAFFICVIEW ahead=%d behind=%d side=%d near_behind=%d mid_ahead=%d far=%d no_heading=%d physics_ticks=%d (30 needs 3D interpolation: Godot 4.4+)" % [
+		ahead, behind, side, near_behind, mid_ahead, far, unknown, ticks])
+	if not (ahead == 2 and behind == Car.BEHIND_EVERY and side == Car.BEHIND_EVERY and near_behind == 1 and mid_ahead == 6 \
+			and far == Car.FAR_EVERY and unknown == 2 and ticks == 60):
+		return "H2 traffic view tiers"
+	return ""

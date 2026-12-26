@@ -141,6 +141,32 @@ const WHEEL_M := 45.0    # wheels are hidden beyond this, so they are not rolled
 var _tick := 0
 static var skipped_frames := 0   # Phase 10aq: bench, frames the fast path skipped
 const FAR_EVERY := 30   # v9.5 A2: beyond MID_M (out of sight) a traffic car moves every 30th frame
+
+## H2 (owner, phone at Azadi: physics 7.3 ms, cars 2.6 ms): a street car past NEAR_M that is outside the
+## camera's view (more than ~80 degrees off its heading on the ground) steps every BEHIND_EVERY-th frame
+## instead of every 2nd; its collision is already off past NEAR_M. Player, parked and near cars unchanged.
+## Physics stays at 60 ticks: Godot 4.3 has no 3D physics interpolation (added in 4.4), so 30 ticks
+## would show as judder and change the player's handling (docs/AUDIT_FA.md, stage H).
+const BEHIND_EVERY := 6
+const VIEW_DOT := 0.17
+static var focus_fwd := Vector3.ZERO   # camera heading, set by the world with focus (zero: unknown)
+
+static func out_of_view(pos: Vector3) -> bool:
+	var f := Vector3(focus_fwd.x, 0.0, focus_fwd.z)
+	var to := Vector3(pos.x - focus.x, 0.0, pos.z - focus.z)
+	if f.length_squared() < 0.0001 or to.length_squared() < 0.0001:
+		return false
+	return to.normalized().dot(f.normalized()) < VIEW_DOT
+
+## How often (every n-th physics frame) a street car at pos steps, by distance and view.
+static func tier_every(pos: Vector3) -> int:
+	var d2 := pos.distance_squared_to(focus)
+	if d2 < NEAR_M * NEAR_M:
+		return 1
+	var every := 2 if d2 < MID_M * MID_M else (6 if d2 < OUTER_M * OUTER_M else FAR_EVERY)
+	if every < BEHIND_EVERY and out_of_view(pos):
+		return BEHIND_EVERY
+	return every
 static var _stagger := 0   # spreads the far ticks of all cars over the 30 frames
 var _acc := 0.0
 var _near := true
@@ -1402,9 +1428,8 @@ func _physics_process_timed(delta: float) -> void:
 	if mode == Mode.TRAFFIC and not flipped and knock == Vector3.ZERO and knock_spin == 0.0 \
 			and _jolt == Vector2.ZERO and _jolt_v == Vector2.ZERO and _body_target == Vector2.ZERO \
 			and _brake_hold == 0.0 and (_eng.is_empty() or not _eng[0].playing):
-		var fd2 := global_position.distance_squared_to(focus)
-		if fd2 >= NEAR_M * NEAR_M:
-			var fev := 2 if fd2 < MID_M * MID_M else (6 if fd2 < OUTER_M * OUTER_M else FAR_EVERY)
+		var fev := tier_every(global_position)
+		if fev > 1:
 			if (_tick + 1) % fev != 0:
 				_tick += 1
 				_acc += delta
@@ -1438,7 +1463,7 @@ func _physics_process_timed(delta: float) -> void:
 	var d2 := global_position.distance_squared_to(focus)
 	# 10cj task 13: cars stay drawn to 450 m (LOD1), so the old every-30th-frame tier past 160 m showed as
 	# 5-10 m hops; 160-330 m (where street traffic is recycled) now moves every 6th frame
-	var every := 1 if d2 < NEAR_M * NEAR_M else (2 if d2 < MID_M * MID_M else (6 if d2 < OUTER_M * OUTER_M else FAR_EVERY))
+	var every := tier_every(global_position)   # H2: also every 6th frame when out of the camera's view
 	if _tick % every != 0:
 		return
 	var near := d2 < NEAR_M * NEAR_M

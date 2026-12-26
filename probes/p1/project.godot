@@ -1,0 +1,26 @@
+; P1 probe (Godot 4.8 migration): an almost empty project with the game's renderer and export settings.
+config_version=5
+
+[application]
+
+config/name="Sayeh probe P1"
+run/main_scene="res://p1.tscn"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+
+[debug]
+
+file_logging/enable_file_logging=true
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true

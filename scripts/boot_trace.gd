@@ -21,14 +21,21 @@ static var _early_done := false
 static var _prev_cache := ""
 static var unscripted := false   # the previous run left a log but never reached a script checkpoint
 
+## Godot 4.8 migration probes (branch godot-4.8): CI writes res://probe.txt ("P2".."P4") into probe APKs.
+static var probe := ""
+
 static func early() -> void:
 	if _early_done:
 		return
 	_early_done = true
+	if FileAccess.file_exists("res://probe.txt"):
+		probe = FileAccess.get_file_as_string("res://probe.txt").strip_edges()
 	_prev_cache = _previous()
 	_t0 = Time.get_ticks_msec()
 	_f = FileAccess.open(PATH, FileAccess.WRITE)
 	var vi := Engine.get_version_info()
+	if probe != "":
+		mark("probe " + probe)
 	mark("launch godot %s %s %s / %s / %s" % [vi.get("string", "?"), OS.get_name(), OS.get_version(),
 		RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version()])
 
@@ -197,6 +204,9 @@ static func render_is_off(key: String) -> bool:
 static func render_safe(safe: Dictionary, prev_died: bool) -> String:
 	if not OS.has_feature("mobile"):
 		return ""
+	if probe == "P2":   # probe P2: every render key off on every start (no sky, shadow, MSAA, scale, fog...)
+		render_off = RENDER_KEYS.duplicate()
+		return "کاوشی P2: همهٔ قابلیت‌های رندر خاموش: " + ",".join(render_off)
 	var fresh := str(safe.get("render_build", "")) != RENDER_BUILD
 	if fresh:
 		safe["render_build"] = RENDER_BUILD

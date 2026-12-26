@@ -140,11 +140,14 @@ func _ready() -> void:
 	var cf := ConfigFile.new()
 	var stats_on := cf.load(TouchUI.SETTINGS_PATH) == OK and bool(cf.get_value("controls", "show_stats", false))
 	# 10bw: shown without the stats setting too when the last start died (for a screenshot to the owner)
-	if prev_boot != "" and (stats_on or BootTrace.prev_last != ""):
+	if BootTrace.probe != "":   # 4.8 probes: always show the probe, engine and GPU, big, for a photo
+		prev_boot = "کاوشی %s | گودو %s | %s | %s\n" % [BootTrace.probe, Engine.get_version_info().get("string", "?"),
+			RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version()] + prev_boot
+	if prev_boot != "" and (stats_on or BootTrace.probe != "" or BootTrace.prev_last != ""):
 		var pl := Label.new()
 		pl.text = prev_boot
 		pl.add_theme_font_override("font", load("res://fonts/Vazirmatn-Bold.ttf"))
-		pl.add_theme_font_size_override("font_size", 14)
+		pl.add_theme_font_size_override("font_size", 22 if BootTrace.probe != "" else 14)
 		pl.position = Vector2(16, 16)
 		pl.size = Vector2(1240, 600)
 		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

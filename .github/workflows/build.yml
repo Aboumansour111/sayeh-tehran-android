@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, godot-4.8 ]
   workflow_dispatch:
 
 permissions:
@@ -11,43 +11,98 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-22.04
+    # Godot 4.8 migration: main builds exactly as before (4.3, one APK); the godot-4.8 branch builds the
+    # crash probes P1-P4 in one run (P1: almost empty project; P2: game, every render key off; P3: game with
+    # the 4.3-sized sky reflection samples and specular occlusion off; P4: game, 4.8 defaults), each with its
+    # own package id (side by side with the owner's game and save) and a tinted icon.
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(github.ref_name == 'godot-4.8' && '["P1","P2","P3","P4"]' || '["main"]') }}
     env:
+      GV: ${{ github.ref_name == 'godot-4.8' && '4.8' || '4.3' }}
+      VARIANT: ${{ matrix.variant }}
       GODOT: /home/runner/godot/godot
       # F5: a signed release APK for Cafe Bazaar is made only when the owner has added the release keystore
       # secrets (docs/BAZAAR_LISTING_FA.md); without them this job is exactly as before
       HAS_RELEASE_KEY: ${{ secrets.RELEASE_KEYSTORE_B64 != '' }}
-      TPL: /home/runner/.local/share/godot/export_templates/4.3.stable
+      TPL: /home/runner/.local/share/godot/export_templates/${{ github.ref_name == 'godot-4.8' && '4.8' || '4.3' }}.stable
     steps:
       - uses: actions/checkout@v4
 
-      - name: Godot 4.3
+      - name: Cache Godot editor
+        id: gcache
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/godot
+          key: godot-editor-${{ env.GV }}
+
+      - name: Godot ${{ env.GV }}
+        if: steps.gcache.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/godot && cd ~/godot
-          curl -sSL -o g.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
-          unzip -q g.zip && mv Godot_v4.3-stable_linux.x86_64 godot && chmod +x godot
+          curl -sSL -o g.zip https://github.com/godotengine/godot/releases/download/$GV-stable/Godot_v$GV-stable_linux.x86_64.zip
+          if [ "$GV" = "4.8" ]; then echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  g.zip" | sha256sum -c; fi
+          unzip -q g.zip && mv Godot_v$GV-stable_linux.x86_64 godot && chmod +x godot && rm g.zip
+
+      - name: Probe setup (godot-4.8 branch only)
+        if: env.VARIANT != 'main'
+        run: |
+          low=$(echo $VARIANT | tr A-Z a-z)
+          case $VARIANT in P1) col=red;; P2) col=blue;; P3) col=green;; *) col=purple;; esac
+          convert icon_192.png -fill $col -colorize 55% -gravity center -pointsize 72 -fill white -stroke black -strokewidth 3 -annotate 0 "$VARIANT" /tmp/icon_probe.png
+          if [ "$VARIANT" = "P1" ]; then
+            # P1 is its own tiny project with the game's renderer and Android export settings
+            cp fonts/Vazirmatn-Bold.ttf probes/p1/ && cp /tmp/icon_probe.png probes/p1/icon_192.png
+            sed '/^\[preset.1\]/,$d' export_presets.cfg > probes/p1/export_presets.cfg
+            sed -i 's|^include_filter=.*|include_filter=""|; s|^exclude_filter=.*|exclude_filter=""|' probes/p1/export_presets.cfg
+            echo "WORKDIR=probes/p1" >> $GITHUB_ENV
+          else
+            cp /tmp/icon_probe.png icon_192.png
+            echo "$VARIANT" > probe.txt
+            sed -i 's|^include_filter="assets/map/\*.json"|include_filter="assets/map/*.json,probe.txt"|' export_presets.cfg
+            sed -i 's|^config/features=PackedStringArray("4.3"|config/features=PackedStringArray("4.8"|' project.godot
+            if [ "$VARIANT" = "P3" ]; then
+              sed -i 's|^renderer/rendering_method.mobile=.*|&\nreflections/sky_reflections/ggx_samples.mobile=4\nreflections/specular_occlusion/enabled=false|' project.godot
+            fi
+            echo "WORKDIR=." >> $GITHUB_ENV
+          fi
+          cd ${WORKDIR:-$( [ "$VARIANT" = P1 ] && echo probes/p1 || echo . )}
+          sed -i "0,/^package\/unique_name=.*/s||package/unique_name=\"ir.sayeh.tehran.g48$low\"|; 0,/^package\/name=.*/s||package/name=\"سایه‌ها 4.8 $VARIANT\"|" export_presets.cfg
+          grep -E "^package/(unique_name|name)=" export_presets.cfg | head -2
+          grep -E "rendering_method|ggx|specular_occ|features" project.godot
 
       - name: Cache export templates
         id: tplcache
         uses: actions/cache@v4
         with:
           path: /home/runner/.local/share/godot/export_templates
-          key: godot-4.3-android-templates
+          key: godot-${{ env.GV }}-android-templates
 
       - name: Export templates (Android only)
         if: steps.tplcache.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$TPL"
-          curl -sSL -o /tmp/t.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          curl -sSL -o /tmp/t.tpz https://github.com/godotengine/godot/releases/download/$GV-stable/Godot_v$GV-stable_export_templates.tpz
+          if [ "$GV" = "4.8" ]; then echo "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78  /tmp/t.tpz" | sha256sum -c; fi
           unzip -j /tmp/t.tpz templates/android_debug.apk templates/android_release.apk templates/version.txt -d "$TPL"
           rm /tmp/t.tpz
           ls -la "$TPL"
 
       - name: Import and script check
+        if: env.VARIANT != 'P1'
         run: |
           $GODOT --headless --path . --import 2>&1 | tee import.log || true
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" import.log; then exit 1; fi
 
+      - name: Import P1 probe
+        if: env.VARIANT == 'P1'
+        run: |
+          cd probes/p1 && $GODOT --headless --path . --import 2>&1 | tee ../../import.log || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" ../../import.log; then exit 1; fi
+
       - name: Smoke test (mission, car)
+        if: env.VARIANT != 'P1'
         run: |
           timeout 180 $GODOT --headless --path . -- --smoke 2>&1 | tee smoke.log || true
           grep -q "SMOKE OK" smoke.log
@@ -55,7 +110,7 @@ jobs:
 
       - name: CPU bench (headless; script and physics ms per frame, relative to the CI machine)
         # owner: faster builds; the bench runs only when the commit message says [bench]
-        if: contains(github.event.head_commit.message, '[bench]')
+        if: env.VARIANT == 'main' && contains(github.event.head_commit.message, '[bench]')
         run: |
           mkdir -p shots
           timeout 240 $GODOT --headless --path . -- --bench 2>&1 | tee bench.log || true
@@ -77,6 +132,7 @@ jobs:
 
       - name: Version from the run number (A4; only the CI copy of export_presets.cfg changes)
         run: |
+          cd ${WORKDIR:-.}
           sed -i "s|^version/code=.*|version/code=${{ github.run_number }}|; s|^version/name=.*|version/name=\"0.1.${{ github.run_number }}\"|" export_presets.cfg
           grep -E "^version/(code|name)=" export_presets.cfg
           grep -qx "version/code=${{ github.run_number }}" export_presets.cfg
@@ -88,7 +144,7 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           mkdir -p ~/.config/godot build
-          for f in editor_settings-4.3.tres editor_settings-4.tres; do
+          for f in editor_settings-$GV.tres editor_settings-4.tres; do
           cat > ~/.config/godot/$f <<EOS
           [gd_resource type="EditorSettings" format=3]
 
@@ -101,18 +157,37 @@ jobs:
           EOS
           sed -i 's/^          //' ~/.config/godot/$f
           done
-          $GODOT --headless --path . --export-debug "Android" $PWD/build/sayeh-debug.apk 2>&1 | tee export.log
+          $GODOT --headless --path ${WORKDIR:-.} --export-debug "Android" $PWD/build/sayeh-debug.apk 2>&1 | tee export.log
           ls -la build
           test -s build/sayeh-debug.apk
           sha256sum build/sayeh-debug.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: sayeh-debug-apk
+          name: ${{ env.VARIANT == 'main' && 'sayeh-debug-apk' || format('sayeh-48-{0}-apk', env.VARIANT) }}
           path: build/sayeh-debug.apk
 
+      - name: Summary (the only part of the log to read)
+        if: always()
+        run: |
+          {
+            echo "variant=$VARIANT godot=$($GODOT --version 2>/dev/null | head -1)"
+            echo "apk_bytes=$(stat -c %s build/sayeh-debug.apk 2>/dev/null || echo none)"
+            grep -h "^package/unique_name=" ${WORKDIR:-.}/export_presets.cfg | head -1
+            grep -h -E "^SMOKE |^BENCH " smoke.log bench.log 2>/dev/null | head -150
+            echo "--- errors (import/smoke/export) ---"
+            grep -h -E "SCRIPT ERROR|Parse Error|Failed to load|ERROR:" import.log smoke.log export.log 2>/dev/null | sort | uniq -c | sort -rn | head -25
+          } > ci-summary.txt
+          cat ci-summary.txt >> $GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ci-summary-${{ env.VARIANT }}
+          path: ci-summary.txt
+
       - name: Export signed release APK (F5; only when the release keystore secrets exist)
-        if: env.HAS_RELEASE_KEY == 'true'
+        if: env.HAS_RELEASE_KEY == 'true' && env.VARIANT == 'main'
         env:
           KS_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
           GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.RELEASE_KEYSTORE_USER }}
@@ -126,7 +201,7 @@ jobs:
           ls -la build/sayeh-release.apk
 
       - uses: actions/upload-artifact@v4
-        if: env.HAS_RELEASE_KEY == 'true'
+        if: env.HAS_RELEASE_KEY == 'true' && env.VARIANT == 'main'
         with:
           name: sayeh-release-apk
           path: build/sayeh-release.apk

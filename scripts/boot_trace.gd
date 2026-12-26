@@ -71,7 +71,7 @@ static func _previous() -> String:
 		if report_file:
 			report_file.store_string(driver_report)
 			report_file.flush()
-		out += "\n--- گزارش کامل خطای درایور (در پنجرهٔ اسکرولی) ---\n" + driver_report
+		out += "\nگزارش کامل خطای CopyShaderGLES3 در پنجرهٔ اسکرولی پایین نمایش داده می‌شود؛ در user://copy_shader_report.txt ذخیره شد."
 	else:
 		var logs := _log_tail(20 if probe != "" else 12)
 		if logs != "":

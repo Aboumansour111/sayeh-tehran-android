@@ -1296,23 +1296,41 @@ func _road_detail_test() -> String:
 		return "road detail"
 	return ""
 
-## E5: ETC2 + mipmaps for the textures with no committed .import was tried (run 336) and made the APK
-## 141.3 MB (81.4 before), too close to the 150 MB limit, so it was put back to lossy WebP. This checks
-## the import stays the APK-size-safe one until the owner picks another option (AUDIT_FA.md, E5).
-const E5_TEX := ["res://assets/tex/muse_asphalt_diff.jpg", "res://assets/tex/muse_sidewalk_diff.jpg", "res://assets/tex/facade_0.jpg", "res://assets/tex/muse_brick_diff.jpg"]
+## E5 -> H3: selective ETC2 (owner, stage H). Asphalt and sidewalk are ETC2 with mipmaps at their full
+## 1024 px; the facade and structure textures of the square (facades, brick, travertine, plaster) are ETC2
+## with mipmaps capped at H3_FACADE_PX; every other texture keeps the project default (lossy WebP), which
+## is what kept the APK small after E5 (ETC2 everywhere: 141.3 MB, run 336). Normal maps stay RGB.
+const H3_GROUND := ["res://assets/tex/muse_asphalt_diff.jpg", "res://assets/tex/muse_asphalt_nor.jpg", "res://assets/tex/muse_sidewalk_diff.jpg", "res://assets/tex/muse_sidewalk_nor.jpg"]
+const H3_FACADE := ["res://assets/tex/facade_0.jpg", "res://assets/tex/facade_1.jpg", "res://assets/tex/facade_2.jpg", "res://assets/tex/facade_3.jpg",
+	"res://assets/tex/muse_brick_diff.jpg", "res://assets/tex/muse_brick_nor.jpg", "res://assets/tex/muse_travertine_diff.jpg", "res://assets/tex/muse_travertine_nor.jpg",
+	"res://assets/tex/grey_plaster_diff.jpg", "res://assets/tex/grey_plaster_nor.jpg"]
+const H3_FACADE_PX := 512
+const H3_DEFAULT_KEPT := ["res://assets/tex/muse_grass_diff.jpg", "res://assets/tex/chenar_bark.jpg"]
 func _tex_import_test() -> String:
-	var ok := 0
-	var seen := 0
-	for f in E5_TEX:
+	var bad: Array = []
+	var etc2 := 0
+	for f in H3_GROUND + H3_FACADE:
 		var cf := ConfigFile.new()
 		if cf.load(f + ".import") != OK:
+			bad.append(f.get_file() + ":no import")
 			continue
-		seen += 1
-		if int(cf.get_value("params", "compress/mode", -1)) == 1:
-			ok += 1
-	print("SMOKE TEXIMPORT checked=%d lossy_webp=%d (ETC2 tried in run 336: APK 141.3 MB, put back)" % [seen, ok])
-	if seen == 0 or ok < seen:
-		return "texture import (APK-size-safe lossy)"
+		var want_px := 0 if H3_GROUND.has(f) else H3_FACADE_PX
+		if int(cf.get_value("params", "compress/mode", -1)) != 2 or not bool(cf.get_value("params", "mipmaps/generate", false)) \
+				or int(cf.get_value("params", "process/size_limit", -1)) != want_px:
+			bad.append(f.get_file())
+		if str(cf.get_value("deps", "dest_files", [])).contains(".etc2.ctex"):
+			etc2 += 1
+	var kept := 0
+	for f in H3_DEFAULT_KEPT:
+		var cf := ConfigFile.new()
+		if cf.load(f + ".import") == OK and int(cf.get_value("params", "compress/mode", -1)) == 1:
+			kept += 1
+	print("SMOKE TEXIMPORT etc2_selected=%d of %d (ground 1024, facade cap %d) imported_etc2=%d default_webp_kept=%d of %d bad=%s mem=%s" % [
+		H3_GROUND.size() + H3_FACADE.size() - bad.size(), H3_GROUND.size() + H3_FACADE.size(), H3_FACADE_PX, etc2, kept, H3_DEFAULT_KEPT.size(), bad, TouchUI.mem_text()])
+	if not bad.is_empty() or etc2 < H3_GROUND.size() + H3_FACADE.size() or kept < H3_DEFAULT_KEPT.size():
+		return "H3 selective ETC2 import"
+	if not TouchUI.mem_text().begins_with("RAM ") or not TouchUI.mem_text().contains("VRAM"):
+		return "H3 memory on the stats line"
 	return ""
 
 ## B3: a long road segment is cut into pieces of at most Streamer.ROAD_PIECE_M; the original points are
@@ -2231,8 +2249,8 @@ func _eram_sign_trees_test() -> String:
 	var road_mips: bool = road_tex != null and road_tex.get_image() != null and road_tex.get_image().has_mipmaps()
 	var fac_tex := City.facade_mat().get_shader_parameter("fac0") as Texture2D
 	var fac_mips: bool = fac_tex != null and fac_tex.get_image() != null and fac_tex.get_image().has_mipmaps()
-	print("SMOKE GROUNDMIPS made=%d asphalt=%s facade=%s" % [MeshKit.mipped_count, road_mips, fac_mips])
-	if MeshKit.mipped_count < 5 or not road_mips or not fac_mips:
+	print("SMOKE GROUNDMIPS made=%d imported_with_mips=%d asphalt=%s facade=%s" % [MeshKit.mipped_count, MeshKit.came_mipped, road_mips, fac_mips])
+	if MeshKit.mipped_count + MeshKit.came_mipped < 5 or not road_mips or not fac_mips:   # H3: ETC2 ones come with mipmaps
 		return "ground/facade mipmaps"
 	print("SMOKE ERAMSIGN at=%s off_asphalt=%.1f m faces_road=%s name=%s kit_ptree_dropped=%s" % [at, asphalt, face_ok, named, no_ptree])
 	if holder == null or not named or asphalt < 1.0 or asphalt > 15.0 or not face_ok or not no_ptree:

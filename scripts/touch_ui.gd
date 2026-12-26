@@ -793,11 +793,11 @@ func _process_timed(_d: float) -> void:
 				RenderingServer.viewport_set_measure_render_time(vp, true)
 				_measuring = true
 			var d := Profiler.draws(get_viewport())
-			fps_lbl.text = "FPS %d  %.1f ms  max %.0f  draw %d (3D+shadow %d, HUD %d)  tris %dk  res %.2f\ncpu: worst frame/s (process+draw) %.1f  physics %.1f  render %.1f ms\nscript ms/frame: %s" % [
+			fps_lbl.text = "FPS %d  %.1f ms  max %.0f  draw %d (3D+shadow %d, HUD %d)  tris %dk  res %.2f  %s\ncpu: worst frame/s (process+draw) %.1f  physics %.1f  render %.1f ms\nscript ms/frame: %s" % [
 				Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), _max_dt * 1000.0,
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), d[0] + d[1], d[2],
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000,
-				get_viewport().scaling_3d_scale,
+				get_viewport().scaling_3d_scale, mem_text(),
 				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 				RenderingServer.viewport_get_measured_render_time_cpu(vp), Profiler.part_line()]
@@ -805,6 +805,13 @@ func _process_timed(_d: float) -> void:
 	if title_box.visible:
 		var h := title_box.get_node("Hint") as Label
 		h.modulate.a = 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.004)
+
+## H3: memory on the stats line: RAM is the engine's own static memory (debug builds count it), VRAM the
+## renderer's video memory and, in brackets, the part held by textures. In MB.
+static func mem_text() -> String:
+	return "RAM %d MB  VRAM %d MB (tex %d)" % [OS.get_static_memory_usage() / 1048576,
+		int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0),
+		int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0)]
 
 func _hit_button(pos: Vector2) -> String:
 	for id in buttons:

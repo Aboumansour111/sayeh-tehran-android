@@ -141,6 +141,7 @@ static func tex_mat(name: String, metres: float, rough := 0.85, normal := true) 
 const MIPMAP_GROUND := true
 static var _mipped := {}
 static var mipped_count := 0   # smoke test
+static var came_mipped := 0   # H3: textures imported VRAM-compressed (ETC2) with their own mipmaps
 static func mipped(path: String) -> Texture2D:
 	if _mipped.has(path):
 		return _mipped[path]
@@ -148,7 +149,9 @@ static func mipped(path: String) -> Texture2D:
 	var out := t
 	if MIPMAP_GROUND and t:
 		var img := t.get_image()
-		if img and not img.has_mipmaps():
+		if img and img.has_mipmaps():
+			came_mipped += 1   # H3: ETC2 import with mipmaps; keep the compressed texture as it is
+		elif img:
 			if img.is_compressed():
 				img.decompress()
 			img.generate_mipmaps()

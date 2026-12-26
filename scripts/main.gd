@@ -168,9 +168,28 @@ func _ready() -> void:
 		pl.add_theme_font_override("font", load("res://fonts/Vazirmatn-Bold.ttf"))
 		pl.add_theme_font_size_override("font_size", 22 if BootTrace.probe != "" else 14)
 		pl.position = Vector2(16, 16)
-		pl.size = Vector2(1240, 600)
+		pl.size = Vector2(1240, 230 if BootTrace.driver_report != "" else 600)
 		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		loading.add_child(pl)
+	if BootTrace.driver_report != "":
+		var report_scroll := ScrollContainer.new()
+		report_scroll.name = "DriverErrorScroll"
+		report_scroll.position = Vector2(16, 255)
+		report_scroll.size = Vector2(1248, 350)
+		report_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		report_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		var report_label := Label.new()
+		report_label.text = BootTrace.driver_report
+		report_label.add_theme_font_override("font", load("res://fonts/Vazirmatn-Bold.ttf"))
+		report_label.add_theme_font_size_override("font_size", 12)
+		report_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var report_height := 0
+		for report_line in BootTrace.driver_report.split("\n"):
+			report_height += maxi(1, ceili(float(report_line.length()) / 145.0))
+		report_label.custom_minimum_size = Vector2(1210, maxf(350.0, float(report_height * 19)))
+		report_label.size = report_label.custom_minimum_size
+		report_scroll.add_child(report_label)
+		loading.add_child(report_scroll)
 	BootTrace.mark("main scene, loading screen built")
 	await get_tree().process_frame
 	await get_tree().process_frame

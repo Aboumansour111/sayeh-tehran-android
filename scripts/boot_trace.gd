@@ -23,6 +23,9 @@ static var unscripted := false   # the previous run left a log but never reached
 
 ## Godot 4.8 migration probes (branch godot-4.8): CI writes res://probe.txt ("P2".."P4") into probe APKs.
 static var probe := ""
+## Full CopyShaderGLES3 failure block from the previous process, shown in a scrollable panel.
+static var driver_report := ""
+const DRIVER_REPORT_PATH := "user://copy_shader_report.txt"
 
 static func early() -> void:
 	if _early_done:
@@ -62,9 +65,17 @@ static func _previous() -> String:
 	if not head.is_empty():
 		out += "\n".join(head) + "\n...\n"
 	out += "\n".join(lines.slice(maxi(lines.size() - 6, 0)))
-	var logs := _log_tail(20 if probe != "" else 12)
-	if logs != "":
-		out += "\n--- log ---\n" + logs
+	driver_report = _extract_driver_report()
+	if driver_report != "":
+		var report_file := FileAccess.open(DRIVER_REPORT_PATH, FileAccess.WRITE)
+		if report_file:
+			report_file.store_string(driver_report)
+			report_file.flush()
+		out += "\n--- گزارش کامل خطای درایور (در پنجرهٔ اسکرولی) ---\n" + driver_report
+	else:
+		var logs := _log_tail(20 if probe != "" else 12)
+		if logs != "":
+			out += "\n--- log ---\n" + logs
 	return out
 
 ## 10bw: the run before this one wrote a log (Godot's own, user://logs) but not one "BOOT" line: it died
@@ -89,6 +100,39 @@ static func _died_unscripted() -> String:
 	if logs != "":
 		out += "--- log ---\n" + logs
 	return out
+
+## Extract the complete CopyShaderGLES3 link-error block from the previous engine log.
+## Godot's stock log does not expose the generated variant/specialization defines; do not guess them.
+static func _extract_driver_report() -> String:
+	var pick := _prev_log()
+	if pick == "":
+		return ""
+	var path := "user://logs/" + pick
+	if not FileAccess.file_exists(path):
+		return ""
+	var lines := FileAccess.get_file_as_string(path).split("\n")
+	var start := -1
+	for i in lines.size():
+		if "CopyShaderGLES3" in lines[i] and "Program linking failed" in lines[i]:
+			start = i
+			break
+	if start < 0:
+		return ""
+	var keep: Array[String] = []
+	var blanks := 0
+	for i in range(start, mini(lines.size(), start + 48)):
+		var line := str(lines[i])
+		if line.strip_edges() == "":
+			blanks += 1
+			if blanks >= 2:
+				break
+		else:
+			blanks = 0
+		keep.append(line)
+	var report := "فایل منبع: %s\n" % path
+	report += "واریانت/define: در لاگ استاندارد موتور ثبت نشده؛ نام CopyShaderGLES3 تنها شناسهٔ موجود است.\n"
+	report += "\n".join(keep)
+	return report
 
 ## The newest dated log in user://logs (the run before this one), or "".
 static func _prev_log() -> String:

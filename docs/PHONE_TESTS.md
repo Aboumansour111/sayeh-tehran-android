@@ -3,6 +3,14 @@
 What the owner saw when testing each build on his phone. Only the owner tests on the phone; nothing
 here was tested by anyone else. Newest first.
 
+## Godot 4.8 probes P6–P9 (owner screenshots, 2026-12-26)
+- Device: Huawei ALI-NX1, Adreno 710, OpenGL ES 3.2 V@0615.98, Android 15, arm64.
+- P6 (main-thread model/texture loading), P7 (no MultiMesh/particles), P8 (streamer geometry only), and P9 (no 3D geometry) all closed on the phone.
+- P9 trace: 0 ms probe P9 (59 MB, GPU 31 MB); 1 ms renderer gl_compatibility; 4148 ms `tex mehrabad_glass_base.png` (111 MB, GPU 283 MB); 4302 ms first 3D frame drawn (112 MB, GPU 292 MB); 4960–4963 ms motorbike body/front-wheel/rear-wheel/handlebar textures (114 MB, GPU 315 MB); then `CopyShaderGLES3: Program linking failed`.
+- The error is not proven to be caused by a particular asset or material: P5 tested the game's materials individually and reached ALL OK. P6–P9 also rule out loader threading, MultiMesh/particles, and visible 3D geometry as the sole trigger.
+- The common game-only feature not exercised by P1/P5 is the pair of SubViewports: the transparent, 2D minimap cache and the orthographic map-tile bake/readback.
+- Next isolation builds already exist: P10 disables both SubViewport paths, P11 disables only minimap cache, P12 disables only tile bake. See [run 363](https://github.com/MohammadMahdiDev/sayeh-tehran-android/actions/runs/51979651677). **Awaiting owner phone results; not tested by CI on a phone.**
+
 ## Phone info, 2026-12-24
 - Owner's phone: Android 15, arm64.
 

@@ -1097,6 +1097,8 @@ static func _merge_body(root: Node3D, pivot: Node3D, spin: Array, model: String,
 	caster.name = "BodyShadow"
 	caster.mesh = entry["shadow"]
 	caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	caster.visibility_range_end = ShadowPolicy.SUN_SHADOW_M_HIGH + 10.0   # H1: no shadow-only draw past the sun's shadow
+	caster.visibility_range_end_margin = 5.0
 	root.add_child(caster)
 	for mi: MeshInstance3D in done:
 		mi.get_parent().remove_child(mi)

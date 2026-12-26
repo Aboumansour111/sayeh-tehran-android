@@ -209,6 +209,11 @@ func _ready() -> void:
 	add_child(lights)
 	Places.build(self, streamer.index)
 	BootTrace.mark("places")
+	# H1: small structures stop casting the sun's shadow; ring trees cast only near the camera
+	shadow_casters_before = ShadowPolicy.count_casters(self)
+	ShadowPolicy.apply(self)
+	ShadowPolicy.register_trees(self)
+	ShadowPolicy.update_trees(START_POS)
 	await _load_step(0.42)
 	_park_bicycles()   # v9.5 gate B; Phase 10: rideable
 	BootTrace.mark("bicycles")
@@ -427,6 +432,8 @@ var _quality := 0
 var _auto_tier := 3
 var _slow_s := 0
 var _sun_ref: DirectionalLight3D
+var shadow_casters_before := 0   # H1: casters before ShadowPolicy (smoke and bench print it)
+var _tree_shadow_t := 0.0
 
 ## Phase 10ae (roadmap 2-4): the automatic level's first guess from the phone's GPU name; the
 ## automatic drop (Phase 10o) still lowers it when frames stay slow. Adreno 7xx and 650+ start at high,
@@ -459,6 +466,7 @@ func apply_quality(q: int) -> void:
 ## multiplier on the phone's base render scale and "cap" the most the 3D scale may be at that level
 ## (AUDIT_FA.md, Android: economy 0.6, mid-range 0.75), so no level renders more pixels than before;
 ## "shadow_px" is the sun's shadow map size (high keeps the project's 2048). The high level is unchanged.
+## H1 (owner, draw 218 at Azadi on high): the high level's sun shadow reaches 60 m (was 80), one split.
 ## D2 fix (owner, phone at Azadi: high 45 FPS, low 30): low had a 30 FPS cap and medium a 45 cap (Phase 10y
 ## "steadier frames"), so low could never pass 30. Every level now has the same cap as high (60, the
 ## screen's own rate); the lower levels only do less work.
@@ -466,7 +474,7 @@ const QUALITY_LEVELS := [
 	{},
 	{"mult": 0.8, "cap": 0.6, "shadows": false, "shadow_px": 512, "shadow_m": 50.0, "msaa": false, "lod": 4.0, "range": 0.7, "fps": 60, "low_density": true},
 	{"mult": 0.9, "cap": 0.75, "shadows": true, "shadow_px": 1024, "shadow_m": 50.0, "msaa": false, "lod": 2.0, "range": 0.85, "fps": 60, "low_density": false},
-	{"mult": 1.0, "cap": 1.0, "shadows": true, "shadow_px": 2048, "shadow_m": 80.0, "msaa": true, "lod": 1.0, "range": 1.0, "fps": 60, "low_density": false},
+	{"mult": 1.0, "cap": 1.0, "shadows": true, "shadow_px": 2048, "shadow_m": 60.0, "msaa": true, "lod": 1.0, "range": 1.0, "fps": 60, "low_density": false},
 ]
 var _tier := 3
 
@@ -705,7 +713,7 @@ func _environment() -> void:
 	sun.shadow_enabled = not BootTrace.render_is_off("shadow")   # 10bz: phone render test key
 	sun.shadow_blur = 3.0
 	# Phone test (2026-12-18): 17-23 FPS. One shadow pass over 80 m instead of two splits over 160 m.
-	sun.directional_shadow_max_distance = 80.0
+	sun.directional_shadow_max_distance = ShadowPolicy.SUN_SHADOW_M_HIGH   # H1: 60 m (was 80)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
 	_sun_ref = sun
@@ -734,7 +742,7 @@ func _spawn_cars() -> void:
 		c.world = self
 		c.damaged.connect(_on_damaged.bind(c))
 		cars.append(c)
-		_set_range(c, 160.0)
+		_set_range(c, CAR_VIEW_M)
 	# v9.5 gate B: a 125 motorbike parked at the end of the row
 	var bk := Car.new()
 	add_child(bk)
@@ -777,7 +785,7 @@ func _spawn_cars() -> void:
 			c.cruise = rng.randf_range(9.0, 13.0) - lane * 1.0
 			c.speed = c.cruise
 			traffic.append(c)
-			_set_range(c, 160.0)
+			_set_range(c, CAR_VIEW_M)
 
 ## Phase 10cj step 7: the owner's road centre barrier («Urban Road Center Barrier», Graphend, Sketchfab
 ## Standard, 544 tris) down the avenue median, 1 m off the centre line (clear of the median trees),
@@ -918,7 +926,7 @@ func _park_showcase() -> void:
 		c.damaged.connect(_on_damaged.bind(c))
 		cars.append(c)
 		showcase.append(c)
-		_set_range(c, 160.0)
+		_set_range(c, CAR_VIEW_M)
 		a = mid + (ln * 0.5 + 1.2) / arc
 	print("SHOWCASE parked %d of %d extra cars" % [showcase.size(), CarModels.extra_names().size()])
 
@@ -952,7 +960,7 @@ func _park_vans() -> void:
 		c.global_transform = prop.global_transform * Transform3D(Basis(Vector3.UP, PI * 0.5), spot[1])
 		cars.append(c)
 		vans.append(c)
-		_set_range(c, 160.0)
+		_set_range(c, CAR_VIEW_M)
 
 ## Phase 10 (task 4): the bicycles are Cars of the "bicycle" model, parked like the 125 and got on the
 ## same way (they were static decoration before).
@@ -965,7 +973,7 @@ func _park_bicycles() -> void:
 		c.world = self
 		c.damaged.connect(_on_damaged.bind(c))
 		bicycles.append(c)   # joined to `cars` after the parked row (the tests index the row)
-		_set_range(c, 150.0)
+		_set_range(c, CAR_VIEW_M)
 
 func _spawn_street_traffic() -> void:
 	_srng.seed = 9413
@@ -987,7 +995,7 @@ func _spawn_street_traffic() -> void:
 		c.global_position = Vector3(0, -50, 0)   # parked under the world until placed
 		traffic.append(c)
 		street_cars.append(c)
-		_set_range(c, 160.0)
+		_set_range(c, CAR_VIEW_M)
 
 ## Phase 10cj step 2: special street cars (CarModels.TRAFFIC_RULES): one Car per entry, kept under the
 ## world until its rule lets it drive (hour, rarity); buses only on the main roads (_main_astar). Every
@@ -1011,7 +1019,7 @@ func _spawn_special_traffic() -> void:
 		c.set_meta("next_try", _srng.randf_range(2.0, SPECIAL_TRY))
 		traffic.append(c)
 		special_cars.append(c)
-		_set_range(c, 200.0 if heavy else 160.0)
+		_set_range(c, CAR_VIEW_HEAVY_M if heavy else CAR_VIEW_M)
 
 ## Main roads: the divided avenues (assets/map/lanes.json, one-way per carriageway), as their own graph
 ## so a bus route never leaves them.
@@ -1375,7 +1383,7 @@ func release_car(model: String) -> Car:
 	c.world = self
 	c.damaged.connect(_on_damaged.bind(c))
 	cars.append(c)
-	_set_range(c, 160.0)
+	_set_range(c, CAR_VIEW_M)
 	owned_car = c
 	return c
 
@@ -1518,6 +1526,10 @@ func _process_timed(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		Car.focus = cam.global_position
+		_tree_shadow_t -= delta   # H1: ring tree cells cast only within 30 m, checked 4 times a second
+		if _tree_shadow_t <= 0.0:
+			_tree_shadow_t = 0.25
+			ShadowPolicy.update_trees(cam.global_position, _sun_ref == null or _sun_ref.shadow_enabled)
 		if alborz_ring:   # Phase 10h: the horizon ring stays centred on the camera
 			alborz_ring.position = Vector3(Car.focus.x, 0.0, Car.focus.z)
 		Npc.focus = Car.focus
@@ -1625,6 +1637,10 @@ func _clock(t: float) -> String:
 	var s := int(t)
 	return "%d:%02d" % [s / 60, s % 60]
 
+## H1: how far cars are drawn (were 160 m, heavy vehicles 200 m, one group 150 m). At the phone's 0.6
+## render scale a car past 130 m is a few pixels; the far LOD (one draw) takes over from 45 m as before.
+const CAR_VIEW_M := 130.0
+const CAR_VIEW_HEAVY_M := 170.0
 ## Hide far cars and pedestrians (and their shadows) beyond `end` metres.
 func _set_range(n: Node, end: float) -> void:
 	if n is GeometryInstance3D:
@@ -1766,7 +1782,7 @@ func _swap_street_parked(delta: float) -> void:
 	mm.set_instance_transform(int(best["i"]), Transform3D(Basis().scaled(Vector3(0.001, 0.001, 0.001)), xf.origin - Vector3(0, 5, 0)))
 	if is_instance_valid(best.get("shape")):
 		(best["shape"] as CollisionShape3D).set_deferred("disabled", true)
-	_set_range(c, 160.0)
+	_set_range(c, CAR_VIEW_M)
 	street_parked.append(c)
 
 func _unswap(c: Car) -> void:

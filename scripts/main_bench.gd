@@ -57,6 +57,8 @@ func bench() -> String:
 			near_mm += 1
 		else:
 			near_mesh += 1
+	var de: Array = ShadowPolicy.draw_estimate(self, get_viewport().get_camera_3d().global_position, _sun_ref.directional_shadow_max_distance)
+	print("BENCH draw_estimate drive_square colour=%d shadow=%d casters_total=%d casters_before_H1=%d tree_cells_casting=%d (estimate: ranges only, no frustum; headless, not the phone)" % [de[0], de[1], ShadowPolicy.count_casters(self), shadow_casters_before, ShadowPolicy.update_trees(get_viewport().get_camera_3d().global_position)])
 	print("BENCH square_scene meshes=%d multimeshes=%d car_frames_skipped=%d (stand-in for draw calls; headless)" % [near_mesh, near_mm, Car.skipped_frames])
 	player.bot = false
 	player.leave(true)

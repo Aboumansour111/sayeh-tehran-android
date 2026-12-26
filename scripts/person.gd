@@ -8,6 +8,8 @@ extends Node3D
 ##   skin   : optional variant of the base color texture, e.g. "red" -> baseColor_red.jpg
 ##   cap    : true to put a dark baseball cap on the head
 
+## H1: people are drawn to 110 m (was 140 m; a few pixels at the phone's render scale)
+const VIEW_M := 110.0
 const MODELS := ["npc_business", "npc_elder", "npc_teen", "npc_worker", "npc_w_office", "npc_w_coat"]
 ## Phase 9h: women passers-by (Grab3D CC0, shrunk in sayeh-asset-tools) always wear a headscarf,
 ## some pulled forward over the hair, some looser with the front hair showing (owner's brief).
@@ -66,7 +68,7 @@ func build(look: Dictionary) -> void:
 		mesh.set_surface_override_material(0, _variant_mat(model_name, variant, mesh.mesh.surface_get_material(0)))
 	# v9.5 A5: the glTF people read plasticky in the sun; every surface gets a matte copy (shared)
 	for mi in meshes:
-		mi.visibility_range_end = 140.0
+		mi.visibility_range_end = VIEW_M
 		mi.visibility_range_end_margin = 10.0
 		for si in mi.mesh.get_surface_count():
 			var am := mi.get_active_material(si)
@@ -372,7 +374,7 @@ func _add_scarf(style: int, ci: int) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _scarf_mesh(style)
 	mi.material_override = _scarf_mat(ci)
-	mi.visibility_range_end = 140.0
+	mi.visibility_range_end = VIEW_M
 	att.add_child(mi)
 	var top := mesh.get_aabb().end.y
 	var hr := skel.get_bone_global_rest(head)
@@ -429,7 +431,7 @@ func _add_manto(col: Color) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _manto()
 	mi.material_override = _manto_mats[key]
-	mi.visibility_range_end = 140.0
+	mi.visibility_range_end = VIEW_M
 	att.add_child(mi)
 	var hr := skel.get_bone_global_rest(hips)
 	var sk_scale := 1.0
@@ -492,7 +494,7 @@ func _add_backpack() -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _pack_mesh
 	mi.material_override = _pack_mat
-	mi.visibility_range_end = 140.0
+	mi.visibility_range_end = VIEW_M
 	att.add_child(mi)
 	var br := skel.get_bone_global_rest(bi)
 	var sk_scale := 1.0

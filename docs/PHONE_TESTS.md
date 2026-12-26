@@ -3,6 +3,12 @@
 What the owner saw when testing each build on his phone. Only the owner tests on the phone; nothing
 here was tested by anyone else. Newest first.
 
+## Godot 4.8 probes P10–P12 (CI rebuild with full scrollable log, 2026-12-26)
+- Run 365, commit `3340afc`: all three matrix jobs completed successfully; Import, SMOKE (the workflow's `SMOKE OK` assertion), and Android export passed.
+- APK sizes: P10 83,328,951 bytes; P11 83,306,446 bytes; P12 83,341,526 bytes (all below 100 MB decimal).
+- The APKs include the scrollable small-font driver report and save the complete captured CopyShaderGLES3 error block to `user://copy_shader_report.txt`. The standard engine log still cannot supply variant/defines without an engine instrumentation patch.
+- Owner phone test: pending. Use [GitHub Actions run 365](https://github.com/MohammadMahdiDev/sayeh-tehran-android/actions/runs/51982778343); report whether each P10/P11/P12 reached the menu or closed, last visible line, and a screenshot.
+
 ## Godot 4.8 probes P6–P9 (owner screenshots, 2026-12-26)
 - Device: Huawei ALI-NX1, Adreno 710, OpenGL ES 3.2 V@0615.98, Android 15, arm64.
 - P6 (main-thread model/texture loading), P7 (no MultiMesh/particles), P8 (streamer geometry only), and P9 (no 3D geometry) all closed on the phone.

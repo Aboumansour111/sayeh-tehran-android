@@ -77,3 +77,10 @@ main روی Godot 4.3 می‌ماند تا صاحب پروژه اجرای 4.8 ر
 - `rasterizer_canvas_gles3.cpp` در ممیزی مستقیم، فراخوانی مستقیم `CopyEffects` نداشت؛ مسیرهای canvas/backbuffer به عملیات TextureStorage و کپی render target وابسته‌اند. `texture_storage.cpp` در 4.8 از `copy_to_rect` برای readback بافت‌ها، atlasها و پردازش SDF/backbuffer استفاده می‌کند.
 - نتیجهٔ نسخه‌ها: در 4.3 `copy_to_rect` و `copy_to_rect_3d` پارامتر color-space ندارند و lens-distortion/exposure API وجود ندارد. 4.8 علاوه بر modeهای جدید، specialization خطی→sRGB را به copy اضافه کرده است. با این حال P10–P12 باید مشخص کنند کدام مسیر واقعی بازی این کپی را فعال می‌کند؛ صرف diff شیدر برای تعیین variant شکست‌خورده کافی نیست.
 - محدودیت لاگ: پیغام استاندارد Godot نام `CopyShaderGLES3` و info log درایور را می‌دهد، اما mode، bitmask specialization و defineهای تولیدشده را ثبت نمی‌کند. استخراج و نمایش کامل block خطا در برنامه اضافه شد؛ برای چاپ قطعی variant/defines نیاز به instrument کردن سورس موتور است و بدون اجازهٔ مالک انجام نمی‌شود.
+
+
+## دور چهارم با گزارش کامل‌تر — 2026-12-26
+- کد تشخیصی: `d12bbd7` (استخراج و ذخیرهٔ block کامل خطای درایور و پنجرهٔ اسکرولی)، `3340afc` (جدا کردن متن خلاصه از پنجرهٔ اسکرولی). هر دو CI سبز شدند: ران ۳۶۴ و ران ۳۶۵.
+- ران نهایی برای تست مالک: ۳۶۵، کامیت `3340afc`، هر سه job از جمله Import، SMOKE و Export موفق. APKها: P10 ‏83,328,951 بایت؛ P11 ‏83,306,446 بایت؛ P12 ‏83,341,526 بایت. [Actions run 365](https://github.com/MohammadMahdiDev/sayeh-tehran-android/actions/runs/51982778343).
+- P10 هر دو SubViewport را خاموش می‌کند (کنترل کلی)، P11 فقط کش مینی‌مپ را خاموش می‌کند، P12 فقط Bake نقشه را خاموش می‌کند. همهٔ APKها روی گوشی تست‌نشده‌اند؛ منتظر نتیجهٔ مالک هستیم.
+- گزارش خطا در `user://copy_shader_report.txt` ذخیره و در ScrollContainer با فونت ۱۲ نمایش داده می‌شود. نام mode/specialization و defineها در لاگ stock موتور موجود نیست؛ برای گرفتن آن‌ها instrument کردن موتور لازم است و تا اجازهٔ مالک انجام نمی‌شود.

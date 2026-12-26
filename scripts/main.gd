@@ -212,6 +212,8 @@ func _ready() -> void:
 	# H1: small structures stop casting the sun's shadow; ring trees cast only near the camera
 	shadow_casters_before = ShadowPolicy.count_casters(self)
 	ShadowPolicy.apply(self)
+	shadow_casters_after = ShadowPolicy.count_casters(self)
+	get_tree().node_added.connect(func(n: Node) -> void: ShadowPolicy.note_added(n))   # models placed later
 	ShadowPolicy.register_trees(self)
 	ShadowPolicy.update_trees(START_POS)
 	await _load_step(0.42)
@@ -433,6 +435,7 @@ var _auto_tier := 3
 var _slow_s := 0
 var _sun_ref: DirectionalLight3D
 var shadow_casters_before := 0   # H1: casters before ShadowPolicy (smoke and bench print it)
+var shadow_casters_after := 0
 var _tree_shadow_t := 0.0
 
 ## Phase 10ae (roadmap 2-4): the automatic level's first guess from the phone's GPU name; the
@@ -1529,6 +1532,7 @@ func _process_timed(delta: float) -> void:
 		_tree_shadow_t -= delta   # H1: ring tree cells cast only within 30 m, checked 4 times a second
 		if _tree_shadow_t <= 0.0:
 			_tree_shadow_t = 0.25
+			ShadowPolicy.flush()
 			ShadowPolicy.update_trees(cam.global_position, _sun_ref == null or _sun_ref.shadow_enabled)
 		if alborz_ring:   # Phase 10h: the horizon ring stays centred on the camera
 			alborz_ring.position = Vector3(Car.focus.x, 0.0, Car.focus.z)

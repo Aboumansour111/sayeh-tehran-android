@@ -2981,9 +2981,13 @@ func _shadow_policy_test() -> String:
 	var dist := _sun_ref.directional_shadow_max_distance
 	var one_split := _sun_ref.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL
 	_apply_tier(t0)
+	ShadowPolicy.flush()   # models placed since the last game frame
 	var now := ShadowPolicy.count_casters(self)
-	# small keyed structures left casting (outside the kept models, cars and people)
-	var left_small := _small_casters(self)
+	# small structures left casting (outside the kept models, cars and people): none after a flush
+	var left: Array = ShadowPolicy.left_small(self)
+	var left_small := left.size()
+	for k in mini(left.size(), 4):
+		print("SMOKE SHADOWS left: " + str((left[k] as Node).get_path()))
 	# trees: from a point far from every cell none casts; at the start the near cells only
 	var far_on := ShadowPolicy.update_trees(Vector3(5000, 0, 5000))
 	var cam := get_viewport().get_camera_3d()
@@ -2995,27 +2999,13 @@ func _shadow_policy_test() -> String:
 		if bs:
 			car_caster_ok = bs.visibility_range_end > 0.0 and bs.visibility_range_end <= ShadowPolicy.SUN_SHADOW_M_HIGH + 10.0
 			break
-	print("SMOKE SHADOWS sun_m=%.0f one_split=%s casters_before=%d casters_now=%d trimmed=%d small_left=%d tree_cells=%d near_on=%d far_on=%d car_caster_ok=%s car_view=%.0f people_view=%.0f" % [
-		dist, one_split, shadow_casters_before, now, ShadowPolicy.trimmed, left_small, cells, near_on, far_on, car_caster_ok, CAR_VIEW_M, Person.VIEW_M])
+	print("SMOKE SHADOWS sun_m=%.0f one_split=%s casters_at_load=%d after_policy=%d casters_now_with_cars_people=%d trimmed=%d small_left=%d tree_cells=%d near_on=%d far_on=%d car_caster_ok=%s car_view=%.0f people_view=%.0f" % [
+		dist, one_split, shadow_casters_before, shadow_casters_after, now, ShadowPolicy.trimmed, left_small, cells, near_on, far_on, car_caster_ok, CAR_VIEW_M, Person.VIEW_M])
 	if not (is_equal_approx(dist, 60.0) and float(q["shadow_m"]) == 60.0 and one_split):
 		return "H1 sun shadow distance/split"
-	if ShadowPolicy.trimmed <= 0 or left_small > 0 or far_on != 0 or near_on >= cells:
+	if ShadowPolicy.trimmed <= 0 or shadow_casters_after >= shadow_casters_before or left_small > 0 or far_on != 0 or near_on >= cells:
 		return "H1 shadow casters"
 	if not car_caster_ok:
 		return "H1 car shadow mesh range"
 	return ""
 
-func _small_casters(n: Node) -> int:
-	if ShadowPolicy.KEEP_ROOTS.has(String(n.name)) or n is RigidBody3D or n is CharacterBody3D or n is VehicleBody3D or n is Person or n is Npc:
-		return 0
-	var k := 0
-	if n is GeometryInstance3D:
-		var g := n as GeometryInstance3D
-		var nm := String(n.name).to_lower()
-		if ShadowPolicy.casts(g) and not nm.begins_with("near_") and not nm.begins_with("trunk_") and (nm.contains("kiosk") or nm.contains("lamp") or nm.contains("sign") or nm.contains("fence") or nm.contains("stall")):
-			k += 1
-			if k <= 3:
-				print("SMOKE SHADOWS left: " + str(g.get_path()))
-	for c in n.get_children():
-		k += _small_casters(c)
-	return k

@@ -8,8 +8,8 @@ class_name ShadowPolicy
 const SUN_SHADOW_M_HIGH := 60.0
 const TREE_SHADOW_M := 30.0
 ## name parts (lower case) of small structures; matched on the mesh or any parent up to the world root
-const SMALL_KEYS := ["lamp", "pole", "kiosk", "stall", "sign", "fence", "rail", "bench", "bin", "board", "gantry",
-	"totem", "booth", "bollard", "barrier", "post", "light", "flower", "planter", "playground"]
+const SMALL_KEYS := ["lamp", "pole", "kiosk", "stall", "sign", "fence", "rail", "bench", "board", "gantry",
+	"totem", "booth", "bollard", "barrier", "light", "flower", "planter", "playground"]
 ## subtrees never touched (owner: do not touch the Enghelab and University models; towers keep their shadow)
 const KEEP_ROOTS := ["Place_univ_tehran", "Place_enghelab_sq", "Place_science_research", "AzadiTower", "MiladTower", "Alborz"]
 ## a mesh this small (largest side of one instance, metres) is a small structure whatever its name
@@ -75,6 +75,52 @@ static func _walk(n: Node, keyed: bool) -> int:
 			out += 1
 	for c in n.get_children():
 		out += _walk(c, keyed)
+	return out
+
+## H1 fix (run 354): models placed after loading (the stadium, the story props, lazily loaded places) get
+## the same rule: every mesh that enters the tree casting is checked on the next flush (4 times a second).
+static var _pending: Array = []
+static func note_added(n: Node) -> void:
+	if n is GeometryInstance3D and casts(n as GeometryInstance3D):
+		_pending.append(n)
+
+## The same decision as apply(), for one mesh, from its parents' names (null: leave it).
+static func would_trim(g: GeometryInstance3D) -> bool:
+	if not casts(g) or not g.is_inside_tree():
+		return false
+	var nm := String(g.name).to_lower()
+	if nm.begins_with("near_") or nm.begins_with("trunk_"):
+		return false
+	var keyed := false
+	var n: Node = g
+	while n != null:
+		if KEEP_ROOTS.has(String(n.name)) or n is RigidBody3D or n is CharacterBody3D or n is VehicleBody3D or n is Person or n is Npc:
+			return false
+		if not keyed:
+			var low := String(n.name).to_lower()
+			for k: String in SMALL_KEYS:
+				if low.contains(k):
+					keyed = true
+					break
+		n = n.get_parent()
+	return is_small(g, keyed)
+
+static func flush() -> int:
+	var out := 0
+	for n in _pending:
+		if is_instance_valid(n) and would_trim(n as GeometryInstance3D):
+			(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			out += 1
+	_pending.clear()
+	trimmed += out
+	return out
+
+## Casting meshes the rule would still trim (smoke: 0 after a flush).
+static func left_small(root: Node) -> Array:
+	var out: Array = []
+	for gi in root.find_children("*", "GeometryInstance3D", true, false):
+		if would_trim(gi as GeometryInstance3D):
+			out.append(gi)
 	return out
 
 ## The ring's tree cells (City: Trees/Near_*, Trunks/Trunk_*): remembered with their ground rectangle.

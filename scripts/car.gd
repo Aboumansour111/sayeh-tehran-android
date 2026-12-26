@@ -946,13 +946,20 @@ func drive(throttle: float, steer_in: float, delta: float) -> void:
 	var lock := lerpf(1.0, STEER_LOCK_TOP, clampf((absf(speed) - 8.0) / (MAX_SPEED - 8.0), 0.0, 1.0))
 	var want_steer := clampf(steer_in, -1.0, 1.0) * lock
 	var centring := absf(want_steer) < absf(steer) or signf(want_steer) * signf(steer) < 0.0
-	var srate: float = STEER_RETURN if centring else lerpf(STEER_RATE_LOW, STEER_RATE_HIGH, spd_k)
+	# G1 (owner: the foreign cars steer far too little pulling away): per-model low-speed steering
+	# (CarModels spec steer_low / steer_rate / steer_ramp, foreign cars only). Full boost up to 6 m/s,
+	# fading to none by 16 m/s, so the 10bg speed-sensitive lock and rate still keep them calm when fast.
+	var low_k := 1.0 - clampf((absf(speed) - 6.0) / 10.0, 0.0, 1.0)
+	var st_low: float = lerpf(1.0, float(sp.get("steer_low", 1.0)), low_k)
+	var st_rate: float = lerpf(1.0, float(sp.get("steer_rate", 1.0)), low_k)
+	var st_ramp: float = float(sp.get("steer_ramp", 4.0))
+	var srate: float = STEER_RETURN if centring else lerpf(STEER_RATE_LOW, STEER_RATE_HIGH, spd_k) * st_rate
 	steer = move_toward(steer, want_steer, srate * delta)
 	# Phase 7: no tyre squeal from steering or braking at all (owner: it still whistled on turns).
 	# Only a crash knock (_knock) still plays a skid.
 	# Phase 10al (owner: cars turn too little): full turn rate from 4 m/s (was 6), 2.0 -> 0.95 rad/s (was 1.6 -> 0.7)
 	# 10bl (owner: the 10bg cars turned less; he wants them to turn more): 2.4 -> 1.35 rad/s (was 2.0 -> 0.95)
-	var turn := steer * clampf(absf(speed) / 4.0, 0.0, 1.0) * lerpf(2.4, 1.35, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0))
+	var turn := steer * clampf(absf(speed) / st_ramp, 0.0, 1.0) * lerpf(2.4, 1.35, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0)) * st_low
 	if handbrake and absf(speed) > 5.0:
 		turn *= HANDBRAKE_TURN
 	# Phase 10ch: the tyres hold only so much sideways pull at speed (per model, CarModels.HANDLING);

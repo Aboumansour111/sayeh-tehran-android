@@ -1990,6 +1990,11 @@ func _smoke() -> void:
 		print("SMOKE FAIL: " + rel_err)
 		get_tree().quit(1)
 		return
+	var fs_err := _foreign_steer_test()
+	if fs_err != "":
+		print("SMOKE FAIL: " + fs_err)
+		get_tree().quit(1)
+		return
 	var lamp_err := _roof_light_test()
 	if lamp_err != "":
 		print("SMOKE FAIL: " + lamp_err)
@@ -2027,6 +2032,56 @@ func _smoke() -> void:
 ## F5: Cafe Bazaar release readiness: a separate "Android Release" preset (same package, Persian name
 ## «سایه‌های تهران», arm64), no keystore path or password in the repo (CI takes them from secrets), no file
 ## log in release, and the debug preset untouched.
+## G1 (owner: the foreign cars steer far too little pulling away): yaw rate after 0.6 s of full lock
+## at a held speed, model swapped on one car stepped by hand (as in _steer_test).
+func _yaw_at(c: Car, m: String, v: float) -> float:
+	var keep := c.global_transform
+	var keep_m := c.model
+	c.model = m
+	c.steer = 0.0
+	c.yaw_rate = 0.0
+	for i in 36:
+		c.speed = v
+		c.drive(0.0, 1.0, 1.0 / 60.0)
+		c.global_transform = keep
+		c.damage_level = 0
+	var y := absf(c.yaw_rate)
+	c.model = keep_m
+	c.speed = 0.0
+	c.steer = 0.0
+	c.yaw_rate = 0.0
+	c.velocity = Vector3.ZERO
+	return y
+
+func _foreign_steer_test() -> String:
+	var c: Car = cars[3]
+	var keep_dmg: int = c.damage_level
+	var keep_mode := c.mode
+	c.mode = Car.Mode.PLAYER
+	c.no_tip = true
+	var pride5 := _yaw_at(c, "pride", 5.0)
+	var pride2 := _yaw_at(c, "pride", 2.0)
+	var pride24 := _yaw_at(c, "pride", 24.0)
+	var worst5 := 99.0
+	var worst2 := 99.0
+	var max24 := 0.0
+	for m in ["benz190", "porsche930", "p3008", "fairlady", "dodge", "vgt"]:
+		worst5 = minf(worst5, _yaw_at(c, m, 5.0))
+		worst2 = minf(worst2, _yaw_at(c, m, 2.0))
+		max24 = maxf(max24, _yaw_at(c, m, 24.0))
+	var p405 := _yaw_at(c, "405", 5.0)
+	c.damage_level = keep_dmg
+	c.mode = keep_mode
+	c.no_tip = false
+	print("SMOKE FOREIGNSTEER pride5=%.2f foreign5_min=%.2f pride2=%.2f foreign2_min=%.2f pride24=%.2f foreign24_max=%.2f p405_5=%.2f" % [pride5, worst5, pride2, worst2, pride24, max24, p405])
+	if worst5 < pride5 * 1.3 or worst2 < pride2 * 1.4:
+		return "foreign cars do not out-steer the Pride at low speed (%.2f vs %.2f)" % [worst5, pride5]
+	if max24 > 1.5:
+		return "foreign cars too twitchy at top speed (%.2f rad/s)" % max24
+	if absf(p405 - pride5) > 0.05:
+		return "Iranian cars' low-speed steering changed"
+	return ""
+
 func _release_cfg_test() -> String:
 	var cf := ConfigFile.new()
 	if cf.load("res://export_presets.cfg") != OK:

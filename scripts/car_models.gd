@@ -660,8 +660,8 @@ static func _strip_custom(n: Node) -> void:
 ## Phase 9j: the classy cars (Sketchfab, CC BY 4.0) are not street traffic or parked filler: only
 ## the showroom row by the square has them. They are much faster than the Iranian cars.
 const PREMIUM := {
-	"benz190": {"top_kmh": 300, "fa": "کلاسیک ۱۹۰", "len": 4.45, "wid": 1.68, "wheel_r": 0.31, "file": "benz190", "front_pos_z": true, "paint": [], "pitch": 1.0, "speed": 1.45, "accel": 1.5},
-	"porsche930": {"top_kmh": 300, "fa": "توربو ۷۵", "len": 4.29, "wid": 1.78, "wheel_r": 0.32, "file": "porsche930", "front_pos_z": true, "paint": [], "pitch": 1.05, "speed": 1.8, "accel": 2.0},
+	"benz190": {"steer_low": 1.45, "steer_rate": 1.5, "steer_ramp": 2.5, "top_kmh": 300, "fa": "کلاسیک ۱۹۰", "len": 4.45, "wid": 1.68, "wheel_r": 0.31, "file": "benz190", "front_pos_z": true, "paint": [], "pitch": 1.0, "speed": 1.45, "accel": 1.5},
+	"porsche930": {"steer_low": 1.55, "steer_rate": 1.6, "steer_ramp": 2.5, "top_kmh": 300, "fa": "توربو ۷۵", "len": 4.29, "wid": 1.78, "wheel_r": 0.32, "file": "porsche930", "front_pos_z": true, "paint": [], "pitch": 1.05, "speed": 1.8, "accel": 2.0},
 }
 
 ## Phase 10cj step 2: the owner's Sketchfab picks (assets/models_sk, CC-BY / CC-BY-NC, see CREDITS.md)
@@ -688,10 +688,10 @@ const EXTRA := {
 	"schoolbus": {"top_kmh": 85, "fa": "اتوبوس مدرسه", "dir": "sk", "file": "civil_school_bus", "yaw": 71.5, "len": 9.0, "wid": 2.40, "wheel_r": 0.48, "front_pos_z": true, "paint": [], "pitch": 0.62, "speed": 0.7, "accel": 0.45, "no_wheels": true, "no_doors": true, "heavy": true},
 	"taxi_sk": {"top_kmh": 160, "fa": "تاکسی", "dir": "sk", "file": "civil_taxi", "yaw": 41.0, "len": 4.8, "wid": 1.95, "wheel_r": 0.33, "front_pos_z": false, "paint": [], "pitch": 0.95, "speed": 0.95, "accel": 0.9, "no_wheels": true},
 	# fast cars (models_sk), drivable; very rare in traffic
-	"p3008": {"top_kmh": 200, "fa": "پژو ۳۰۰۸", "dir": "sk", "file": "car_peugeot3008", "len": 4.45, "wid": 1.84, "wheel_r": 0.35, "front_pos_z": true, "paint": ["CarPaint_Flip1"], "pitch": 1.05, "speed": 1.12, "accel": 1.15, "no_wheels": true},
-	"fairlady": {"top_kmh": 210, "fa": "فرلیدی ۲۴۰زد", "dir": "sk", "file": "car_fairlady_z", "len": 4.1, "wid": 1.63, "wheel_r": 0.30, "front_pos_z": true, "paint": [], "pitch": 1.1, "speed": 1.15, "accel": 1.2, "no_wheels": true},
-	"dodge": {"top_kmh": 320, "fa": "دوج دیمن", "dir": "sk", "file": "car_dodge_demon", "len": 5.0, "wid": 1.92, "wheel_r": 0.36, "front_pos_z": true, "paint": [], "pitch": 0.9, "speed": 1.7, "accel": 1.9, "no_wheels": true},
-	"vgt": {"top_kmh": 330, "fa": "پژو ویژن جی‌تی", "dir": "sk", "file": "car_peugeot_vgt", "len": 4.8, "wid": 2.00, "wheel_r": 0.36, "front_pos_z": true, "paint": [], "pitch": 1.2, "speed": 1.8, "accel": 2.0, "no_wheels": true},
+	"p3008": {"steer_low": 1.4, "steer_rate": 1.5, "steer_ramp": 2.5, "top_kmh": 200, "fa": "پژو ۳۰۰۸", "dir": "sk", "file": "car_peugeot3008", "len": 4.45, "wid": 1.84, "wheel_r": 0.35, "front_pos_z": true, "paint": ["CarPaint_Flip1"], "pitch": 1.05, "speed": 1.12, "accel": 1.15, "no_wheels": true},
+	"fairlady": {"steer_low": 1.5, "steer_rate": 1.6, "steer_ramp": 2.5, "top_kmh": 210, "fa": "فرلیدی ۲۴۰زد", "dir": "sk", "file": "car_fairlady_z", "len": 4.1, "wid": 1.63, "wheel_r": 0.30, "front_pos_z": true, "paint": [], "pitch": 1.1, "speed": 1.15, "accel": 1.2, "no_wheels": true},
+	"dodge": {"steer_low": 1.45, "steer_rate": 1.5, "steer_ramp": 2.5, "top_kmh": 320, "fa": "دوج دیمن", "dir": "sk", "file": "car_dodge_demon", "len": 5.0, "wid": 1.92, "wheel_r": 0.36, "front_pos_z": true, "paint": [], "pitch": 0.9, "speed": 1.7, "accel": 1.9, "no_wheels": true},
+	"vgt": {"steer_low": 1.6, "steer_rate": 1.7, "steer_ramp": 2.5, "top_kmh": 330, "fa": "پژو ویژن جی‌تی", "dir": "sk", "file": "car_peugeot_vgt", "len": 4.8, "wid": 2.00, "wheel_r": 0.36, "front_pos_z": true, "paint": [], "pitch": 1.2, "speed": 1.8, "accel": 2.0, "no_wheels": true},
 	# Muse pack (models_muse): front -Z, origin on the floor, own wheels (Wheel_FL..RR) and doors
 	"paykan": {"top_kmh": 120, "fa": "پیکان", "dir": "muse", "file": "paykan_sedan", "len": 4.28, "wid": 1.62, "wheel_r": 0.30, "front_pos_z": false, "paint": [], "pitch": 0.92, "speed": 0.85, "accel": 0.8,
 		"door_nodes": {"L": ["Door_Left"], "R": ["Door_Right"]}},
